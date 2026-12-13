@@ -18,12 +18,12 @@ A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas 
 - Valores: ás 11, sete 10, rei 4, valete 3, dama 2, restantes zero. Total: 120.
 - Enquanto houver monte, escolha livre; depois de esgotado, obrigatório assistir ao naipe se possível, sem obrigação de superar ou cortar. Se não houver carta do naipe, escolha livre.
 - O vencedor da vaza recolhe as cartas, tira primeiro do monte e começa a próxima vaza. O primeiro jogador da mão inicial é sorteado; alterna a cada mão seguinte.
-- As duas cartas ficam na mesa até cada jogador indicar que terminou de as observar/ouvir. Ao selecionar «Recolher vaza», desaparecem para esse jogador, sem histórico consultável. Quando ambos recolhem, prossegue o jogo. A pontuação das cartas da mão só é revelada no fim; durante a mão está disponível o marcador da partida. Não é possível impedir que alguém memorize, grave ou consulte o histórico do seu próprio leitor de ecrã, caso este o disponibilize.
+- As duas cartas ficam na mesa durante dois segundos após a segunda jogada; depois, o servidor recolhe-as automaticamente ao processar a próxima atualização, sem confirmação de qualquer jogador e sem histórico consultável das cartas. O navegador atualiza o estado a cada meio segundo. A pontuação das cartas da mão só é revelada no fim; durante a mão está disponível o marcador da partida. Não é possível impedir que alguém memorize, grave ou consulte o histórico do seu próprio leitor de ecrã, caso este o disponibilize.
 - Empate 60–60: nenhum ponto de jogo. 61–90: 1; 91–119: 2; 120: 4. Ganha quem atingir pelo menos 5 pontos.
 
 ## Acessibilidade e voz
 
-Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogadas e mudanças de turno. A voz adicional é opcional e independente em cada navegador. O botão «Dar comando de voz» usa o reconhecimento disponibilizado pelo navegador. Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «monte», «recolher vaza». Uma jogada por voz precisa de confirmação. O reconhecimento depende do suporte do navegador, das permissões de microfone e pode usar um serviço do próprio navegador. Recomenda-se Chrome com HTTPS; quando indisponível, os botões e o TalkBack permanecem utilizáveis.
+Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogadas e mudanças de turno. A voz adicional é opcional e independente em cada navegador. O botão «Dar comando de voz» usa o reconhecimento disponibilizado pelo navegador. Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «monte», «vez». Uma jogada por voz precisa de confirmação. O reconhecimento depende do suporte do navegador, das permissões de microfone e pode usar um serviço do próprio navegador. Recomenda-se Chrome com HTTPS; quando indisponível, os botões e o TalkBack permanecem utilizáveis.
 
 ## Verificação
 
