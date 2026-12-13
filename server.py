@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
+TRICK_DELAY = 2.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -31,7 +32,7 @@ def start(room):
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
     room.update(hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
-        ack=[False,False], trick_winner=None, result=None, event=room['event']+1)
+        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
 def new_room():
     rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
@@ -54,13 +55,15 @@ def play(room,seat,card):
     w=winner(room['table'],room['trump']); room['trick_winner']=w
     room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
     room['ack']=[False,False]; room['phase']='trick'; room['turn']=None
+    room['trick_deadline']=time.monotonic()+TRICK_DELAY
+    room['last_trick']={'winner':w,'event':room['event']}
 
-def acknowledge(room,seat):
-    if room['phase']!='trick': raise ValueError('Não há vaza para recolher.')
-    if room['ack'][seat]: return
-    room['ack'][seat]=True; room['event']+=1
-    if not all(room['ack']): return
-    w=room['trick_winner']; room['table']=[]; room['trick_winner']=None
+def collect_due(room,now=None):
+    if room['phase']!='trick': return False
+    if now is None: now=time.monotonic()
+    if now<room['trick_deadline']: return False
+    room['event']+=1
+    w=room['trick_winner']; room['table']=[]; room['trick_winner']=None; room['trick_deadline']=None
     if room['stock']:
         for p in (w,1-w): room['hands'][p]=sort_cards(room['hands'][p]+[room['stock'].pop()])
     if not room['hands'][0] and not room['hands'][1]:
@@ -69,6 +72,7 @@ def acknowledge(room,seat):
         room['result']={'points':[a,b],'gained':gained}
         room['phase']='match_end' if max(room['score'])>=5 else 'hand_end'; room['ack']=[False,False]
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
+    return True
 
 def next_hand(room,seat):
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
@@ -84,9 +88,10 @@ def view(room,seat):
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
         acknowledged=room['ack'][seat],result=room['result'])
-    # Sem histórico; após o próprio jogador recolher, já não vê as cartas dessa vaza.
-    data['table']=[] if room['phase']=='trick' and room['ack'][seat] else room['table']
-    data['trick_winner']=room['trick_winner'] if room['phase']=='trick' and not room['ack'][seat] else None
+    # Sem histórico de cartas recolhidas; só o vencedor da última vaza para anúncios acessíveis.
+    data['table']=room['table']
+    data['trick_winner']=room['trick_winner'] if room['phase']=='trick' else None
+    data['last_trick']=room['last_trick']
     return data
 
 class Handler(BaseHTTPRequestHandler):
@@ -125,8 +130,9 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
+                        collect_due(room)
                         if action=='play': play(room,seat,data.get('card'))
-                        elif action=='ack': acknowledge(room,seat)
+                        elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
                         elif action=='next': next_hand(room,seat)
                         elif action!='state': raise ValueError('Ação desconhecida.')
                         result={'state':view(room,seat)}
