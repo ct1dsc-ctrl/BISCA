@@ -1,0 +1,140 @@
+"""Bisca de Nove — servidor autónomo Python 3 (sem dependências)."""
+import json, os, secrets, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+SUITS = ['copas','ouros','espadas','paus']
+RANKS = ['2','3','4','5','6','D','V','R','7','A']
+POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
+ROOMS = {}
+LOCK = threading.RLock()
+ROOT = Path(__file__).resolve().parent
+RNG = secrets.SystemRandom()
+
+def sort_cards(cards):
+    return sorted(cards,key=lambda c:(SUITS.index(c.split(':')[0]),RANKS.index(c.split(':')[1])))
+def points(c): return POINTS[c.split(':')[1]]
+def winner(cards, trump):
+    a,b=cards[0]['card'].split(':'),cards[1]['card'].split(':')
+    if a[0]==b[0]: return cards[int(RANKS.index(b[1])>RANKS.index(a[1]))]['seat']
+    return cards[int(b[0]==trump)]['seat']
+def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
+
+def start(room):
+    deck=[f'{s}:{r}' for s in SUITS for r in RANKS]; RNG.shuffle(deck)
+    room['hand_no']+=1
+    lead=room['first'] if room['hand_no']%2 else 1-room['first']
+    hands=[[],[]]
+    for _ in range(9):
+        for p in (1-lead,lead): hands[p].append(deck.pop())
+    # O fundo do monte é a carta de trunfo, que sai em último lugar.
+    room.update(hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
+        exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
+        ack=[False,False], trick_winner=None, result=None, event=room['event']+1)
+
+def new_room():
+    rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
+    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time())
+    ROOMS[rid]=room; return room,token
+
+def legal(room,seat):
+    if room['phase']!='play' or room['turn']!=seat: return []
+    hand=room['hands'][seat]
+    if not room['stock'] and room['table']:
+        suit=room['table'][0]['card'].split(':')[0]
+        matching=[c for c in hand if c.split(':')[0]==suit]
+        if matching: return matching
+    return list(hand)
+
+def play(room,seat,card):
+    if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
+    room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
+    if len(room['table'])==1: room['turn']=1-seat; return
+    w=winner(room['table'],room['trump']); room['trick_winner']=w
+    room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
+    room['ack']=[False,False]; room['phase']='trick'; room['turn']=None
+
+def acknowledge(room,seat):
+    if room['phase']!='trick': raise ValueError('Não há vaza para recolher.')
+    if room['ack'][seat]: return
+    room['ack'][seat]=True; room['event']+=1
+    if not all(room['ack']): return
+    w=room['trick_winner']; room['table']=[]; room['trick_winner']=None
+    if room['stock']:
+        for p in (w,1-w): room['hands'][p]=sort_cards(room['hands'][p]+[room['stock'].pop()])
+    if not room['hands'][0] and not room['hands'][1]:
+        a,b=room['captured']; assert a+b==120
+        gained=[award(a),award(b)]; room['score']=[x+y for x,y in zip(room['score'],gained)]
+        room['result']={'points':[a,b],'gained':gained}
+        room['phase']='match_end' if max(room['score'])>=5 else 'hand_end'; room['ack']=[False,False]
+    else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
+
+def next_hand(room,seat):
+    if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
+    if room['ack'][seat]: return
+    room['ack'][seat]=True; room['event']+=1
+    if all(room['ack']):
+        if room['phase']=='match_end': room.update(score=[0,0],hand_no=0,first=RNG.randrange(2))
+        start(room)
+
+def view(room,seat):
+    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat
+    if room['phase']=='waiting': return data
+    data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
+        trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
+        acknowledged=room['ack'][seat],result=room['result'])
+    # Sem histórico; após o próprio jogador recolher, já não vê as cartas dessa vaza.
+    data['table']=[] if room['phase']=='trick' and room['ack'][seat] else room['table']
+    data['trick_winner']=room['trick_winner'] if room['phase']=='trick' and not room['ack'][seat] else None
+    return data
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,fmt,*args): pass # não registar tokens nem endereços de convite
+    def send(self,status,data,typ='application/json; charset=utf-8'):
+        if isinstance(data,dict): data=json.dumps(data,ensure_ascii=False).encode()
+        self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data)))
+        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(data)
+    def do_GET(self):
+        path=urlparse(self.path).path
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
+        if path in files:
+            name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
+        elif path=='/health': self.send(200,{'ok':True})
+        else: self.send(404,{'error':'Página não encontrada.'})
+    def do_POST(self):
+        if urlparse(self.path).path!='/api': self.send(404,{'error':'Não encontrado.'}); return
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=8192: raise ValueError('Pedido inválido.')
+            data=json.loads(self.rfile.read(length)); action=data.get('action')
+            with LOCK:
+                now=time.time()
+                for rid,r in list(ROOMS.items()):
+                    if now-r['updated']>86400: del ROOMS[rid]
+                if action=='create':
+                    if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
+                    room,token=new_room(); result={'token':token,'state':view(room,0)}
+                else:
+                    room=ROOMS.get(data.get('room'))
+                    if not room: raise ValueError('Mesa inexistente ou expirada.')
+                    if action=='join':
+                        if room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
+                        token=secrets.token_urlsafe(24); room['tokens'][1]=token; start(room)
+                        result={'token':token,'state':view(room,1)}
+                    else:
+                        token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
+                        if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
+                        if action=='play': play(room,seat,data.get('card'))
+                        elif action=='ack': acknowledge(room,seat)
+                        elif action=='next': next_hand(room,seat)
+                        elif action!='state': raise ValueError('Ação desconhecida.')
+                        result={'state':view(room,seat)}
+                    room['updated']=now
+            self.send(200,result)
+        except (ValueError,TypeError,KeyError,AttributeError) as e: self.send(400,{'error':str(e)})
+        except Exception: self.send(500,{'error':'Erro interno do servidor.'})
+
+if __name__=='__main__':
+    port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
+    ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
