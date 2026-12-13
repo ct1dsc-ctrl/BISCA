@@ -1,18 +1,18 @@
 'use strict';
 const $=id=>document.getElementById(id), names={'A':'ás','R':'rei','V':'valete','D':'dama','7':'sete','6':'seis','5':'cinco','4':'quatro','3':'três','2':'dois'}, symbols={copas:'♥',ouros:'♦',espadas:'♠',paus:'♣'};
-let session=null,state=null,busy=false,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null;
+let session=null,state=null,busy=false,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null;
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
 function played(t){return (t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
-function say(t){if(!('speechSynthesis' in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
-function announce(t,force=false){if(!force&&lastNotice===t)return;lastNotice=t;$('notice').textContent=t;if($('audio').checked)say(t)}
+function say(t,queue=false){if(!('speechSynthesis' in window))return;if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
+function announce(t,force=false,queue=false){if(!force&&lastNotice===t)return;lastNotice=t;$('notice').textContent=t;if($('audio').checked)say(t,queue)}
 function read(t){$('notice').textContent=t;if('speechSynthesis' in window)say(t)}
 function error(t){$('error').textContent=t}
 async function api(action,extra={}){
  if(busy)return;busy=true;if(action!=='state')error('');
  try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...extra})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Pedido falhou.');
- if(data.token){session={room:data.state.id,token:data.token};save('bisca-session',JSON.stringify(session));history.replaceState(null,'',location.pathname);}
+ if(data.token){lastTrickEvent=null;session={room:data.state.id,token:data.token};save('bisca-session',JSON.stringify(session));history.replaceState(null,'',location.pathname);}
  if(data.state){state=data.state;render();}
  }catch(e){if(action!=='state'||!$('error').textContent)error(e.message==='Failed to fetch'?'Ligação interrompida. A tentar recuperar.':e.message);}
  finally{busy=false}
@@ -31,17 +31,19 @@ function render(){
  const turn=s.phase==='play'?(s.turn===s.seat?'É a tua vez de jogar.':'É a vez do adversário.'):' ';$('turn').textContent=turn;
  const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';const l=document.createElement('span');l.textContent=t.seat===s.seat?'Tu':'Adversário';d.append(l,cardNode(t.card,false,false));return d}));}
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);el.setAttribute('aria-disabled',String(!allowed));el.setAttribute('aria-label',label(c)+(allowed?'':', indisponível para jogar agora'));$('hand').append(el);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target)target.focus({preventScroll:true})}}
- $('ack').hidden=s.phase!=='trick'||s.acknowledged;$('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=s.phase==='match_end'?'Nova partida':'Próxima mão';
+ $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=s.phase==='match_end'?'Nova partida':'Próxima mão';
  let notice='',result='';if(s.phase==='play')notice=(s.table.length?s.table.map(t=>played(t)).join(' ')+' ':'')+turn;
- if(s.phase==='trick')notice=s.acknowledged?'Vaza recolhida. À espera do adversário.':s.table.map(t=>played(t)).join(' ')+' '+(s.trick_winner===s.seat?'Ganhaste a vaza.':'O adversário ganhou a vaza.')+' Recolhe a vaza para continuar.';
+ if(s.phase==='trick'){notice=(s.trick_winner===s.seat?'Ganhaste a vaza.':'O adversário ganhou a vaza.')+' '+s.table.map(t=>played(t)).join(' ');lastTrickEvent=s.last_trick?.event;}
  if(s.result){const p=s.result.points,g=s.result.gained;result=`Fim da mão. Tu: ${p[s.seat]} pontos nas cartas; adversário: ${p[1-s.seat]}. Pontos de jogo ganhos: tu ${g[s.seat]}, adversário ${g[1-s.seat]}. ${scoreText()}`;if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?'Ganhaste a partida!':'O adversário ganhou a partida.');notice=result+(s.acknowledged?' À espera do adversário.':'');}
- $('result').textContent=result;announce(notice);
+ if(s.phase!=='trick'&&s.last_trick&&lastTrickEvent!==s.last_trick.event){notice=(s.last_trick.winner===s.seat?'Ganhaste a vaza. ':'O adversário ganhou a vaza. ')+notice;lastTrickEvent=s.last_trick.event;}
+ if(!s.last_trick)lastTrickEvent=null;
+ $('result').textContent=result;announce(notice,false,true);
  if(pendingCard&&!s.legal.includes(pendingCard)){pendingCard=null;if($('confirm').open)$('confirm').close();}
 }
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
 function parseVoice(raw){const t=normal(raw);if(!state||state.phase==='waiting')return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say('Diz sim para confirmar ou não para cancelar.');return}
- if(/\b(recolher|recolhe)\b/.test(t)&&state.phase==='trick'){api('ack');return}
+ if(/\b(recolher|recolhe)\b/.test(t)){read('As vazas são recolhidas automaticamente.');return}
  if(/\b(proxima mao|nova partida)\b/.test(t)&&['hand_end','match_end'].includes(state.phase)){api('next');return}
  if(/\b(pontuacao|resultado)\b/.test(t)){read(scoreText());return}
  if(/\b(trunfo)\b/.test(t)&&!t.includes('jogar')){read(trumpText());return}
@@ -57,11 +59,11 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function startVoice(){if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return}if(recognition)return;window.speechSynthesis?.cancel();const r=new SR();recognition=r;r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.onstart=()=>{$('voice').textContent='A ouvir…';};r.onresult=e=>parseVoice(e.results[0][0].transcript);r.onerror=()=>announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);r.onend=()=>{recognition=null;$('voice').textContent='Dar comando de voz'};try{r.start()}catch{recognition=null;announce('Não foi possível iniciar o microfone.',true)}};
 $('voice').onclick=startVoice;$('voiceConfirm').onclick=startVoice;
 $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{pendingCard=null});
-$('create').onclick=()=>api('create');$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('ack').onclick=()=>api('ack');$('next').onclick=()=>api('next');
+$('create').onclick=()=>api('create');$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce('Convite copiado.',true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
 $('leave').onclick=()=>{if(!window.confirm('Sair desta mesa? Para voltar a jogar poderás ter de criar outra.'))return;save('bisca-session',null);location.assign(location.pathname)};
 const invite=new URL(location.href).searchParams.get('mesa');if(invite)$('code').value=invite;
 try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.room)){session=old;api('state')}}catch{}
-setInterval(()=>{if(session&&!busy)api('state')},800);
+setInterval(()=>{if(session&&!busy)api('state')},500);
