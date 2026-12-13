@@ -21,7 +21,7 @@ class TestBisca(unittest.TestCase):
                 for i in range(20):
                     for _ in range(2):
                         seat=r['turn'];c=g.RNG.choice(g.legal(r,seat));self.assertNotIn(c,played);played.add(c);g.play(r,seat,c)
-                    w=r['trick_winner'];self.assertEqual(len(g.view(r,0)['table']),2);g.acknowledge(r,0);self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(len(g.view(r,1)['table']),2);g.acknowledge(r,1)
+                    w=r['trick_winner'];deadline=r['trick_deadline'];self.assertEqual(len(g.view(r,0)['table']),2);self.assertFalse(g.collect_due(r,deadline-0.01));self.assertEqual(len(g.view(r,1)['table']),2);self.assertTrue(g.collect_due(r,deadline));self.assertFalse(g.collect_due(r,deadline));self.assertEqual(g.view(r,0)['last_trick']['winner'],w)
                     self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(g.view(r,1)['table'],[])
                     if i<19:self.assertEqual(r['turn'],w)
                 self.assertEqual(len(played),40);self.assertEqual(sum(r['result']['points']),120)
@@ -43,8 +43,11 @@ class TestBisca(unittest.TestCase):
             current=a if a['state']['turn']==0 else b; other=b if current is a else a
             card=current['state']['legal'][0];call(action='play',room=rid,token=current['token'],card=card)
             next_state=call(action='state',room=rid,token=other['token'])['state'];self.assertEqual(next_state['table'][0]['card'],card)
-            call(action='play',room=rid,token=other['token'],card=next_state['legal'][0]);call(action='ack',room=rid,token=current['token']);self.assertEqual(call(action='state',room=rid,token=current['token'])['state']['table'],[])
-            call(action='ack',room=rid,token=other['token']);self.assertEqual(call(action='state',room=rid,token=other['token'])['state']['stock_count'],20)
+            call(action='play',room=rid,token=other['token'],card=next_state['legal'][0]);call(action='ack',room=rid,token=current['token']);self.assertEqual(len(call(action='state',room=rid,token=current['token'])['state']['table']),2)
+            with g.LOCK: g.ROOMS[rid]['trick_deadline']=0
+            self.assertEqual(call(action='state',room=rid,token=other['token'])['state']['stock_count'],20)
+            self.assertEqual(call(action='state',room=rid,token=current['token'])['state']['table'],[])
+            self.assertEqual(call(action='state',room=rid,token=other['token'])['state']['table'],[])
         finally:http.shutdown();http.server_close()
 
 if __name__=='__main__':unittest.main()
