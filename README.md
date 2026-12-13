@@ -1,0 +1,32 @@
+# Bisca de Nove — primeira versão
+
+Jogo privado para duas pessoas, em português de Portugal. Interface visual e controlos semânticos para leitores de ecrã, anúncios de jogadas e comandos de voz opcionais.
+
+## Experimentar
+
+1. Num computador com Python 3.10 ou superior, extrair o ZIP e entrar na pasta `bisca_project`.
+2. Executar `python server.py` (ou `python3 server.py`).
+3. Abrir `http://localhost:8000` num navegador. Criar uma mesa e abrir o convite num segundo navegador ou perfil privado. Cada jogador deve utilizar um perfil distinto para manter as sessões separadas.
+4. Para jogar à distância, publicar esta aplicação num alojamento que execute Python ou Docker, com HTTPS e uma única instância persistente. O ficheiro Dockerfile está incluído. O serviço deve encaminhar a variável PORT ou a porta 8000. Não basta publicar o HTML num alojamento estático.
+
+A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas e as partidas. Uma mesa sem atividade durante 24 horas é eliminada. O convite permite que uma segunda pessoa entre na mesa; não divulgar publicamente o convite. O navegador conserva o identificador privado da sessão para recuperar uma ligação temporariamente interrompida. Sair da mesa remove esse identificador.
+
+## Regras definidas
+
+- 40 cartas, nove por jogador, 22 no monte inicial. O trunfo é a carta exposta no fundo do monte e não pode ser trocado.
+- Ordem crescente: dois, três, quatro, cinco, seis, dama, valete, rei, sete, ás. Naipes: copas, ouros, espadas, paus. As cartas novas são também inseridas por esta ordem.
+- Valores: ás 11, sete 10, rei 4, valete 3, dama 2, restantes zero. Total: 120.
+- Enquanto houver monte, escolha livre; depois de esgotado, obrigatório assistir ao naipe se possível, sem obrigação de superar ou cortar. Se não houver carta do naipe, escolha livre.
+- O vencedor da vaza recolhe as cartas, tira primeiro do monte e começa a próxima vaza. O primeiro jogador da mão inicial é sorteado; alterna a cada mão seguinte.
+- As duas cartas ficam na mesa até cada jogador indicar que terminou de as observar/ouvir. Ao selecionar «Recolher vaza», desaparecem para esse jogador, sem histórico consultável. Quando ambos recolhem, prossegue o jogo. A pontuação das cartas da mão só é revelada no fim; durante a mão está disponível o marcador da partida. Não é possível impedir que alguém memorize, grave ou consulte o histórico do seu próprio leitor de ecrã, caso este o disponibilize.
+- Empate 60–60: nenhum ponto de jogo. 61–90: 1; 91–119: 2; 120: 4. Ganha quem atingir pelo menos 5 pontos.
+
+## Acessibilidade e voz
+
+Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogadas e mudanças de turno. A voz adicional é opcional e independente em cada navegador. O botão «Dar comando de voz» usa o reconhecimento disponibilizado pelo navegador. Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «monte», «recolher vaza». Uma jogada por voz precisa de confirmação. O reconhecimento depende do suporte do navegador, das permissões de microfone e pode usar um serviço do próprio navegador. Recomenda-se Chrome com HTTPS; quando indisponível, os botões e o TalkBack permanecem utilizáveis.
+
+## Verificação
+
+`python -m unittest -v test_bisca.py` testa as regras, 100 partidas completas simuladas, alternância de início, distribuição e recolha, privacidade e uma comunicação HTTP entre dois clientes. `node --check app.js` valida a sintaxe do JavaScript.
+
+Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no Android e experiência visual em diferentes telemóveis. Esta versão é um protótipo, não um serviço em produção.
