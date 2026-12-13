@@ -1,0 +1,50 @@
+import unittest, threading, json, urllib.request, urllib.error
+import server as g
+
+class TestBisca(unittest.TestCase):
+    def test_rules(self):
+        self.assertEqual([g.award(x) for x in [0,60,61,90,91,119,120]],[0,0,1,1,2,2,4])
+        self.assertEqual(g.sort_cards(['paus:2','copas:A','copas:2','espadas:7','ouros:R']),['copas:2','copas:A','ouros:R','espadas:7','paus:2'])
+        def win(a,b,trump): return g.winner([{'seat':0,'card':a},{'seat':1,'card':b}],trump)
+        self.assertEqual(win('copas:A','copas:7','paus'),0)
+        self.assertEqual(win('copas:2','paus:2','paus'),1)
+        self.assertEqual(win('copas:2','ouros:A','paus'),0)
+        r={'phase':'play','turn':1,'hands':[[],['copas:2','copas:A','paus:A']], 'stock':[], 'table':[{'seat':0,'card':'copas:R'}]}
+        self.assertEqual(g.legal(r,1),['copas:2','copas:A'])
+        r['table'][0]['card']='ouros:A'; self.assertEqual(g.legal(r,1),r['hands'][1]);r['stock']=['espadas:A'];r['table'][0]['card']='copas:R';self.assertEqual(g.legal(r,1),r['hands'][1])
+    def test_matches(self):
+        for _ in range(100):
+            r,t=g.new_room();g.start(r);lead=r['turn'];hand_count=0
+            while r['phase']!='match_end':
+                self.assertLess(hand_count,30);self.assertEqual(r['turn'],lead if hand_count%2==0 else 1-lead)
+                self.assertEqual(len(r['stock']),22);self.assertEqual([len(h) for h in r['hands']],[9,9]);played=set();hand_count+=1
+                for i in range(20):
+                    for _ in range(2):
+                        seat=r['turn'];c=g.RNG.choice(g.legal(r,seat));self.assertNotIn(c,played);played.add(c);g.play(r,seat,c)
+                    w=r['trick_winner'];self.assertEqual(len(g.view(r,0)['table']),2);g.acknowledge(r,0);self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(len(g.view(r,1)['table']),2);g.acknowledge(r,1)
+                    self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(g.view(r,1)['table'],[])
+                    if i<19:self.assertEqual(r['turn'],w)
+                self.assertEqual(len(played),40);self.assertEqual(sum(r['result']['points']),120)
+                if r['phase']=='hand_end':g.next_hand(r,0);g.next_hand(r,1)
+            self.assertGreaterEqual(max(r['score']),5)
+    def test_http(self):
+        http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler);thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+        url=f'http://127.0.0.1:{http.server_port}'
+        def call(**args):
+            req=urllib.request.Request(url+'/api',data=json.dumps(args).encode(),headers={'Content-Type':'application/json'});
+            with urllib.request.urlopen(req) as res:return json.load(res)
+        try:
+            self.assertIn(b'Bisca de Nove',urllib.request.urlopen(url).read())
+            a=call(action='create');rid=a['state']['id'];b=call(action='join',room=rid); a=call(action='state',room=rid,token=a['token'])|{'token':a['token']}
+            self.assertEqual(len(a['state']['hand']),9);self.assertEqual(len(b['state']['hand']),9);self.assertFalse(set(a['state']['hand'])&set(b['state']['hand']))
+            self.assertNotIn('captured',a['state']);self.assertNotIn('hands',b['state']);self.assertNotIn('tokens',b['state']);self.assertNotIn('stock',a['state'])
+            with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
+            with self.assertRaises(urllib.error.HTTPError):call(action='state',room=rid,token='wrong')
+            current=a if a['state']['turn']==0 else b; other=b if current is a else a
+            card=current['state']['legal'][0];call(action='play',room=rid,token=current['token'],card=card)
+            next_state=call(action='state',room=rid,token=other['token'])['state'];self.assertEqual(next_state['table'][0]['card'],card)
+            call(action='play',room=rid,token=other['token'],card=next_state['legal'][0]);call(action='ack',room=rid,token=current['token']);self.assertEqual(call(action='state',room=rid,token=current['token'])['state']['table'],[])
+            call(action='ack',room=rid,token=other['token']);self.assertEqual(call(action='state',room=rid,token=other['token'])['state']['stock_count'],20)
+        finally:http.shutdown();http.server_close()
+
+if __name__=='__main__':unittest.main()
