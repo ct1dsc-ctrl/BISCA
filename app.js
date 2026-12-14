@@ -5,7 +5,7 @@ function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
 function played(t){return (t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
-function say(t,queue=false){if(!('speechSynthesis' in window))return;if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
+function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
 function announce(t,force=false,queue=false,privateText=''){
  const spoken=[t,privateText].filter(Boolean).join(' ');
  if(!force&&lastNotice===spoken)return;
@@ -51,7 +51,7 @@ async function api(action,extra={}){
 }
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?', indisponível para jogar agora':''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');el.append(rank,sym,suit);
- if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c))api('play',{card:c});else announce('Não podes jogar essa carta agora.',true)}}return el;}
+ if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce('Não podes jogar essa carta agora.',true)}}return el;}
 function scoreText(){return `Pontuação da partida: tu ${state.score[state.seat]}, adversário ${state.score[1-state.seat]}.`}
 function trumpText(){return `Trunfo: ${state.trump}.`+(state.exposed?` Carta exposta: ${label(state.exposed)}.`:'')}
 function handText(){return state.hand.length?'Tens '+state.hand.map(label).join(', ')+'.':'Não tens cartas.'}
@@ -102,10 +102,11 @@ function render(previous){
  const privateText=drawn.map(c=>'Recebeste '+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
  queueGameAnnouncement(parts.join(' '),privateText);
- if(pendingCard&&!s.legal.includes(pendingCard)){pendingCard=null;if($('confirm').open)$('confirm').close();}
+ if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
 }
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
-function parseVoice(raw){const t=normal(raw);if(!state||state.phase==='waiting')return;
+function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.phase==='waiting')return;
+ if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say('Diz sim para confirmar ou não para cancelar.');return}
  if(/\b(recolher|recolhe)\b/.test(t)){read('As vazas são recolhidas automaticamente.');return}
  if(/\b(proxima mao|nova partida)\b/.test(t)&&['hand_end','match_end'].includes(state.phase)){api('next');return}
@@ -115,10 +116,23 @@ function parseVoice(raw){const t=normal(raw);if(!state||state.phase==='waiting')
  if(/\b(minhas cartas|ler cartas|ouvir cartas|mao)\b/.test(t)){read(handText());return}
  if(/\b(vez|mesa|jogada)\b/.test(t)&&!t.includes('jogar')){read(state.table.length?state.table.map(x=>played(x)).join(' '):$('turn').textContent||'Não há cartas na mesa.');return}
  const c=state.hand.find(card=>{const [s,r]=card.split(':');return new RegExp(`\\b${s}\\b`).test(t)&&new RegExp(`\\b(?:${normal(names[r])}|${r.match(/^\d$/)?r:normal(names[r])})\\b`).test(t)});
- if(c&&state.legal.includes(c)){pendingCard=c;$('confirmText').textContent=`Queres jogar ${label(c)}?`; $('confirm').showModal(); $('yes').focus();if($('audio').checked)say(`Confirmas jogar ${label(c)}?`);return;}
+ if(c&&state.legal.includes(c)){pendingCard=c;const prompt=`Confirmas jogar ${label(c)}?`;if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();if($('audio').checked)say(prompt);}return;}
  announce(c?'Essa carta não pode ser jogada agora.':'Não reconheci uma carta da tua mão. Tenta novamente.',true);
 }
-function confirm(ok){const c=pendingCard;pendingCard=null;if($('confirm').open)$('confirm').close();if(ok&&c)api('play',{card:c});else announce('Jogada cancelada.',true)}
+function clearVoiceConfirmation(){pendingCard=null;if($('confirm').open)$('confirm').close();autoConfirmation.hidden=true;}
+let requestedPlay=null;
+function requestCardPlay(card){
+ if(requestedPlay||!state?.legal.includes(card))return;
+ const version=sessionVersion, event=state.event, until=Date.now()+2500;
+ requestedPlay={card,version,event};
+ const attempt=()=>{
+  if(sessionVersion!==version||state?.event!==event||!state?.legal.includes(card)||Date.now()>until){requestedPlay=null;return;}
+  if(busy){setTimeout(attempt,50);return;}
+  requestedPlay=null;api('play',{card});
+ };
+ attempt();
+}
+function confirm(ok){const c=pendingCard;clearVoiceConfirmation();stopVoice();if(ok&&c)requestCardPlay(c);else announce('Jogada cancelada.',true)}
 // A persistent fallback remains available after automatic trick collection.
 const lastOpponentLine=document.createElement('p');
 lastOpponentLine.textContent='O adversário ainda não jogou.';
@@ -127,9 +141,93 @@ lastOpponentButton.type='button';lastOpponentButton.textContent='Ouvir última c
 lastOpponentButton.onclick=()=>{if(lastOpponentCard)read('O teu adversário jogou '+label(lastOpponentCard)+'.');};
 $('table').after(lastOpponentLine,lastOpponentButton);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function startVoice(){if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return}if(recognition)return;window.speechSynthesis?.cancel();const r=new SR();recognition=r;r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.onstart=()=>{$('voice').textContent='A ouvir…';};r.onresult=e=>parseVoice(e.results[0][0].transcript);r.onerror=()=>announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);r.onend=()=>{recognition=null;$('voice').textContent='Dar comando de voz'};try{r.start()}catch{recognition=null;announce('Não foi possível iniciar o microfone.',true)}};
-$('voice').onclick=startVoice;$('voiceConfirm').onclick=startVoice;
-$('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{pendingCard=null});
+// Explicit opt-in, scoped to the foreground table. Never steal focus in automatic mode.
+let recognitionMode=null,nextAutoAt=0,autoErrors=0;
+const autoLabel=document.createElement('label');autoLabel.className='check';
+const autoVoice=document.createElement('input');autoVoice.type='checkbox';autoVoice.id='autoVoice';
+autoLabel.append(autoVoice,document.createTextNode(' Jogar por voz sem tocar no ecrã (experimental)'));
+const autoStatus=document.createElement('p');
+autoStatus.textContent='Escuta automática desligada.';
+const autoHelp=document.createElement('p');
+autoHelp.textContent='Quando for a tua vez, diz jogar seguido do nome da carta; depois responde sim ou não. Podes continuar a usar os gestos do TalkBack e os botões. O microfone pode recorrer ao serviço de reconhecimento do navegador.';
+const autoConfirmation=document.createElement('section');autoConfirmation.hidden=true;autoConfirmation.setAttribute('aria-label','Confirmar jogada por voz');
+const autoPrompt=document.createElement('p');
+const autoYes=document.createElement('button');autoYes.type='button';autoYes.textContent='Confirmar jogada por voz';
+const autoNo=document.createElement('button');autoNo.type='button';autoNo.textContent='Cancelar jogada por voz';
+autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(true);autoNo.onclick=()=>confirm(false);
+$('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
+if(!SR){autoVoice.disabled=true;autoStatus.textContent='O navegador não disponibiliza reconhecimento de voz.';}
+function autoEligible(){
+ return !!(autoVoice.checked&&session&&state&&!document.hidden&&$('leavePanel').hidden&&
+  ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(['hand_end','match_end'].includes(state.phase)&&!state.acknowledged)));
+}
+function autoCommandAllowed(t){
+ // Never interpret TalkBack reading a bare card as a request to play.
+ if(pendingCard)return /^(sim|confirmo|confirmar|nao|cancelar|cancela)$/.test(t);
+ if(/^(as minhas cartas|minhas cartas|ler cartas|ouvir cartas|trunfo|pontuacao|resultado|monte|vez|mesa|proxima mao|nova partida)$/.test(t))return true;
+ return /^(?:jogar|joga)(?: o| a)? (?:as|rei|valete|dama|sete|seis|cinco|quatro|tres|dois|[2-7]) de (?:copas|ouros|espadas|paus)$/.test(t);
+}
+function voiceStatus(t){if(autoStatus.textContent!==t)autoStatus.textContent=t;}
+function stopVoice(){
+ const r=recognition;recognition=null;recognitionMode=null;
+ $('voice').textContent='Dar comando de voz';
+ if(r){r.onresult=null;r.onerror=null;r.onend=null;r.onstart=null;try{r.abort()}catch{}}
+}
+function disableAutomatic(message){
+ autoVoice.checked=false;stopVoice();voiceStatus(message);
+ announce(message,true);
+}
+function startVoice(automatic=false){
+ if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return;}
+ if(recognition){if(!automatic)recognitionMode='manual';return;}
+ if(automatic&&!autoEligible())return;
+ if(!automatic)window.speechSynthesis?.cancel();
+ const r=new SR();recognition=r;recognitionMode=automatic?'auto':'manual';
+ r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.continuous=false;
+ const version=sessionVersion;
+ r.onstart=()=>{if(recognition!==r)return;$('voice').textContent='A ouvir…';if(autoVoice.checked)voiceStatus('Escuta automática ativa.');};
+ r.onresult=e=>{
+  if(recognition!==r||version!==sessionVersion||document.hidden)return;
+  const isAuto=recognitionMode==='auto';
+  if(isAuto&&!autoEligible())return;
+  autoErrors=0;nextAutoAt=Date.now()+900;
+  const transcript=e.results[0][0].transcript;
+  // Release the recognizer before parsing, so an announcement cannot cut off its callback.
+  stopVoice();parseVoice(transcript,isAuto);
+ };
+ r.onerror=e=>{
+  if(recognition!==r)return;
+  const isAuto=recognitionMode==='auto';stopVoice();
+  if(isAuto){
+   if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(e.error)||(++autoErrors>=3&&e.error!=='no-speech')){
+    disableAutomatic('Escuta automática indisponível. Podes continuar a usar o botão de voz e o TalkBack.');return;
+   }
+   nextAutoAt=Date.now()+(e.error==='no-speech'?1000:3000);
+   if(e.error==='no-speech')autoErrors=0;
+  }else announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);
+ };
+ r.onend=()=>{if(recognition!==r)return;recognition=null;recognitionMode=null;$('voice').textContent='Dar comando de voz';nextAutoAt=Math.max(nextAutoAt,Date.now()+900);};
+ try{r.start()}catch{stopVoice();if(automatic){disableAutomatic('Não foi possível reativar o microfone automaticamente. Usa o botão de voz.');}else announce('Não foi possível iniciar o microfone.',true);}
+}
+function syncAutoVoice(){
+ if(!autoVoice.checked)return;
+ if(!autoEligible()||gameTimer!==null||requestedPlay||window.speechSynthesis?.speaking){
+  if(recognitionMode==='auto')stopVoice();
+  voiceStatus('Escuta automática em espera.');return;
+ }
+ if(!recognition&&Date.now()>=nextAutoAt&&!busy)startVoice(true);
+}
+autoVoice.onchange=()=>{
+ if(!autoVoice.checked){stopVoice();voiceStatus('Escuta automática desligada.');return;}
+ autoErrors=0;nextAutoAt=0;voiceStatus('Escuta automática em espera.');
+ // Start from a user gesture when possible; later sessions restart only during the player's turn.
+ if(autoEligible()&&gameTimer===null&&!window.speechSynthesis?.speaking)startVoice(true);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice();else nextAutoAt=Date.now()+500;});
+window.addEventListener('pagehide',stopVoice);
+setInterval(syncAutoVoice,300);
+$('voice').onclick=()=>startVoice(false);$('voiceConfirm').onclick=()=>startVoice(false);
+$('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{clearVoiceConfirmation();stopVoice();});
 // Keep the difficulty selection in the lobby, with native, individually focusable buttons.
 const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
 const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil'};
@@ -167,13 +265,13 @@ function returnToLobby(message){
  clearGameAnnouncements();sessionVersion++;session=null;state=null;busy=false;pendingCard=null;lastTrickEvent=null;lastGameNotice=null;handSignature='';tableSignature='';
  save('bisca-session',null);history.replaceState(null,'',location.pathname);
  if($('confirm').open)$('confirm').close();
- if(recognition){recognition.onresult=null;recognition.onerror=null;try{recognition.abort()}catch{}recognition=null}
+ clearVoiceConfirmation();autoVoice.checked=false;voiceStatus('Escuta automática desligada.');stopVoice();
  window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
  $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
  announce(message,true);$('create').focus();
 }
-function askLeave(){if(!session)return;$('leavePanel').hidden=false;$('cancelLeave').focus();}
+function askLeave(){if(!session)return;stopVoice();clearVoiceConfirmation();$('leavePanel').hidden=false;$('cancelLeave').focus();}
 $('leave').onclick=askLeave;
 $('cancelLeave').onclick=()=>{$('leavePanel').hidden=true;$('leave').focus()};
 $('confirmLeave').onclick=()=>{
