@@ -1,6 +1,6 @@
-# Bisca de Nove — primeira versão
+# Bisca de Nove — adversário virtual
 
-Jogo privado para duas pessoas, em português de Portugal. Interface visual e controlos semânticos para leitores de ecrã, anúncios de jogadas e comandos de voz opcionais.
+Jogo privado para duas pessoas ou contra o computador, em português de Portugal. Interface visual e controlos semânticos para leitores de ecrã, anúncios de jogadas e comandos de voz opcionais.
 
 ## Experimentar
 
@@ -10,6 +10,10 @@ Jogo privado para duas pessoas, em português de Portugal. Interface visual e co
 4. Para jogar à distância, publicar esta aplicação num alojamento que execute Python ou Docker, com HTTPS e uma única instância persistente. O ficheiro Dockerfile está incluído. O serviço deve encaminhar a variável PORT ou a porta 8000. Não basta publicar o HTML num alojamento estático.
 
 A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas e as partidas. Uma mesa sem atividade durante 24 horas é eliminada. O convite permite que uma segunda pessoa entre na mesa; não divulgar publicamente o convite. O navegador conserva o identificador privado da sessão para recuperar uma ligação temporariamente interrompida. Sair da mesa remove esse identificador.
+
+## Jogar contra o computador
+
+Escolhe Fácil, Médio ou Difícil e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
 
 ## Regras definidas
 
