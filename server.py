@@ -60,7 +60,7 @@ def play(room,seat,card):
     room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
     room['ack']=[False,False]; room['phase']='trick'; room['turn']=None
     room['trick_deadline']=time.monotonic()+TRICK_DELAY
-    room['last_trick']={'winner':w,'event':room['event']}
+    room['last_trick']={'winner':w,'event':room['event'],'cards':[dict(t) for t in room['table']]}
 
 def collect_due(room,now=None):
     if room['phase']!='trick': return False
@@ -103,7 +103,7 @@ def view(room,seat):
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
         acknowledged=room['ack'][seat],result=room['result'])
-    # Sem histórico de cartas recolhidas; só o vencedor da última vaza para anúncios acessíveis.
+    # Só a última vaza pública (cartas já jogadas e vencedor), para recuperar anúncios perdidos.
     data['table']=room['table']
     data['trick_winner']=room['trick_winner'] if room['phase']=='trick' else None
     data['last_trick']=room['last_trick']
