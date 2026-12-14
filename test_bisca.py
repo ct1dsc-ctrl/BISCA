@@ -27,6 +27,65 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(len(played),40);self.assertEqual(sum(r['result']['points']),120)
                 if r['phase']=='hand_end':g.next_hand(r,0);g.next_hand(r,1)
             self.assertGreaterEqual(max(r['score']),5)
+    def test_bot_matches(self):
+        for level in g.bot.LEVELS:
+            for _ in range(10):
+                r,_=g.new_room(level); g.start(r); g.advance_bot(r)
+                for hand in range(40):
+                    for i in range(20):
+                        if r['phase']=='play':
+                            self.assertEqual(r['turn'],0)
+                            g.play(r,0,g.RNG.choice(g.legal(r,0)));g.advance_bot(r)
+                        self.assertEqual(r['phase'],'trick')
+                        self.assertEqual(len(r['table']),2)
+                        g.collect_due(r,r['trick_deadline']);g.advance_bot(r)
+                    self.assertEqual(sum(r['result']['points']),120)
+                    self.assertNotIn('bot_seen',g.view(r,0))
+                    self.assertNotIn('hands',g.view(r,0))
+                    if r['phase']=='match_end': break
+                    g.next_hand(r,0);g.advance_bot(r)
+                    self.assertEqual(r['phase'],'play')
+                self.assertEqual(r['phase'],'match_end')
+                g.next_hand(r,0);g.advance_bot(r)
+                self.assertEqual(r['score'],[0,0])
+                self.assertEqual(r['phase'],'play')
+                g.ROOMS.pop(r['id'],None)
+    def test_bot_observation_boundary(self):
+        from unittest.mock import patch
+        r,_=g.new_room('hard');g.start(r)
+        r['turn']=1
+        with patch.object(g.bot,'choose',return_value=g.legal(r,1)[0]) as choose:
+            g.advance_bot(r)
+            args=choose.call_args.args
+            self.assertEqual(set(args[0]),set(args[3]))
+            self.assertEqual(args[4],frozenset())
+            self.assertEqual(args[5],r['exposed'])
+            self.assertFalse(set(args[3]) & set(r['hands'][0]))
+            self.assertEqual(len(args),13)
+    def test_bot_http(self):
+        http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler)
+        threading.Thread(target=http.serve_forever,daemon=True).start()
+        def call(**args):
+            req=urllib.request.Request(f'http://127.0.0.1:{http.server_port}/api',data=json.dumps(args).encode(),headers={'Content-Type':'application/json'})
+            with urllib.request.urlopen(req) as res:return json.load(res)
+        try:
+            with self.assertRaises(urllib.error.HTTPError):call(action='create',difficulty='invalid')
+            a=call(action='create',difficulty='hard');rid=a['state']['id'];token=a['token']
+            self.assertEqual(a['state']['difficulty'],'hard')
+            self.assertEqual(a['state']['turn'],0)
+            with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
+            for _ in range(20):
+                s=call(action='state',room=rid,token=token)['state']
+                self.assertEqual(s['turn'],0)
+                s=call(action='play',room=rid,token=token,card=s['legal'][0])['state']
+                self.assertEqual(s['phase'],'trick')
+                with g.LOCK:g.ROOMS[rid]['trick_deadline']=0
+            s=call(action='state',room=rid,token=token)['state']
+            self.assertEqual(sum(s['result']['points']),120)
+            s=call(action='next',room=rid,token=token)['state']
+            self.assertEqual(s['phase'],'play')
+            self.assertEqual(s['turn'],0)
+        finally:http.shutdown();http.server_close()
     def test_http(self):
         http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler);thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
         url=f'http://127.0.0.1:{http.server_port}'

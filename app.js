@@ -24,7 +24,7 @@ function scoreText(){return `Pontuação da partida: tu ${state.score[state.seat
 function trumpText(){return `Trunfo: ${state.trump}.`+(state.exposed?` Carta exposta: ${label(state.exposed)}.`:'')}
 function handText(){return state.hand.length?'Tens '+state.hand.map(label).join(', ')+'.':'Não tens cartas.'}
 function render(){
- const s=state; $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent='Código da mesa: '+s.id;
+ const s=state; $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  if(s.phase==='waiting'){announce('Mesa criada. À espera do segundo jogador.');return;}
  $('score').textContent=scoreText();$('trump').textContent=trumpText();$('stock').textContent=`Monte: ${s.stock_count} cartas. O adversário tem ${s.opponent_count} cartas.`;
@@ -59,7 +59,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function startVoice(){if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return}if(recognition)return;window.speechSynthesis?.cancel();const r=new SR();recognition=r;r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.onstart=()=>{$('voice').textContent='A ouvir…';};r.onresult=e=>parseVoice(e.results[0][0].transcript);r.onerror=()=>announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);r.onend=()=>{recognition=null;$('voice').textContent='Dar comando de voz'};try{r.start()}catch{recognition=null;announce('Não foi possível iniciar o microfone.',true)}};
 $('voice').onclick=startVoice;$('voiceConfirm').onclick=startVoice;
 $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{pendingCard=null});
-$('create').onclick=()=>api('create');$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
+$('create').onclick=()=>api('create');$('createBot').onclick=()=>api('create',{difficulty:$('difficulty').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce('Convite copiado.',true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};

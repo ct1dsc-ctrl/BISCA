@@ -3,6 +3,7 @@ import json, os, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+import bot
 
 SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
@@ -25,6 +26,7 @@ def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
 def start(room):
     deck=[f'{s}:{r}' for s in SUITS for r in RANKS]; RNG.shuffle(deck)
     room['hand_no']+=1
+    room['bot_seen']=set()
     lead=room['first'] if room['hand_no']%2 else 1-room['first']
     hands=[[],[]]
     for _ in range(9):
@@ -34,9 +36,10 @@ def start(room):
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
         ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
-def new_room():
+def new_room(difficulty=None):
+    if difficulty is not None and difficulty not in bot.LEVELS: raise ValueError('Nível inválido.')
     rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
-    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time())
+    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set())
     ROOMS[rid]=room; return room,token
 
 def legal(room,seat):
@@ -51,6 +54,7 @@ def legal(room,seat):
 def play(room,seat,card):
     if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
     room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
+    if room.get('difficulty')=='hard': room['bot_seen'].add(card)
     if len(room['table'])==1: room['turn']=1-seat; return
     w=winner(room['table'],room['trump']); room['trick_winner']=w
     room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
@@ -78,12 +82,23 @@ def next_hand(room,seat):
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
     room['ack'][seat]=True; room['event']+=1
+    if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
         if room['phase']=='match_end': room.update(score=[0,0],hand_no=0,first=RNG.randrange(2))
         start(room)
 
+def advance_bot(room):
+    level=room.get('difficulty')
+    if level and room['phase']=='play' and room['turn']==1:
+        # A estratégia só recebe a mesma informação que o jogador virtual observaria.
+        public=view(room,1)
+        card=bot.choose(tuple(public['legal']),tuple(dict(t) for t in public['table']),public['trump'],
+            tuple(public['hand']),frozenset(room['bot_seen']),public['exposed'],public['stock_count'],
+            public['opponent_count'],level,RNG,SUITS,RANKS,POINTS)
+        play(room,1,card)
+
 def view(room,seat):
-    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat
+    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['difficulty']=room.get('difficulty')
     if room['phase']=='waiting': return data
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
@@ -119,22 +134,27 @@ class Handler(BaseHTTPRequestHandler):
                     if now-r['updated']>86400: del ROOMS[rid]
                 if action=='create':
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
-                    room,token=new_room(); result={'token':token,'state':view(room,0)}
+                    difficulty=data.get('difficulty')
+                    room,token=new_room(difficulty)
+                    if difficulty: start(room); advance_bot(room)
+                    result={'token':token,'state':view(room,0)}
                 else:
                     room=ROOMS.get(data.get('room'))
                     if not room: raise ValueError('Mesa inexistente ou expirada.')
                     if action=='join':
-                        if room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
+                        if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
                         token=secrets.token_urlsafe(24); room['tokens'][1]=token; start(room)
                         result={'token':token,'state':view(room,1)}
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
                         collect_due(room)
+                        advance_bot(room)
                         if action=='play': play(room,seat,data.get('card'))
                         elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
                         elif action=='next': next_hand(room,seat)
                         elif action!='state': raise ValueError('Ação desconhecida.')
+                        advance_bot(room)
                         result={'state':view(room,seat)}
                     room['updated']=now
             self.send(200,result)
