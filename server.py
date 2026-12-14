@@ -148,6 +148,9 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
+                        if action=='leave':
+                            del ROOMS[room['id']]
+                            self.send(200,{'left':True}); return
                         collect_due(room)
                         advance_bot(room)
                         if action=='play': play(room,seat,data.get('card'))

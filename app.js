@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), names={'A':'ás','R':'rei','V':'valete','D':'dama','7':'sete','6':'seis','5':'cinco','4':'quatro','3':'três','2':'dois'}, symbols={copas:'♥',ouros:'♦',espadas:'♠',paus:'♣'};
-let session=null,state=null,busy=false,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null;
+let session=null,state=null,busy=false,sessionVersion=0,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null;
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
@@ -10,12 +10,12 @@ function announce(t,force=false,queue=false){if(!force&&lastNotice===t)return;la
 function read(t){$('notice').textContent=t;if('speechSynthesis' in window)say(t)}
 function error(t){$('error').textContent=t}
 async function api(action,extra={}){
- if(busy)return;busy=true;if(action!=='state')error('');
- try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...extra})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Pedido falhou.');
+ if(busy)return;busy=true;const version=sessionVersion;if(action!=='state')error('');
+ try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...extra})});const data=await response.json();if(version!==sessionVersion)return;if(!response.ok){if(session&&(data.error==='Mesa inexistente ou expirada.'||response.status===403)){returnToLobby('A mesa foi encerrada ou expirou.');return}throw new Error(data.error||'Pedido falhou.');}
  if(data.token){lastTrickEvent=null;session={room:data.state.id,token:data.token};save('bisca-session',JSON.stringify(session));history.replaceState(null,'',location.pathname);}
  if(data.state){state=data.state;render();}
- }catch(e){if(action!=='state'||!$('error').textContent)error(e.message==='Failed to fetch'?'Ligação interrompida. A tentar recuperar.':e.message);}
- finally{busy=false}
+ }catch(e){if(version!==sessionVersion)return;if(action!=='state'||!$('error').textContent)error(e.message==='Failed to fetch'?'Ligação interrompida. A tentar recuperar.':e.message);}
+ finally{if(version===sessionVersion)busy=false}
 }
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?', indisponível para jogar agora':''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');el.append(rank,sym,suit);
@@ -63,7 +63,27 @@ $('create').onclick=()=>api('create');$('createBot').onclick=()=>api('create',{d
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce('Convite copiado.',true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
-$('leave').onclick=()=>{if(!window.confirm('Sair desta mesa? Para voltar a jogar poderás ter de criar outra.'))return;save('bisca-session',null);location.assign(location.pathname)};
+function returnToLobby(message){
+ sessionVersion++;session=null;state=null;busy=false;pendingCard=null;lastTrickEvent=null;handSignature='';tableSignature='';
+ save('bisca-session',null);history.replaceState(null,'',location.pathname);
+ if($('confirm').open)$('confirm').close();
+ if(recognition){recognition.onresult=null;recognition.onerror=null;try{recognition.abort()}catch{}recognition=null}
+ window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
+ $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;
+ $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
+ announce(message,true);$('create').focus();
+}
+function askLeave(){if(!session)return;$('leavePanel').hidden=false;$('cancelLeave').focus();}
+$('leave').onclick=askLeave;
+$('cancelLeave').onclick=()=>{$('leavePanel').hidden=true;$('leave').focus()};
+$('confirmLeave').onclick=()=>{
+ const old=session;if(!old)return;
+ returnToLobby('Saíste da mesa. Estás no menu inicial.');
+ const version=sessionVersion;
+ fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',...old}),keepalive:true})
+ .then(async response=>{if(!response.ok){const data=await response.json();if(data.error!=='Mesa inexistente ou expirada.')throw new Error(data.error)}})
+ .catch(()=>{if(sessionVersion===version&&!session)error('Saíste do jogo neste dispositivo, mas não foi possível confirmar o encerramento da mesa no servidor.')});
+};
 const invite=new URL(location.href).searchParams.get('mesa');if(invite)$('code').value=invite;
 try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.room)){session=old;api('state')}}catch{}
 setInterval(()=>{if(session&&!busy)api('state')},500);

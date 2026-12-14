@@ -86,6 +86,28 @@ class TestBisca(unittest.TestCase):
             self.assertEqual(s['phase'],'play')
             self.assertEqual(s['turn'],0)
         finally:http.shutdown();http.server_close()
+    def test_leave_http(self):
+        http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler)
+        threading.Thread(target=http.serve_forever,daemon=True).start()
+        def call(**args):
+            req=urllib.request.Request(f'http://127.0.0.1:{http.server_port}/api',data=json.dumps(args).encode(),headers={'Content-Type':'application/json'})
+            with urllib.request.urlopen(req) as res:return json.load(res)
+        try:
+            for difficulty in ('easy','medium','hard',None):
+                a=call(action='create',difficulty=difficulty)
+                rid=a['state']['id']; token=a['token']
+                b=call(action='join',room=rid) if difficulty is None else None
+                with self.assertRaises(urllib.error.HTTPError) as err:call(action='leave',room=rid,token='wrong')
+                self.assertEqual(err.exception.code,403)
+                self.assertIn(rid,g.ROOMS)
+                self.assertEqual(call(action='leave',room=rid,token=token),{'left':True})
+                self.assertNotIn(rid,g.ROOMS)
+                for t in [token]+([b['token']] if b else []):
+                    with self.assertRaises(urllib.error.HTTPError):call(action='state',room=rid,token=t)
+            a=call(action='create')
+            self.assertEqual(call(action='leave',room=a['state']['id'],token=a['token']),{'left':True})
+            self.assertEqual(call(action='create',difficulty='easy')['state']['difficulty'],'easy')
+        finally:http.shutdown();http.server_close()
     def test_http(self):
         http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler);thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
         url=f'http://127.0.0.1:{http.server_port}'
