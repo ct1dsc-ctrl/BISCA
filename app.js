@@ -83,7 +83,36 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function startVoice(){if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return}if(recognition)return;window.speechSynthesis?.cancel();const r=new SR();recognition=r;r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.onstart=()=>{$('voice').textContent='A ouvir…';};r.onresult=e=>parseVoice(e.results[0][0].transcript);r.onerror=()=>announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);r.onend=()=>{recognition=null;$('voice').textContent='Dar comando de voz'};try{r.start()}catch{recognition=null;announce('Não foi possível iniciar o microfone.',true)}};
 $('voice').onclick=startVoice;$('voiceConfirm').onclick=startVoice;
 $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{pendingCard=null});
-$('create').onclick=()=>api('create');$('createBot').onclick=()=>api('create',{difficulty:$('difficulty').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
+// Keep the difficulty selection in the lobby, with native, individually focusable buttons.
+const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
+const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil'};
+let botDifficulty='medium';
+const botPanel=document.createElement('fieldset');botPanel.hidden=true;
+const botLegend=document.createElement('legend');botLegend.textContent='Escolhe a dificuldade do jogador virtual';
+botPanel.append(botLegend);
+const botChoices=document.createElement('div');botChoices.className='toolbar';botPanel.append(botChoices);
+const botButtons={};
+function selectBotDifficulty(level,notify=false){
+ botDifficulty=level;
+ for(const [key,button] of Object.entries(botButtons))button.setAttribute('aria-pressed',String(key===level));
+ if(notify)announce('Selecionaste o nível '+difficultyNames[level]+'.',true);
+}
+for(const [level,name] of Object.entries(difficultyNames)){
+ const button=document.createElement('button');button.type='button';button.textContent='Nível '+name;
+ button.onclick=()=>selectBotDifficulty(level,true);botButtons[level]=button;botChoices.append(button);
+}
+const botActions=document.createElement('div');botActions.className='toolbar';botActions.style.marginTop='.5rem';botPanel.append(botActions);
+const botStart=document.createElement('button');botStart.type='button';botStart.textContent='Iniciar partida contra o computador';
+const botCancel=document.createElement('button');botCancel.type='button';botCancel.textContent='Cancelar escolha de dificuldade';
+botActions.append(botStart,botCancel);
+legacyDifficulty.hidden=true;document.querySelector('label[for="difficulty"]').hidden=true;
+botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');
+selectBotDifficulty('medium');
+function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
+botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};
+botCancel.onclick=()=>{closeBotSetup();botLauncher.focus();};
+botStart.onclick=()=>api('create',{difficulty:botDifficulty});
+$('create').onclick=()=>api('create');$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce('Convite copiado.',true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
@@ -93,7 +122,7 @@ function returnToLobby(message){
  if($('confirm').open)$('confirm').close();
  if(recognition){recognition.onresult=null;recognition.onerror=null;try{recognition.abort()}catch{}recognition=null}
  window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
- $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;
+ $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
  announce(message,true);$('create').focus();
 }
