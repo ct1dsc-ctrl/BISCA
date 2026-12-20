@@ -9,6 +9,14 @@ $('settingsMenu').append(label);
 let enabled=true;try{enabled=localStorage.getItem('bisca-effects')!=='0'}catch{}
 checkbox.checked=enabled;
 checkbox.onchange=()=>{enabled=checkbox.checked;try{localStorage.setItem('bisca-effects',enabled?'1':'0')}catch{}};
+const vibrationLabel=document.createElement('label');vibrationLabel.className='check';
+const vibrationCheck=document.createElement('input');vibrationCheck.type='checkbox';vibrationCheck.id='vibrationEffects';
+vibrationLabel.append(vibrationCheck,document.createTextNode(' Vibração ao jogar cartas e no fim da partida'));
+$('settingsMenu').append(vibrationLabel);
+let vibrationEnabled=true;try{vibrationEnabled=localStorage.getItem('bisca-vibration')!=='0'}catch{}
+vibrationCheck.checked=vibrationEnabled;
+vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localStorage.setItem('bisca-vibration',vibrationEnabled?'1':'0')}catch{}};
+function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
 let ctx=null;
 function audio(){if(!enabled)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
 document.addEventListener('pointerdown',()=>{if(enabled)audio()},{once:true});
@@ -26,6 +34,9 @@ function tone(frequency,start,duration,kind='sine',volume=.045){
  oscillator.start(a.currentTime+start);oscillator.stop(a.currentTime+start+duration+.01);
 }
 function cue(type){
+ if(type==='card')vibrate(45);
+ if(type==='win')vibrate([90,65,90,65,150]);
+ if(type==='lose')vibrate([170,100,170]);
  if(type==='start'){[392,494,587].forEach((f,i)=>tone(f,i*.055,.35));}
  if(type==='card'){tone(170,0,.055,'triangle',.07);tone(110,.035,.07,'triangle',.035);}
  if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
