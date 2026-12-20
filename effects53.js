@@ -29,23 +29,27 @@ function cue(type){
  if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
  if(type==='lose'){tone(350,0,.19,'sawtooth',.025);tone(270,.16,.24,'sawtooth',.022);tone(190,.35,.18,'triangle',.025);}
 }
-let room=null,hand=null,played=new Set(),finished=false;
+let room=null,hand=null,finished=false;
 document.addEventListener('bisca:state',event=>{
- const s=event.detail.current;if(!s||s.phase==='waiting')return;
+ const s=event.detail.current,prev=event.detail.previous;
+ if(!s||s.phase==='waiting')return;
  const roomKey=s.id,handKey=s.hand_no;
- if(room!==roomKey||hand!==handKey){
-  const isNew=room!==null&&room===roomKey&&hand!==null&&hand!==handKey;
-  room=roomKey;hand=handKey;played=new Set();finished=false;
-  if(isNew||(s.phase==='play'&&s.hand_no===1&&event.detail.previous?.phase==='waiting'))cue('start');
+ const sameRoom=prev&&prev.id===roomKey;
+ const newHand=sameRoom&&prev.hand_no!==handKey&&s.phase==='play';
+ const firstHand=sameRoom&&prev.phase==='waiting'&&s.phase==='play';
+ if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;if(newHand||firstHand)cue('start');}
+ // Only sound newly played cards in the same hand, not the initial
+ // snapshot received on reconnect or cards already lying on the table.
+ if(sameRoom&&prev.hand_no===handKey&&Array.isArray(prev.table)&&Array.isArray(s.table)){
+  const previousCards=new Set(prev.table.map(t=>t.seat+':'+t.card));
+  for(const t of s.table){if(!previousCards.has(t.seat+':'+t.card))cue('card');}
  }
- const cards=[...(s.last_trick?.cards||[]),...(s.table||[])];
- for(const card of cards){if(!played.has(card.card)){played.add(card.card);if(event.detail.previous)cue('card');}}
  if(s.phase==='match_end'&&!finished&&s.score&&typeof s.seat==='number'){
   finished=true;cue(s.score[s.seat]>=5?'win':'lose');
   if(s.score[s.seat]>=5&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-   const board=$('board');board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');
+   const board=$('board');if(board){board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');}
   }
  }
 });
-document.addEventListener('bisca:return-home',()=>{room=null;hand=null;played.clear();finished=false;});
+document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;});
 })();
