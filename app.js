@@ -5,10 +5,10 @@ function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
 function gameLanguage(){try{return localStorage.getItem('bisca-language')||'pt-PT'}catch{return 'pt-PT'}}
 const cardTranslations={
-'en':{suits:{Copas:'Hearts',Ouros:'Diamonds',Espadas:'Spades',Paus:'Clubs'},ranks:{'Ás':'Ace','Sete':'Seven','Rei':'King','Valete':'Jack','Dama':'Queen'}},
-'es':{suits:{Copas:'Copas',Ouros:'Oros',Espadas:'Espadas',Paus:'Bastos'},ranks:{'Ás':'As','Sete':'Siete','Rei':'Rey','Valete':'Sota','Dama':'Caballo'}},
-'fr':{suits:{Copas:'Cœurs',Ouros:'Carreaux',Espadas:'Piques',Paus:'Trèfles'},ranks:{'Ás':'As','Sete':'Sept','Rei':'Roi','Valete':'Valet','Dama':'Dame'}},
-'de':{suits:{Copas:'Herz',Ouros:'Karo',Espadas:'Pik',Paus:'Kreuz'},ranks:{'Ás':'Ass','Sete':'Sieben','Rei':'König','Valete':'Bube','Dama':'Dame'}}
+'en':{suits:{copas:'Hearts',ouros:'Diamonds',espadas:'Spades',paus:'Clubs'},ranks:{'ás':'Ace','sete':'Seven','rei':'King','valete':'Jack','dama':'Queen'}},
+'es':{suits:{copas:'Copas',ouros:'Oros',espadas:'Espadas',paus:'Bastos'},ranks:{'Ás':'As','sete':'Siete','rei':'Rey','valete':'Sota','dama':'Caballo'}},
+'fr':{suits:{copas:'Cœurs',ouros:'Carreaux',espadas:'Piques',paus:'Trèfles'},ranks:{'Ás':'As','sete':'Sept','rei':'Roi','valete':'Valet','dama':'Dame'}},
+'de':{suits:{copas:'Herz',ouros:'Karo',espadas:'Pik',paus:'Kreuz'},ranks:{'Ás':'Ass','sete':'Sieben','rei':'König','valete':'Bube','dama':'Dame'}}
 };
 function localizedCard(card){const [s,r]=card.split(':');const base=names[r],locale=gameLanguage().slice(0,2),data=cardTranslations[locale];if(!data)return base+' de '+s;return (data.ranks[base]||base)+' '+(locale==='en'?'of ':locale==='fr'?'de ':locale==='es'?'de ':'')+(data.suits[s]||s)}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
@@ -113,6 +113,17 @@ function render(previous){
  if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
 }
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+const voiceAliases={
+ en:{suits:{copas:['hearts','heart'],ouros:['diamonds','diamond'],espadas:['spades','spade'],paus:['clubs','club']},ranks:{A:['ace'],R:['king'],V:['jack'],D:['queen'],'7':['seven'],'6':['six'],'5':['five'],'4':['four'],'3':['three'],'2':['two']}},
+ es:{suits:{copas:['copas'],ouros:['oros'],espadas:['espadas'],paus:['bastos']},ranks:{A:['as'],R:['rey'],V:['sota'],D:['caballo'],'7':['siete'],'6':['seis'],'5':['cinco'],'4':['cuatro'],'3':['tres'],'2':['dos']}},
+ fr:{suits:{copas:['coeurs','coeur'],ouros:['carreaux','carreau'],espadas:['piques','pique'],paus:['trefles','trefle']},ranks:{A:['as'],R:['roi'],V:['valet'],D:['dame'],'7':['sept'],'6':['six'],'5':['cinq'],'4':['quatre'],'3':['trois'],'2':['deux']}},
+ de:{suits:{copas:['herz'],ouros:['karo'],espadas:['pik'],paus:['kreuz']},ranks:{A:['ass'],R:['konig','koenig'],V:['bube'],D:['dame'],'7':['sieben'],'6':['sechs'],'5':['funf','fuenf'],'4':['vier'],'3':['drei'],'2':['zwei']}}
+};
+function voiceCardMatch(card,t){
+ const [s,r]=card.split(':'),aliases=voiceAliases[gameLanguage().slice(0,2)];
+ const suitWords=[s,...(aliases?.suits[s]||[])],rankWords=[names[r],r,...(aliases?.ranks[r]||[])];
+ return suitWords.some(w=>new RegExp('\\\\b'+normal(w)+'\\\\b').test(t))&&rankWords.some(w=>new RegExp('\\\\b'+normal(w)+'\\\\b').test(t));
+}
 function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say('Diz sim para confirmar ou não para cancelar.');return}
@@ -123,7 +134,7 @@ function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.ph
  if(/\b(monte)\b/.test(t)){read(`Monte: ${state.stock_count} cartas.`);return}
  if(/\b(minhas cartas|ler cartas|ouvir cartas|mao)\b/.test(t)){read(handText());return}
  if(/\b(vez|mesa|jogada)\b/.test(t)&&!t.includes('jogar')){read(state.table.length?state.table.map(x=>played(x)).join(' '):$('turn').textContent||'Não há cartas na mesa.');return}
- const c=state.hand.find(card=>{const [s,r]=card.split(':');return new RegExp(`\\b${s}\\b`).test(t)&&new RegExp(`\\b(?:${normal(names[r])}|${r.match(/^\d$/)?r:normal(names[r])})\\b`).test(t)});
+ const c=state.hand.find(card=>voiceCardMatch(card,t));
  if(c&&state.legal.includes(c)){pendingCard=c;const prompt=`Confirmas jogar ${label(c)}?`;if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();if($('audio').checked)say(prompt);}return;}
  announce(c?'Essa carta não pode ser jogada agora.':'Não reconheci uma carta da tua mão. Tenta novamente.',true);
 }
