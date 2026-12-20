@@ -122,7 +122,7 @@ const voiceAliases={
 function voiceCardMatch(card,t){
  const [s,r]=card.split(':'),aliases=voiceAliases[gameLanguage().slice(0,2)];
  const suitWords=[s,...(aliases?.suits[s]||[])],rankWords=[names[r],r,...(aliases?.ranks[r]||[])];
- return suitWords.some(w=>new RegExp('\\\\b'+normal(w)+'\\\\b').test(t))&&rankWords.some(w=>new RegExp('\\\\b'+normal(w)+'\\\\b').test(t));
+ return suitWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t))&&rankWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t));
 }
 function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
