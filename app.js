@@ -101,7 +101,7 @@ function renderCasino(s,previous){
  }
 }
 function render(previous){
- const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
+ const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+difficultyNames[s.difficulty]:'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  if(s.phase==='waiting'){announce('Mesa criada. À espera do segundo jogador.');return;}
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=`Monte: ${s.stock_count} cartas. O adversário tem ${s.opponent_count} cartas.`+(warning?' '+warning:'');
@@ -307,7 +307,7 @@ $('voice').onclick=()=>startVoice(false);$('voiceConfirm').onclick=()=>startVoic
 $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{clearVoiceConfirmation();stopVoice();});
 // Keep the difficulty selection in the lobby, with native, individually focusable buttons.
 const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
-const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil'};
+const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil',expert:'especialista'};
 const storedDifficulty=saved('bisca-bot-difficulty');
 let botDifficulty=Object.hasOwn(difficultyNames,storedDifficulty)?storedDifficulty:'medium';
 const botPanel=document.createElement('fieldset');botPanel.hidden=true;

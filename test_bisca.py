@@ -29,7 +29,7 @@ class TestBisca(unittest.TestCase):
             self.assertGreaterEqual(max(r['score']),5)
     def test_bot_matches(self):
         for level in g.bot.LEVELS:
-            for _ in range(10):
+            for _ in range(3 if level=='expert' else 10):
                 r,_=g.new_room(level); g.start(r); g.advance_bot(r)
                 for hand in range(40):
                     for i in range(20):
@@ -52,16 +52,64 @@ class TestBisca(unittest.TestCase):
                 g.ROOMS.pop(r['id'],None)
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
-        r,_=g.new_room('hard');g.start(r)
-        r['turn']=1
-        with patch.object(g.bot,'choose',return_value=g.legal(r,1)[0]) as choose:
-            g.advance_bot(r)
-            args=choose.call_args.args
-            self.assertEqual(set(args[0]),set(args[3]))
-            self.assertEqual(args[4],frozenset())
-            self.assertEqual(args[5],r['exposed'])
-            self.assertFalse(set(args[3]) & set(r['hands'][0]))
-            self.assertEqual(len(args),13)
+        for level in ('hard','expert'):
+            r,_=g.new_room(level);g.start(r)
+            r['turn']=1
+            with patch.object(g.bot,'choose',return_value=g.legal(r,1)[0]) as choose:
+                g.advance_bot(r)
+                args=choose.call_args.args
+                self.assertEqual(set(args[0]),set(args[3]))
+                self.assertEqual(args[4],frozenset())
+                self.assertEqual(args[5],r['exposed'])
+                self.assertFalse(set(args[3]) & set(r['hands'][0]))
+                self.assertEqual(len(args),13)
+                self.assertEqual(r['bot_seen'],{args[0][0]})
+            g.ROOMS.pop(r['id'],None)
+    def test_expert_exact_endgame(self):
+        # Independent brute-force reference using the real game's winner rule.
+        import random
+        rng=random.Random(541)
+        deck=[f'{s}:{r}' for s in g.SUITS for r in g.RANKS]
+        def legal_cards(hand,lead):
+            matching=[c for c in hand if lead and c.split(':')[0]==lead.split(':')[0]]
+            return matching or hand
+        def search(hands,turn,lead,trump):
+            if not hands[turn]:return 0
+            values=[evaluate(c,hands,turn,lead,trump) for c in legal_cards(hands[turn],lead)]
+            return (max if turn==0 else min)(values)
+        def evaluate(c,hands,turn,lead,trump):
+            h=[list(a) for a in hands];h[turn].remove(c)
+            if lead is None:return search(h,1-turn,c,trump)
+            w=g.winner([{'seat':1-turn,'card':lead},{'seat':turn,'card':c}],trump)
+            return (g.points(lead)+g.points(c))*(1 if w==0 else -1)+search(h,w,None,trump)
+        for responding in (False,True):
+            for _ in range(20):
+                sample=rng.sample(deck,6);a=sample[:3];b=sample[3:]
+                lead=b.pop() if responding else None
+                table=[{'seat':1,'card':lead}] if lead else []
+                seen=set(deck)-set(a)-set(b)
+                trump=rng.choice(g.SUITS);legal=legal_cards(a,lead)
+                actual=g.bot.choose(tuple(legal),tuple(table),trump,tuple(a),frozenset(seen),None,0,len(b),'expert',rng,g.SUITS,g.RANKS,g.POINTS)
+                optimum=max(evaluate(c,[a,b],0,lead,trump) for c in legal)
+                self.assertEqual(evaluate(actual,[a,b],0,lead,trump),optimum)
+    def test_expert_sampled_world_and_privacy(self):
+        import random
+        r,_=g.new_room('expert');g.start(r);r['turn']=1
+        public=g.view(r,1)
+        from unittest.mock import patch
+        def choose():
+            observed=g.view(r,1)
+            with patch.object(g.bot.expert,'SEARCH_SECONDS',5):
+                return g.bot.choose(tuple(observed['legal']),tuple(observed['table']),observed['trump'],tuple(observed['hand']),
+                    frozenset(r['bot_seen']),observed['exposed'],observed['stock_count'],observed['opponent_count'],'expert',random.Random(55),g.SUITS,g.RANKS,g.POINTS)
+        first=choose()
+        self.assertIn(first,public['legal'])
+        # Swap two hidden cards without changing public information: the decision must not change.
+        r['hands'][0][0],r['stock'][1]=r['stock'][1],r['hands'][0][0]
+        self.assertEqual(g.view(r,1),public)
+        self.assertEqual(choose(),first)
+        self.assertNotIn('bot_seen',g.view(r,0))
+        g.ROOMS.pop(r['id'],None)
     def test_bot_http(self):
         http=g.ThreadingHTTPServer(('127.0.0.1',0),g.Handler)
         threading.Thread(target=http.serve_forever,daemon=True).start()
@@ -93,7 +141,7 @@ class TestBisca(unittest.TestCase):
             req=urllib.request.Request(f'http://127.0.0.1:{http.server_port}/api',data=json.dumps(args).encode(),headers={'Content-Type':'application/json'})
             with urllib.request.urlopen(req) as res:return json.load(res)
         try:
-            for difficulty in ('easy','medium','hard',None):
+            for difficulty in ('easy','medium','hard','expert',None):
                 a=call(action='create',difficulty=difficulty)
                 rid=a['state']['id']; token=a['token']
                 b=call(action='join',room=rid) if difficulty is None else None
