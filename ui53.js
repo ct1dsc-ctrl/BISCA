@@ -19,7 +19,7 @@ el('lobby').querySelector('h2').id='lobbyTitle';
 document.querySelector('label[for="code"]').id='codeLabel';
 el('joinForm').querySelector('button').id='joinButton';
 let lang;try{lang=localStorage.getItem('bisca-language')||'pt-PT'}catch{lang='pt-PT'}if(!strings[lang])lang='pt-PT';
-function translate(){const s=strings[lang];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=s[i]});el('help').innerHTML=help[lang];document.documentElement.lang=lang;el('language').value=lang;}
+function translate(){const s=strings[lang];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=s[i]});el('help').innerHTML=help[lang];document.documentElement.lang=lang;el('language').value=lang;const note=el('languageNotice');note.hidden=lang==='pt-PT';note.textContent=({en:'Voice commands and game announcements are currently in European Portuguese.',es:'Los comandos de voz y los anuncios de la partida siguen en portugués de Portugal.',fr:'Les commandes vocales et les annonces du jeu restent en portugais du Portugal.',de:'Sprachbefehle und Spielansagen sind weiterhin auf europäischem Portugiesisch.'})[lang]||'';}
 function home(){el('home').hidden=false;el('lobby').hidden=true;el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('startGame').focus();}
 el('startGame').onclick=()=>{el('home').hidden=true;el('settingsMenu').hidden=true;el('lobby').hidden=false;el('create').focus();};
 el('openMenu').onclick=()=>{el('settingsMenu').hidden=false;el('openMenu').setAttribute('aria-expanded','true');el('language').focus();};
@@ -29,11 +29,12 @@ el('openHelp').onclick=()=>{const open=el('help').hidden;el('help').hidden=!open
 el('language').onchange=()=>{lang=el('language').value;try{localStorage.setItem('bisca-language',lang)}catch{}translate();};
 el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1')}catch{}el('notice').textContent=lang==='pt-PT'?'Este dispositivo ficará memorizado neste navegador.':'Device preference saved in this browser.';};
 el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=lang==='pt-PT'?'Memorização removida neste navegador. A partida atual não foi interrompida.':'Saved device preference removed. Current game continues.';};
+const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
 translate();
 const invite=new URL(location.href).searchParams.get('mesa');
 if(invite){el('home').hidden=true;el('lobby').hidden=false;}
 try{if(localStorage.getItem('bisca-session'))el('home').hidden=true}catch{}
 document.addEventListener('bisca:return-home',home);
 // Do not claim voice gameplay is translated: the recognizer and card announcements remain pt-PT.
-if(lang!=='pt-PT'){const p=document.createElement('p');p.id='languageNotice';p.setAttribute('role','note');p.textContent='Voice gameplay and live game announcements are currently available in Portuguese (Portugal).';el('settingsMenu').append(p);}
+
 })();
