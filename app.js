@@ -12,7 +12,14 @@ const cardTranslations={
 };
 function localizedCard(card){const [s,r]=card.split(':');const base=names[r],locale=gameLanguage().slice(0,2),data=cardTranslations[locale];if(!data)return base+' de '+s;return (data.ranks[base]||base)+' '+(locale==='en'?'of ':locale==='fr'?'de ':locale==='es'?'de ':'')+(data.suits[s]||s)}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
-function played(t){return (t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
+const gamePhrases={
+ en:{youPlayed:'You played ',opponentPlayed:'Your opponent played ',yourTurn:'It is your turn.',theirTurn:"It is your opponent's turn.",wonTrick:'You won the trick.',lostTrick:'Your opponent won the trick.',received:'You drew ',noCards:'You have no cards.',have:'Your cards: ',score:'Match score: you ',opponent:', opponent ',trump:'Trump: ',exposed:' Exposed card: ',lastTrick:'Second-to-last trick.',finalTrick:'Last trick.'},
+ es:{youPlayed:'Has jugado ',opponentPlayed:'Tu rival ha jugado ',yourTurn:'Es tu turno.',theirTurn:'Es el turno del rival.',wonTrick:'Has ganado la baza.',lostTrick:'Tu rival ha ganado la baza.',received:'Has recibido ',noCards:'No tienes cartas.',have:'Tus cartas: ',score:'Marcador: tú ',opponent:', rival ',trump:'Triunfo: ',exposed:' Carta descubierta: ',lastTrick:'Penúltima baza.',finalTrick:'Última baza.'},
+ fr:{youPlayed:'Tu as joué ',opponentPlayed:"Ton adversaire a joué ",yourTurn:"C'est ton tour.",theirTurn:"C'est le tour de ton adversaire.",wonTrick:'Tu as gagné le pli.',lostTrick:"Ton adversaire a gagné le pli.",received:'Tu as reçu ',noCards:"Tu n'as plus de cartes.",have:'Tes cartes : ',score:'Score : toi ',opponent:', adversaire ',trump:'Atout : ',exposed:' Carte visible : ',lastTrick:'Avant-dernier pli.',finalTrick:'Dernier pli.'},
+ de:{youPlayed:'Du hast gespielt: ',opponentPlayed:'Dein Gegner hat gespielt: ',yourTurn:'Du bist am Zug.',theirTurn:'Dein Gegner ist am Zug.',wonTrick:'Du hast den Stich gewonnen.',lostTrick:'Dein Gegner hat den Stich gewonnen.',received:'Du hast gezogen: ',noCards:'Du hast keine Karten.',have:'Deine Karten: ',score:'Spielstand: du ',opponent:', Gegner ',trump:'Trumpf: ',exposed:' Aufgedeckte Karte: ',lastTrick:'Vorletzter Stich.',finalTrick:'Letzter Stich.'}
+};
+function phrase(key,fallback){return gamePhrases[gameLanguage().slice(0,2)]?.[key]||fallback}
+function played(t){return phrase(t.seat===state.seat?'youPlayed':'opponentPlayed',t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
 function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=gameLanguage();window.speechSynthesis.speak(u)}
 function announce(t,force=false,queue=false,privateText=''){
  const spoken=[t,privateText].filter(Boolean).join(' ');
@@ -60,16 +67,16 @@ async function api(action,extra={}){
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?', indisponível para jogar agora':''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');el.append(rank,sym,suit);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce('Não podes jogar essa carta agora.',true)}}return el;}
-function scoreText(){return `Pontuação da partida: tu ${state.score[state.seat]}, adversário ${state.score[1-state.seat]}.`}
-function trumpText(){return `Trunfo: ${state.trump}.`+(state.exposed?` Carta exposta: ${label(state.exposed)}.`:'')}
-function handText(){return state.hand.length?'Tens '+state.hand.map(label).join(', ')+'.':'Não tens cartas.'}
-function stockWarning(count){return count===4?'Penúltima baza.':count===2?'Última baza.':'';}
+function scoreText(){return phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
+function trumpText(){return phrase('trump','Trunfo: ')+state.trump+'.'+(state.exposed?phrase('exposed',' Carta exposta: ')+label(state.exposed)+'.':'')}
+function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
+function stockWarning(count){return count===4?phrase('lastTrick','Penúltima baza.'):count===2?phrase('finalTrick','Última baza.'):'';}
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  if(s.phase==='waiting'){announce('Mesa criada. À espera do segundo jogador.');return;}
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=`Monte: ${s.stock_count} cartas. O adversário tem ${s.opponent_count} cartas.`+(warning?' '+warning:'');
- const turn=s.phase==='play'?(s.turn===s.seat?'É a tua vez de jogar.':'É a vez do adversário.'):' ';$('turn').textContent=turn;
+ const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;
  const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';const l=document.createElement('span');l.textContent=t.seat===s.seat?'Tu':'Adversário';d.append(l,cardNode(t.card,false,false));return d}));}
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':', indisponível para jogar agora');if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
  $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=s.phase==='match_end'?'Nova partida':'Próxima mão';
@@ -93,10 +100,10 @@ function render(previous){
   }
  }
  if(completed){
-  parts.push(s.last_trick.winner===s.seat?'Ganhaste a baza.':'O adversário ganhou a baza.');
+  parts.push(s.last_trick.winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
   lastTrickEvent=s.last_trick.event;
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
-  parts.push(s.trick_winner===s.seat?'Ganhaste a baza.':'O adversário ganhou a baza.');
+  parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
  if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
  if(s.result){const p=s.result.points,g=s.result.gained;result=`Fim da mão. Tu: ${p[s.seat]} pontos nas cartas; adversário: ${p[1-s.seat]}. Pontos de jogo ganhos: tu ${g[s.seat]}, adversário ${g[1-s.seat]}. ${scoreText()}`;if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?'Ganhaste a partida!':'O adversário ganhou a partida.');notice=result+(s.acknowledged?' À espera do adversário.':'');}
@@ -107,7 +114,7 @@ function render(previous){
  // and reconnecting must not be mistaken for a purchase from the stock.
  const newWarning=warning&&(!sameHand||previous.stock_count!==s.stock_count)?warning:'';
  const drawn=sameHand&&previous.stock_count>s.stock_count?s.hand.filter(c=>!previous.hand.includes(c)):[];
- const privateText=drawn.map(c=>'Recebeste '+label(c)+'.').join(' ');
+ const privateText=drawn.map(c=>phrase('received','Recebeste ')+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
  queueGameAnnouncement(parts.join(' '),privateText);
  if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
