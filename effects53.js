@@ -13,6 +13,8 @@ let ctx=null;
 function audio(){if(!enabled)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
 document.addEventListener('pointerdown',()=>{if(enabled)audio()},{once:true});
 document.addEventListener('keydown',()=>{if(enabled)audio()},{once:true});
+// TalkBack often activates controls via synthetic click, without pointerdown.
+document.addEventListener('click',()=>{if(enabled)audio()},true);
 function tone(frequency,start,duration,kind='sine',volume=.045){
  const a=audio();if(!a||a.state!=='running')return;
  const oscillator=a.createOscillator(),gain=a.createGain();
@@ -37,7 +39,7 @@ document.addEventListener('bisca:state',event=>{
  const sameRoom=prev&&prev.id===roomKey;
  const newHand=sameRoom&&prev.hand_no!==handKey&&s.phase==='play';
  const firstHand=sameRoom&&prev.phase==='waiting'&&s.phase==='play';
- if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;if(newHand||firstHand)cue('start');}
+ if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;if(newHand||firstHand||(!prev&&s.phase==='play'))cue('start');}
  // Only sound newly played cards in the same hand, not the initial
  // snapshot received on reconnect or cards already lying on the table.
  if(sameRoom&&prev.hand_no===handKey&&Array.isArray(prev.table)&&Array.isArray(s.table)){
