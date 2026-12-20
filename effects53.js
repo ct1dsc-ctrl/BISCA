@@ -33,12 +33,30 @@ function tone(frequency,start,duration,kind='sine',volume=.045){
  oscillator.connect(gain);gain.connect(a.destination);
  oscillator.start(a.currentTime+start);oscillator.stop(a.currentTime+start+duration+.01);
 }
+// A short, original filtered-noise impact: paper/card slapping felt rather than a beep.
+let cardBuffer=null;
+function cardSlap(){
+ const a=audio();if(!a||a.state!=='running')return;
+ if(!cardBuffer){
+  cardBuffer=a.createBuffer(1,Math.ceil(a.sampleRate*.15),a.sampleRate);
+  const data=cardBuffer.getChannelData(0);
+  for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);
+ }
+ const now=a.currentTime,src=a.createBufferSource(),filter=a.createBiquadFilter(),gain=a.createGain();
+ src.buffer=cardBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(2100,now);
+ filter.frequency.exponentialRampToValueAtTime(550,now+.11);
+ gain.gain.setValueAtTime(.0001,now);
+ gain.gain.exponentialRampToValueAtTime(.23,now+.008);
+ gain.gain.exponentialRampToValueAtTime(.0001,now+.13);
+ src.connect(filter);filter.connect(gain);gain.connect(a.destination);
+ src.start(now);src.stop(now+.14);
+}
 function cue(type){
  if(type==='card')vibrate(45);
  if(type==='win')vibrate([90,65,90,65,150]);
  if(type==='lose')vibrate([170,100,170]);
  if(type==='start'){[392,494,587].forEach((f,i)=>tone(f,i*.055,.35));}
- if(type==='card'){tone(170,0,.055,'triangle',.07);tone(110,.035,.07,'triangle',.035);}
+ if(type==='card'){cardSlap();}
  if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
  if(type==='lose'){tone(350,0,.19,'sawtooth',.025);tone(270,.16,.24,'sawtooth',.022);tone(190,.35,.18,'triangle',.025);}
 }
@@ -57,9 +75,9 @@ document.addEventListener('bisca:state',event=>{
   const previousCards=new Set(prev.table.map(t=>t.seat+':'+t.card));
   for(const t of s.table){if(!previousCards.has(t.seat+':'+t.card))cue('card');}
  }
- if(s.phase==='match_end'&&!finished&&s.score&&typeof s.seat==='number'){
-  finished=true;cue(s.score[s.seat]>=5?'win':'lose');
-  if(s.score[s.seat]>=5&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if((s.phase==='hand_end'||s.phase==='match_end')&&!finished&&s.score&&typeof s.seat==='number'){
+  finished=true;const won=s.result&&Array.isArray(s.result.points)?s.result.points[s.seat]>s.result.points[1-s.seat]:s.score[s.seat]>s.score[1-s.seat];cue(won?'win':'lose');
+  if(won&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const board=$('board');if(board){board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');}
   }
  }
