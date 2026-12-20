@@ -3,9 +3,17 @@ const $=id=>document.getElementById(id), names={'A':'ás','R':'rei','V':'valete'
 let session=null,state=null,busy=false,sessionVersion=0,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null,lastGameNotice=null;
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
+function gameLanguage(){try{return localStorage.getItem('bisca-language')||'pt-PT'}catch{return 'pt-PT'}}
+const cardTranslations={
+'en':{suits:{Copas:'Hearts',Ouros:'Diamonds',Espadas:'Spades',Paus:'Clubs'},ranks:{'Ás':'Ace','Sete':'Seven','Rei':'King','Valete':'Jack','Dama':'Queen'}},
+'es':{suits:{Copas:'Copas',Ouros:'Oros',Espadas:'Espadas',Paus:'Bastos'},ranks:{'Ás':'As','Sete':'Siete','Rei':'Rey','Valete':'Sota','Dama':'Caballo'}},
+'fr':{suits:{Copas:'Cœurs',Ouros:'Carreaux',Espadas:'Piques',Paus:'Trèfles'},ranks:{'Ás':'As','Sete':'Sept','Rei':'Roi','Valete':'Valet','Dama':'Dame'}},
+'de':{suits:{Copas:'Herz',Ouros:'Karo',Espadas:'Pik',Paus:'Kreuz'},ranks:{'Ás':'Ass','Sete':'Sieben','Rei':'König','Valete':'Bube','Dama':'Dame'}}
+};
+function localizedCard(card){const [s,r]=card.split(':');const base=names[r],locale=gameLanguage().slice(0,2),data=cardTranslations[locale];if(!data)return base+' de '+s;return (data.ranks[base]||base)+' '+(locale==='en'?'of ':locale==='fr'?'de ':locale==='es'?'de ':'')+(data.suits[s]||s)}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
 function played(t){return (t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
-function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
+function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=gameLanguage();window.speechSynthesis.speak(u)}
 function announce(t,force=false,queue=false,privateText=''){
  const spoken=[t,privateText].filter(Boolean).join(' ');
  if(!force&&lastNotice===spoken)return;
@@ -183,7 +191,7 @@ function startVoice(automatic=false){
  if(automatic&&!autoEligible())return;
  if(!automatic)window.speechSynthesis?.cancel();
  const r=new SR();recognition=r;recognitionMode=automatic?'auto':'manual';
- r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.continuous=false;
+ r.lang=gameLanguage();r.interimResults=false;r.maxAlternatives=1;r.continuous=false;
  const version=sessionVersion;
  r.onstart=()=>{if(recognition!==r)return;$('voice').textContent='A ouvir…';if(autoVoice.checked)voiceStatus('Escuta automática ativa.');};
  r.onresult=e=>{
