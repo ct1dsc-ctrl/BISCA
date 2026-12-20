@@ -72,19 +72,42 @@ async function api(action,extra={}){
  finally{if(version===sessionVersion)busy=false}
 }
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?', indisponível para jogar agora':''));if(!action)el.setAttribute('role','img');
- const rank=document.createElement('span');rank.textContent=r;rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');el.append(rank,sym,suit);
+ const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce('Não podes jogar essa carta agora.',true)}}return el;}
 function scoreText(){return phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
 function trumpText(){return phrase('trump','Trunfo: ')+state.trump+'.'+(state.exposed?phrase('exposed',' Carta exposta: ')+label(state.exposed)+'.':'')}
 function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
 function stockWarning(count){return count===4?phrase('lastTrick','Penúltima baza.'):count===2?phrase('finalTrick','Última baza.'):'';}
+// Visual-only opponent representation; the server exposes the count, never the hidden cards.
+function renderCasino(s,previous){
+ const opponent=$('casinoOpponent'),backs=$('casinoOpponentCards'),player=$('casinoPlayer');
+ $('casinoOpponentName').textContent=s.difficulty?'Adversário virtual':'Adversário';
+ opponent.dataset.turn=String(s.phase==='play'&&s.turn!==s.seat);
+ player.dataset.turn=String(s.phase==='play'&&s.turn===s.seat);
+ const count=Number.isInteger(s.opponent_count)?Math.max(0,Math.min(9,s.opponent_count)):0;
+ if(backs.childElementCount!==count){
+  backs.replaceChildren(...Array.from({length:count},()=>{const back=document.createElement('span');back.className='casino-card-back';return back;}));
+ }
+ const collect=$('casinoCollect');
+ const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
+ if(!sameHand)collect.replaceChildren();
+ // A short, decorative pair of face-down cards leaves the centre on collection.
+ // It cannot delay the server, expose card identities or add screen-reader events.
+ if(sameHand&&previous.table?.length===2&&Number.isInteger(previous.trick_winner)&&!s.table.some(t=>previous.table.some(p=>p.card===t.card))&&
+    !document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const pair=document.createElement('span');pair.className='casino-sweep '+(previous.trick_winner===s.seat?'towards-you':'towards-opponent');
+  for(let i=0;i<2;i++){const back=document.createElement('span');back.className='casino-card-back';pair.append(back);}
+  collect.replaceChildren(pair);pair.addEventListener('animationend',()=>pair.remove(),{once:true});setTimeout(()=>pair.remove(),550);
+ }
+}
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  if(s.phase==='waiting'){announce('Mesa criada. À espera do segundo jogador.');return;}
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=`Monte: ${s.stock_count} cartas. O adversário tem ${s.opponent_count} cartas.`+(warning?' '+warning:'');
  const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;
- const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';const l=document.createElement('span');l.textContent=t.seat===s.seat?'Tu':'Adversário';d.append(l,cardNode(t.card,false,false));return d}));}
+ renderCasino(s,previous);
+ const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';d.dataset.seat=t.seat===s.seat?'you':'opponent';if(previous&&previous.id===s.id&&previous.hand_no===s.hand_no&&!previous.table?.some(p=>p.card===t.card))d.classList.add('entering');const l=document.createElement('span');l.textContent=t.seat===s.seat?'Tu':'Adversário';d.append(l,cardNode(t.card,false,false));return d}));}
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':', indisponível para jogar agora');if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
  $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=s.phase==='match_end'?'Nova partida':'Próxima mão';
  let notice='',result='';
@@ -190,7 +213,7 @@ lastOpponentLine.textContent='O adversário ainda não jogou.';
 const lastOpponentButton=document.createElement('button');
 lastOpponentButton.type='button';lastOpponentButton.textContent='Ouvir última carta do adversário';lastOpponentButton.disabled=true;
 lastOpponentButton.onclick=()=>{if(lastOpponentCard)read('O teu adversário jogou '+label(lastOpponentCard)+'.');};
-$('table').after(lastOpponentLine,lastOpponentButton);
+$('casinoSurface').after(lastOpponentLine,lastOpponentButton);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 // Explicit opt-in, scoped to the foreground table. Never steal focus in automatic mode.
 let recognitionMode=null,nextAutoAt=0,autoErrors=0;

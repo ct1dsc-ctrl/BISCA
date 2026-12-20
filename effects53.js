@@ -28,7 +28,7 @@ function tone(frequency,start,duration,kind='sine',volume=.045){
  const oscillator=a.createOscillator(),gain=a.createGain();
  oscillator.type=kind;oscillator.frequency.setValueAtTime(frequency,a.currentTime+start);
  gain.gain.setValueAtTime(.0001,a.currentTime+start);
- gain.gain.exponentialRampToValueAtTime(volume,a.currentTime+start+.015);
+ gain.gain.exponentialRampToValueAtTime(volume*1.3,a.currentTime+start+.015);
  gain.gain.exponentialRampToValueAtTime(.0001,a.currentTime+start+duration);
  oscillator.connect(gain);gain.connect(a.destination);
  oscillator.start(a.currentTime+start);oscillator.stop(a.currentTime+start+duration+.01);
@@ -46,7 +46,7 @@ function cardSlap(){
  src.buffer=cardBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(2100,now);
  filter.frequency.exponentialRampToValueAtTime(550,now+.11);
  gain.gain.setValueAtTime(.0001,now);
- gain.gain.exponentialRampToValueAtTime(.23,now+.008);
+ gain.gain.exponentialRampToValueAtTime(.30,now+.008);
  gain.gain.exponentialRampToValueAtTime(.0001,now+.13);
  src.connect(filter);filter.connect(gain);gain.connect(a.destination);
  src.start(now);src.stop(now+.14);

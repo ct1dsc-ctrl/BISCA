@@ -34,3 +34,7 @@ Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogad
 `python -m unittest -v test_bisca.py` testa as regras, 100 partidas completas simuladas, alternância de início, distribuição e recolha, privacidade e uma comunicação HTTP entre dois clientes. `node --check app.js` valida a sintaxe do JavaScript.
 
 Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no Android e experiência visual em diferentes telemóveis. Esta versão é um protótipo, não um serviço em produção.
+
+## Versão 5.4
+
+Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
