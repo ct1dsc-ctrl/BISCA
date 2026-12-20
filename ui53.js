@@ -29,6 +29,13 @@ el('openHelp').onclick=()=>{const open=el('help').hidden;el('help').hidden=!open
 el('language').onchange=()=>{lang=el('language').value;try{localStorage.setItem('bisca-language',lang)}catch{}translate();};
 el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1')}catch{}el('notice').textContent=lang==='pt-PT'?'Este dispositivo ficará memorizado neste navegador.':'Device preference saved in this browser.';};
 el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=lang==='pt-PT'?'Memorização removida neste navegador. A partida atual não foi interrompida.':'Saved device preference removed. Current game continues.';};
+const motionLabel=document.createElement('label');motionLabel.className='check';
+const motionCheck=document.createElement('input');motionCheck.type='checkbox';motionCheck.id='reduceMotion';
+motionLabel.append(motionCheck,document.createTextNode(' Reduzir animações visuais'));
+el('settingsMenu').append(motionLabel);
+let noMotion=false;try{noMotion=localStorage.getItem('bisca-reduce-motion')==='1'}catch{}
+motionCheck.checked=noMotion;document.body.classList.toggle('bisca-no-motion',noMotion);
+motionCheck.onchange=()=>{document.body.classList.toggle('bisca-no-motion',motionCheck.checked);try{localStorage.setItem('bisca-reduce-motion',motionCheck.checked?'1':'0')}catch{}};
 const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
 translate();
 const invite=new URL(location.href).searchParams.get('mesa');
