@@ -36,3 +36,87 @@ button{touch-action:manipulation}
  #table .tablecard .card{min-width:44px}
  dialog{max-width:calc(100vw - 1rem)}
 }
+
+
+/* 5.4 – casino atmosphere. Decorative seats are excluded from the accessibility tree. */
+#board{
+ color:#fff9eb;
+ background:radial-gradient(ellipse at 50% 30%,#255d40 0%,#133d2c 60%,#0d2b20 100%);
+ border:1px solid #977b48;
+ box-shadow:0 10px 24px #092a1d30;
+}
+#board button:not(.card){background:#123d2c;color:#fff9eb;border:1px solid #d5b77b}
+#board button:not(.card)[disabled]{opacity:.75}
+#board #turn{color:#ffe6ab;font-weight:700}
+#board #score{font-weight:750}
+#board #result:not(:empty){border:1px solid #d5b77b;border-radius:.65rem;background:#153e2e;padding:.8rem}
+#board dialog{color:#12251b;background:#fffcf4}
+#casinoSurface{
+ position:relative;isolation:isolate;overflow:hidden;
+ padding:clamp(.65rem,2.4vw,1.3rem);
+ border:5px solid #84633f;border-radius:clamp(1.35rem,6vw,3.8rem);
+ background:
+ radial-gradient(ellipse at 50% 48%,#347b51 0%,#24663f 42%,#15472e 76%,#103522 100%);
+ box-shadow:0 5px 12px #001c1266,inset 0 0 0 2px #dfbc74,inset 0 0 1.6rem #07271f77;
+}
+#casinoSurface::before{
+ content:"";position:absolute;inset:10px;border:1px solid #d6b97e75;border-radius:inherit;
+ pointer-events:none;z-index:-1;
+}
+#casinoOpponent,#casinoPlayer{display:flex;flex-direction:column;align-items:center;gap:.45rem}
+.casino-seat,#casinoPlayer{width:max-content;max-width:100%;margin:auto;border-radius:2rem;padding:.3rem .8rem;background:#0f3628;border:1px solid #ab915a;color:#fff5da}
+.casino-seat{display:flex;align-items:center;gap:.55rem;font-size:.85rem}
+.casino-avatar{width:26px;height:26px;border-radius:50%;border:1px solid #d2b77a;position:relative;background:#285640;overflow:hidden;flex:none}
+.casino-avatar::before{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:#dfc58e;left:8px;top:3px}
+.casino-avatar::after{content:"";position:absolute;width:17px;height:12px;border-radius:9px 9px 0 0;background:#dfc58e;left:3.5px;bottom:0}
+#casinoOpponent[data-turn=true] .casino-seat,#casinoPlayer[data-turn=true]{border:2px solid #ffe4a0;box-shadow:0 0 0 2px #172e25,0 0 12px #ffe4a070}
+.casino-backs{display:flex;justify-content:center;align-items:center;gap:3px;min-height:44px;min-width:0;max-width:100%}
+.casino-card-back{
+ display:block;flex:none;width:clamp(18px,4.7vw,32px);height:clamp(32px,6.1vw,48px);
+ border:2px solid #fff3d4;border-radius:.27rem;background:
+ repeating-linear-gradient(45deg,transparent 0 3px,#c6a45e73 3px 4px,transparent 4px 7px),
+ repeating-linear-gradient(-45deg,#244837 0 3px,#997747 3px 4px,#244837 4px 7px);
+ box-shadow:0 2px 3px #00190d88;
+}
+#casinoPlay{position:relative;min-height:148px;margin:.25rem 0}
+#table{position:relative;min-height:148px;background:none;border:0;border-radius:0;box-shadow:none;padding:.25rem;justify-content:center;align-items:center;gap:clamp(.4rem,3vw,1.5rem)}
+#table .tablecard{align-self:center;gap:.2rem;font-size:.78rem;font-weight:650;min-width:60px}
+#table .tablecard[data-seat=opponent]{order:-1;transform:translateY(-8px)}
+#table .tablecard[data-seat=you]{transform:translateY(8px)}
+#table .tablecard[data-seat=opponent].entering{animation:casino-from-opponent .33s ease-out}
+#table .tablecard[data-seat=you].entering{animation:casino-from-player .33s ease-out}
+#casinoPlayer{flex-direction:row;gap:.5rem;font-size:.85rem}
+.casino-seat-dot{width:.45rem;height:.45rem;border-radius:50%;background:#bca16b}
+#casinoPlayer[data-turn=true] .casino-seat-dot{background:#ffdf92}
+#casinoCollect{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center}
+.casino-sweep{display:flex;gap:.25rem;opacity:0}
+.casino-sweep.towards-you{animation:casino-sweep-down .45s ease-in both}
+.casino-sweep.towards-opponent{animation:casino-sweep-up .45s ease-in both}
+@keyframes casino-from-opponent{from{opacity:0;transform:translateY(-25px) rotate(-5deg)}to{opacity:1;transform:translateY(-8px)}}
+@keyframes casino-from-player{from{opacity:0;transform:translateY(25px) rotate(5deg)}to{opacity:1;transform:translateY(8px)}}
+@keyframes casino-sweep-up{0%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-65px) scale(.8)}}
+@keyframes casino-sweep-down{0%{opacity:1;transform:none}100%{opacity:0;transform:translateY(65px) scale(.8)}}
+#hand{background:#123829;padding:.6rem;border-radius:.8rem;border:1px solid #bca16b;justify-content:center;gap:.45rem}
+.card{
+ position:relative;min-width:62px;min-height:94px;padding:.3rem .38rem .5rem;
+ background:linear-gradient(140deg,#fffefa,#f6f1e4);
+ color:#17221b;border:1px solid #d9cdb7;border-radius:.48rem;
+ box-shadow:0 3px 5px #092a1d7a;line-height:1.04;
+}
+.card.red{color:#9e172c}
+.card .card-rank{align-self:flex-start;font-size:1.04rem;font-weight:750}
+.card .card-suit{font-family:Georgia,'Times New Roman',serif;font-size:2rem;line-height:1}
+.card small{font-size:.64rem;text-transform:capitalize;margin-bottom:.3rem}
+.card .card-corner{position:absolute;right:4px;bottom:3px;font-size:.65rem;font-weight:700;transform:rotate(180deg)}
+#hand .card[aria-disabled=true]{background:#e5e3db;color:#555;border:2px dashed #716e67;box-shadow:none}
+#hand .card:focus-visible,#board button:not(.card):focus-visible{outline:3px solid #ffe0a2;outline-offset:3px}
+@media(max-width:480px){
+ #board{padding:.7rem}
+ #casinoSurface{border-width:4px;padding:.55rem}
+ #casinoSurface::before{inset:6px}
+ #casinoPlay,#table{min-height:118px}
+ #hand{padding:.4rem;gap:.3rem}
+ #hand button.card{min-width:48px;min-height:80px;padding:.24rem .28rem .4rem}
+ .card .card-suit{font-size:1.65rem}
+ .card small{font-size:.62rem}
+}

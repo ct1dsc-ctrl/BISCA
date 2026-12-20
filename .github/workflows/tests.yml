@@ -21,4 +21,5 @@ jobs:
       - run: node --check app.js
       - run: node --check ui53.js
       - run: node --check effects53.js
+      - run: node test_preferences.js
       - run: docker build -t bisca-test .

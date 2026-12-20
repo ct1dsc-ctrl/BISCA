@@ -1,0 +1,77 @@
+'use strict';
+// Exercise the production scripts in a minimal DOM/storage test double.
+// The game engine and preferences are real; native browser/Android behavior is separate.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+
+function boot(storage=new Map(),supportsVoice=true){
+ const byId=new Map(),listeners=new Map(),recognizers=[];
+ class El{
+  constructor(tag='div'){this.tagName=tag;this.children=[];this.attrs=new Map();this.style={};this.dataset={};this.hidden=false;this.checked=false;this.textContent='';this.value='';this.parentElement={before(){}};this._classes=new Set();this.classList={add:x=>this._classes.add(x),remove:x=>this._classes.delete(x),contains:x=>this._classes.has(x),toggle:(x,v)=>v?this._classes.add(x):this._classes.delete(x)};}
+  set id(v){this._id=v;byId.set(v,this)} get id(){return this._id}
+  append(...nodes){this.children.push(...nodes)}
+  replaceChildren(...nodes){this.children=nodes}
+  addEventListener(){}
+  setAttribute(a,v){this.attrs.set(a,String(v))}
+  getAttribute(a){return this.attrs.get(a)||null}
+  after(){}
+  before(){}
+  querySelector(){return new El()}
+  focus(){}
+  close(){this.open=false}
+ }
+ function get(id){if(!byId.has(id)){const e=new El();e.id=id;}return byId.get(id)}
+ for(const id of ['leavePanel','settingsMenu','game','lobby','board'])get(id).hidden=true;
+ const document={getElementById:get,createElement:tag=>new El(tag),createTextNode:t=>t,querySelector:()=>new El(),body:new El('body'),documentElement:new El('html'),hidden:false,
+   addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn)},
+   dispatchEvent:e=>{for(const f of listeners.get(e.type)||[])f(e)}};
+ class SpeechRecognition{constructor(){recognizers.push(this)}start(){this.started=true;}abort(){this.aborted=true;}}
+ const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+ const window={addEventListener(){}};
+ if(supportsVoice)window.SpeechRecognition=SpeechRecognition;
+ const context=vm.createContext({document,window,localStorage,navigator:{},location:{href:'https://bisca.invalid/',pathname:'/'},history:{replaceState(){}},URL,
+  Event:class{constructor(type){this.type=type}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}},
+  matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){},setInterval(){},console});
+ for(const script of ['app.js','ui53.js','effects53.js'])vm.runInContext(fs.readFileSync(script,'utf8'),context,{filename:script});
+ return {storage,get,recognizers,run:source=>vm.runInContext(source,context)};
+}
+function choose(box,id,checked){const e=box.get(id);e.checked=checked;e.onchange();}
+const first=boot();
+assert.equal(first.get('autoVoice').checked,false,'Voice must not be enabled without explicit consent');
+first.get('language').value='fr';first.get('language').onchange();
+choose(first,'audio',true);choose(first,'autoVoice',true);choose(first,'soundEffects',false);
+choose(first,'vibrationEffects',false);choose(first,'reduceMotion',true);choose(first,'autoFocusHand',true);
+first.run("selectBotDifficulty('hard',true)");
+assert.equal(first.recognizers.length,0,'Enabling the preference in the lobby cannot open the microphone');
+first.run("session={room:'old-room',token:'old-token'};save('bisca-session',JSON.stringify(session));state={phase:'play',turn:0,seat:0,legal:['copas:A']};gameTimer=null;syncAutoVoice()");
+assert.equal(first.recognizers.length,1);assert.equal(first.recognizers[0].started,true);
+first.run("returnToLobby('Saíste da mesa.')");
+assert.equal(first.storage.has('bisca-session'),false);
+assert.equal(first.recognizers[0].aborted,true);
+assert.equal(first.run('session===null&&state===null'),true);
+assert.equal(first.get('autoVoice').checked,true);
+first.run('syncAutoVoice()');
+assert.equal(first.recognizers.length,1,'Leaving must not reopen the microphone');
+const restarted=boot(first.storage);
+assert.equal(restarted.get('language').value,'fr');
+assert.equal(restarted.get('audio').checked,true);
+assert.equal(restarted.get('autoVoice').checked,true);
+assert.equal(restarted.get('soundEffects').checked,false);
+assert.equal(restarted.get('vibrationEffects').checked,false);
+assert.equal(restarted.get('reduceMotion').checked,true);
+assert.equal(restarted.get('autoFocusHand').checked,true);
+assert.equal(restarted.run('botDifficulty'),'hard');
+assert.equal(restarted.run('session===null&&state===null'),true);
+assert.equal(restarted.recognizers.length,0);
+restarted.run("disableAutomatic('Permissão indisponível.');syncAutoVoice()");
+assert.equal(restarted.storage.get('bisca-auto-voice'),'1','Runtime permission failure must not erase the selected preference');
+assert.equal(restarted.recognizers.length,0);
+const unsupported=boot(first.storage,false);
+assert.equal(unsupported.get('autoVoice').disabled,true);
+assert.equal(unsupported.storage.get('bisca-auto-voice'),'1');
+choose(restarted,'autoVoice',false);
+assert.equal(boot(first.storage).get('autoVoice').checked,false,'An explicit opt-out must persist');
+first.storage.set('bisca-bot-difficulty','invalid');
+assert.equal(boot(first.storage).run('botDifficulty'),'medium','Unknown difficulty returns to safe default');
+console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone parado e sessão independente: OK.');
