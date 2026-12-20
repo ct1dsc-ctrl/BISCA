@@ -36,7 +36,7 @@ document.addEventListener('bisca:state',event=>{
  if(room!==roomKey||hand!==handKey){
   const isNew=room!==null&&room===roomKey&&hand!==null&&hand!==handKey;
   room=roomKey;hand=handKey;played=new Set();finished=false;
-  if(isNew||(!event.detail.previous&&s.phase==='play'&&s.hand_no===1))cue('start');
+  if(isNew||(s.phase==='play'&&s.hand_no===1&&event.detail.previous?.phase==='waiting'))cue('start');
  }
  const cards=[...(s.last_trick?.cards||[]),...(s.table||[])];
  for(const card of cards){if(!played.has(card.card)){played.add(card.card);if(event.detail.previous)cue('card');}}
