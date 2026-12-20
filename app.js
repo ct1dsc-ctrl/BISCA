@@ -18,6 +18,13 @@ const gamePhrases={
  fr:{youPlayed:'Tu as joué ',opponentPlayed:"Ton adversaire a joué ",yourTurn:"C'est ton tour.",theirTurn:"C'est le tour de ton adversaire.",wonTrick:'Tu as gagné le pli.',lostTrick:"Ton adversaire a gagné le pli.",received:'Tu as reçu ',noCards:"Tu n'as plus de cartes.",have:'Tes cartes : ',score:'Score : toi ',opponent:', adversaire ',trump:'Atout : ',exposed:' Carte visible : ',lastTrick:'Avant-dernier pli.',finalTrick:'Dernier pli.'},
  de:{youPlayed:'Du hast gespielt: ',opponentPlayed:'Dein Gegner hat gespielt: ',yourTurn:'Du bist am Zug.',theirTurn:'Dein Gegner ist am Zug.',wonTrick:'Du hast den Stich gewonnen.',lostTrick:'Dein Gegner hat den Stich gewonnen.',received:'Du hast gezogen: ',noCards:'Du hast keine Karten.',have:'Deine Karten: ',score:'Spielstand: du ',opponent:', Gegner ',trump:'Trumpf: ',exposed:' Aufgedeckte Karte: ',lastTrick:'Vorletzter Stich.',finalTrick:'Letzter Stich.'}
 };
+const endPhrases={
+ en:{hand:'End of hand. You: ',cardPoints:' card points; opponent: ',gamePoints:' Game points earned: you ',won:'You won the match!',lost:'Your opponent won the match.',waiting:' Waiting for your opponent.'},
+ es:{hand:'Fin de la mano. Tú: ',cardPoints:' puntos de cartas; rival: ',gamePoints:' Puntos de juego ganados: tú ',won:'¡Has ganado la partida!',lost:'Tu rival ha ganado la partida.',waiting:' Esperando al rival.'},
+ fr:{hand:'Fin de la manche. Toi : ',cardPoints:' points de cartes ; adversaire : ',gamePoints:' Points de jeu gagnés : toi ',won:'Tu as gagné la partie !',lost:'Ton adversaire a gagné la partie.',waiting:" En attente de l'adversaire."},
+ de:{hand:'Ende der Runde. Du: ',cardPoints:' Kartenpunkte; Gegner: ',gamePoints:' Gewonnene Spielpunkte: du ',won:'Du hast das Spiel gewonnen!',lost:'Dein Gegner hat das Spiel gewonnen.',waiting:' Warten auf den Gegner.'}
+};
+function endPhrase(key,fallback){return endPhrases[gameLanguage().slice(0,2)]?.[key]||fallback}
 function phrase(key,fallback){return gamePhrases[gameLanguage().slice(0,2)]?.[key]||fallback}
 function played(t){return phrase(t.seat===state.seat?'youPlayed':'opponentPlayed',t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
 function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=gameLanguage();window.speechSynthesis.speak(u)}
@@ -106,7 +113,7 @@ function render(previous){
   parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
  if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
- if(s.result){const p=s.result.points,g=s.result.gained;result=`Fim da mão. Tu: ${p[s.seat]} pontos nas cartas; adversário: ${p[1-s.seat]}. Pontos de jogo ganhos: tu ${g[s.seat]}, adversário ${g[1-s.seat]}. ${scoreText()}`;if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?'Ganhaste a partida!':'O adversário ganhou a partida.');notice=result+(s.acknowledged?' À espera do adversário.':'');}
+ if(s.result){const p=s.result.points,g=s.result.gained;result=endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
  if(notice&&notice!==lastGameNotice){parts.push(notice);lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
