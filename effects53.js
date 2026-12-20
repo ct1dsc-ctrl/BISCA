@@ -75,8 +75,8 @@ document.addEventListener('bisca:state',event=>{
   const previousCards=new Set(prev.table.map(t=>t.seat+':'+t.card));
   for(const t of s.table){if(!previousCards.has(t.seat+':'+t.card))cue('card');}
  }
- if((s.phase==='hand_end'||s.phase==='match_end')&&!finished&&s.score&&typeof s.seat==='number'){
-  finished=true;const won=s.phase==='match_end'?s.score[s.seat]>=5:(s.result&&s.result.points?s.result.points[s.seat]>s.result.points[1-s.seat]:s.score[s.seat]>s.score[1-s.seat]);cue(won?'win':'lose');
+ if(s.phase==='match_end'&&!finished&&s.score&&typeof s.seat==='number'){
+  finished=true;const won=s.score[s.seat]>=5;cue(won?'win':'lose');
   if(won&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const board=$('board');if(board){board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');}
   }
