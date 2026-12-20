@@ -124,7 +124,23 @@ function voiceCardMatch(card,t){
  const suitWords=[s,...(aliases?.suits[s]||[])],rankWords=[names[r],r,...(aliases?.ranks[r]||[])];
  return suitWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t))&&rankWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t));
 }
-function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.phase==='waiting')return;
+const commandAliases={
+ en:[['yes','sim'],['confirm','confirmar'],['no','nao'],['cancel','cancelar'],['next hand','proxima mao'],['new game','nova partida'],['score','pontuacao'],['result','resultado'],['trump','trunfo'],['stock','monte'],['my cards','minhas cartas'],['read cards','ler cartas'],['my hand','minhas cartas'],['whose turn','vez'],['table','mesa'],['collect','recolher']],
+ es:[['si','sim'],['confirmar','confirmar'],['no','nao'],['cancelar','cancelar'],['siguiente mano','proxima mao'],['nueva partida','nova partida'],['puntuacion','pontuacao'],['resultado','resultado'],['triunfo','trunfo'],['mazo','monte'],['mis cartas','minhas cartas'],['leer cartas','ler cartas'],['mi mano','minhas cartas'],['turno','vez'],['mesa','mesa'],['recoger','recolher']],
+ fr:[['oui','sim'],['confirmer','confirmar'],['non','nao'],['annuler','cancelar'],['main suivante','proxima mao'],['nouvelle partie','nova partida'],['score','pontuacao'],['resultat','resultado'],['atout','trunfo'],['pioche','monte'],['mes cartes','minhas cartas'],['lire les cartes','ler cartas'],['mon jeu','minhas cartas'],['tour','vez'],['table','mesa'],['ramasser','recolher']],
+ de:[['ja','sim'],['bestatigen','confirmar'],['nein','nao'],['abbrechen','cancelar'],['nachste runde','proxima mao'],['neues spiel','nova partida'],['punktestand','pontuacao'],['ergebnis','resultado'],['trumpf','trunfo'],['stapel','monte'],['meine karten','minhas cartas'],['karten vorlesen','ler cartas'],['meine hand','minhas cartas'],['wer ist dran','vez'],['tisch','mesa'],['einsammeln','recolher']]
+};
+function normalizeVoiceCommand(raw){
+ let t=normal(raw);
+ const aliases=commandAliases[gameLanguage().slice(0,2)]||[];
+ // Translate only whole commands, leaving card names unchanged for voiceCardMatch.
+ for(const [source,target] of aliases){
+  const term=normal(source);
+  if(t===term)return target;
+ }
+ return t;
+}
+function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say('Diz sim para confirmar ou não para cancelar.');return}
  if(/\b(recolher|recolhe)\b/.test(t)){read('As vazas são recolhidas automaticamente.');return}
