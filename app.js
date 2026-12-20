@@ -123,7 +123,9 @@ function render(previous){
  const drawn=sameHand&&previous.stock_count>s.stock_count?s.hand.filter(c=>!previous.hand.includes(c)):[];
  const privateText=drawn.map(c=>phrase('received','Recebeste ')+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
- queueGameAnnouncement(parts.join(' '),privateText);
+ // Announce each event separately so TalkBack does not skip the opponent's card.
+ for(let i=0;i<parts.length;i++)queueGameAnnouncement(parts[i],i===parts.length-1?privateText:'');
+ if(!parts.length&&privateText)queueGameAnnouncement('',privateText);
  if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
 }
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
