@@ -16,3 +16,23 @@ header{background:linear-gradient(135deg,#103b2c,#1c6245);box-shadow:0 3px 12px 
 @keyframes bisca-celebrate{0%,100%{box-shadow:none}40%{box-shadow:inset 0 0 0 5px #c99b3c}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 body.bisca-no-motion *,body.bisca-no-motion *::before,body.bisca-no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+/* 5.3: responsive layout for compact Android screens, without horizontal page scrolling. */
+html{box-sizing:border-box;-webkit-text-size-adjust:100%}
+*,*::before,*::after{box-sizing:inherit}
+body{max-width:100%;overflow-x:hidden}
+#board,#game,#lobby,#settingsMenu,#help{max-width:100%;min-width:0}
+#hand,#table{max-width:100%;min-width:0;flex-wrap:wrap}
+#hand .card,#table .card{flex-shrink:0}
+button{touch-action:manipulation}
+@media(max-width:480px){
+ header{padding:.75rem}
+ main{padding:.65rem}
+ #home{flex-direction:column;align-items:stretch}
+ #home button{width:100%;min-height:48px}
+ #table{min-height:100px;padding:.45rem;gap:.3rem}
+ #hand{gap:.35rem;justify-content:center}
+ #hand button.card{min-width:44px;min-height:68px}
+ #table .tablecard .card{min-width:44px}
+ dialog{max-width:calc(100vw - 1rem)}
+}
