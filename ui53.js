@@ -1,0 +1,70 @@
+'use strict';
+/* Bisca 5.3: accessible navigation; existing game engine remains in app.js. */
+(() => {
+const el=id=>document.getElementById(id);
+const strings={
+'pt-PT':['Iniciar jogo','Menu','Idioma','Memorizar este telemóvel','Esquecer este telemóvel','Ajuda e regras','Voltar','Escolhe como jogar','Voltar ao início','Criar mesa privada para duas pessoas','Jogar contra o computador','Código da mesa','Entrar na mesa'],
+en:['Start game','Menu','Language','Remember this device','Forget this device','Help and rules','Back','Choose how to play','Back to home','Create a private two-player table','Play against computer','Table code','Join table'],
+es:['Iniciar juego','Menú','Idioma','Recordar este dispositivo','Olvidar este dispositivo','Ayuda y reglas','Volver','Elige cómo jugar','Volver al inicio','Crear mesa privada para dos','Jugar contra el ordenador','Código de mesa','Entrar en la mesa'],
+fr:['Commencer','Menu','Langue','Mémoriser cet appareil','Oublier cet appareil','Aide et règles','Retour','Choisir comment jouer','Retour à l’accueil','Créer une table privée pour deux','Jouer contre l’ordinateur','Code de table','Rejoindre la table'],
+de:['Spiel starten','Menü','Sprache','Dieses Gerät merken','Dieses Gerät vergessen','Hilfe und Regeln','Zurück','Spielmodus wählen','Zur Startseite','Privaten Tisch für zwei erstellen','Gegen den Computer spielen','Tischcode','Tisch beitreten']};
+const help={
+'pt-PT':`<h3>Regras da Bisca de Nove</h3><p>Dois jogadores. É obrigatório assistir ao naipe quando tens cartas desse naipe. O trunfo ganha aos outros naipes. Não há trocas de trunfo.</p><p>Valores: ás 11, sete 10, rei 4, valete 3, dama 2; as restantes cartas valem zero. Uma mão tem 120 pontos. De 61 a 90 pontos ganhas 1 ponto de jogo; de 91 a 119, 2; com 120, 5.</p><h3>Como jogar</h3><p>Escolhe jogar com outra pessoa ou contra o computador. Para jogar à distância, cria uma mesa privada e partilha o convite. Seleciona uma carta para jogar; as vazas são recolhidas automaticamente. No modo contra o computador, escolhe a dificuldade antes de iniciar.</p><h3>Acessibilidade</h3><p>Usa o TalkBack para percorrer os botões e as cartas. O botão de voz aceita comandos como «jogar o ás de copas», «as minhas cartas», «trunfo» e «pontuação». A escuta automática é opcional e depende do navegador. Nunca uses o jogo como substituto de orientação no mundo real.</p>`,
+en:`<h3>Rules</h3><p>Two players. You must follow suit whenever possible. Trumps beat other suits. No trump exchanges.</p><p>Card points: ace 11, seven 10, king 4, jack 3, queen 2; all others 0. There are 120 card points per hand. Scoring: 61–90 earns 1 game point, 91–119 earns 2, and 120 earns 5.</p><h3>How to play</h3><p>Play against a person or computer. Create a private table and share its invitation, or choose a computer difficulty. Tricks are collected automatically.</p><h3>Accessibility</h3><p>Navigate cards and buttons with a screen reader. Voice commands and optional hands-free recognition currently use European Portuguese; browser support varies.</p>`,
+es:`<h3>Reglas</h3><p>Dos jugadores. Debes seguir el palo si puedes. El triunfo gana a otros palos. No hay intercambio de triunfo.</p><p>As 11, siete 10, rey 4, sota 3, dama 2; las demás 0. Hay 120 puntos por mano. De 61 a 90: 1 punto; de 91 a 119: 2; 120: 5.</p><h3>Cómo jugar</h3><p>Juega contra otra persona o el ordenador. Crea una mesa privada y comparte la invitación. Las bazas se recogen automáticamente.</p><h3>Accesibilidad</h3><p>Usa un lector de pantalla. Los comandos de voz siguen disponibles solo en portugués europeo por ahora.</p>`,
+fr:`<h3>Règles</h3><p>Deux joueurs. Il faut fournir la couleur si possible. L’atout bat les autres couleurs. Aucun échange d’atout.</p><p>As 11, sept 10, roi 4, valet 3, dame 2; autres cartes 0. Total de 120 points. 61–90 : 1 point de partie; 91–119 : 2; 120 : 5.</p><h3>Comment jouer</h3><p>Jouez contre une personne ou l’ordinateur. Créez une table privée et partagez l’invitation. Les plis sont ramassés automatiquement.</p><h3>Accessibilité</h3><p>Utilisez un lecteur d’écran. Les commandes vocales sont pour l’instant en portugais européen.</p>`,
+de:`<h3>Regeln</h3><p>Zwei Spieler. Wenn möglich, muss die ausgespielte Farbe bedient werden. Trumpf schlägt andere Farben. Kein Trumpftausch.</p><p>Ass 11, Sieben 10, König 4, Bube 3, Dame 2; andere Karten 0. Insgesamt 120 Kartenpunkte. 61–90: 1 Spielpunkt; 91–119: 2; 120: 5.</p><h3>Spielanleitung</h3><p>Spiele gegen eine Person oder den Computer. Erstelle einen privaten Tisch und teile die Einladung. Stiche werden automatisch eingesammelt.</p><h3>Barrierefreiheit</h3><p>Benutze einen Screenreader. Sprachbefehle werden derzeit nur auf europäischem Portugiesisch unterstützt.</p>`};
+const ids=['startGame','openMenu','language','rememberDevice','forgetDevice','openHelp','closeMenu','lobbyTitle','backHome','create','createBot','codeLabel','joinButton'];
+el('lobby').querySelector('h2').id='lobbyTitle';
+document.querySelector('label[for="code"]').id='codeLabel';
+el('joinForm').querySelector('button').id='joinButton';
+let lang;try{lang=localStorage.getItem('bisca-language')||'pt-PT'}catch{lang='pt-PT'}if(!strings[lang])lang='pt-PT';
+function translate(){const s=strings[lang];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=s[i]});el('help').innerHTML=help[lang];document.documentElement.lang=lang;el('language').value=lang;const note=el('languageNotice');note.hidden=lang==='pt-PT';note.textContent=({en:'Voice commands and game announcements are currently in European Portuguese.',es:'Los comandos de voz y los anuncios de la partida siguen en portugués de Portugal.',fr:'Les commandes vocales et les annonces du jeu restent en portugais du Portugal.',de:'Sprachbefehle und Spielansagen sind weiterhin auf europäischem Portugiesisch.'})[lang]||'';}
+function home(){el('home').hidden=false;el('lobby').hidden=true;el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('startGame').focus();}
+el('startGame').onclick=()=>{el('home').hidden=true;el('settingsMenu').hidden=true;el('lobby').hidden=false;el('create').focus();};
+el('openMenu').onclick=()=>{el('settingsMenu').hidden=false;el('openMenu').setAttribute('aria-expanded','true');el('language').focus();};
+el('closeMenu').onclick=()=>{el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('openMenu').focus();};
+el('backHome').onclick=home;
+el('openHelp').onclick=()=>{const open=el('help').hidden;el('help').hidden=!open;el('openHelp').setAttribute('aria-expanded',String(open));if(open)el('help').focus();};
+el('language').onchange=()=>{lang=el('language').value;try{localStorage.setItem('bisca-language',lang)}catch{}translate();};
+el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1')}catch{}el('notice').textContent=lang==='pt-PT'?'Este dispositivo ficará memorizado neste navegador.':'Device preference saved in this browser.';};
+el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=lang==='pt-PT'?'Memorização removida neste navegador. A partida atual não foi interrompida.':'Saved device preference removed. Current game continues.';};
+const motionLabel=document.createElement('label');motionLabel.className='check';
+const motionCheck=document.createElement('input');motionCheck.type='checkbox';motionCheck.id='reduceMotion';
+motionLabel.append(motionCheck,document.createTextNode(' Reduzir animações visuais'));
+el('settingsMenu').append(motionLabel);
+let noMotion=false;try{noMotion=localStorage.getItem('bisca-reduce-motion')==='1'}catch{}
+motionCheck.checked=noMotion;document.body.classList.toggle('bisca-no-motion',noMotion);
+motionCheck.onchange=()=>{document.body.classList.toggle('bisca-no-motion',motionCheck.checked);try{localStorage.setItem('bisca-reduce-motion',motionCheck.checked?'1':'0')}catch{}};
+const focusLabel=document.createElement('label');focusLabel.className='check';
+const focusCheck=document.createElement('input');focusCheck.type='checkbox';focusCheck.id='autoFocusHand';
+focusLabel.append(focusCheck,document.createTextNode(' Focar a primeira carta jogável quando chegar a minha vez (TalkBack)'));
+el('settingsMenu').append(focusLabel);
+let focusEnabled=false;try{focusEnabled=localStorage.getItem('bisca-focus-hand')==='1'}catch{}
+focusCheck.checked=focusEnabled;
+focusCheck.onchange=()=>{focusEnabled=focusCheck.checked;try{localStorage.setItem('bisca-focus-hand',focusEnabled?'1':'0')}catch{}};
+let lastTurnKey='';
+document.addEventListener('bisca:state',event=>{
+ const current=event.detail.current;
+ if(!current||current.phase!=='play'||current.turn!==current.seat){lastTurnKey='';return;}
+ const key=[current.id,current.hand_no,current.event].join(':');
+ const prior=event.detail.previous;
+ const newlyMyTurn=!prior||prior.id!==current.id||prior.hand_no!==current.hand_no||prior.turn!==current.turn||prior.phase!=='play';
+ if(!newlyMyTurn||!focusEnabled||lastTurnKey===key)return;
+ lastTurnKey=key;
+ setTimeout(()=>{
+  if(!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open]'))return;
+  const hand=el('hand');
+  const target=[...hand.querySelectorAll('[data-card]')].find(node=>node.getAttribute('aria-disabled')!=='true');
+  if(target&&!hand.contains(document.activeElement))target.focus({preventScroll:false});
+ },300);
+});
+const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
+translate();
+const invite=new URL(location.href).searchParams.get('mesa');
+if(invite){el('home').hidden=true;el('lobby').hidden=false;}
+try{if(localStorage.getItem('bisca-session'))el('home').hidden=true}catch{}
+document.addEventListener('bisca:return-home',home);
+// Do not claim voice gameplay is translated: the recognizer and card announcements remain pt-PT.
+
+})();

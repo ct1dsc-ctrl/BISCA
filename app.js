@@ -3,9 +3,31 @@ const $=id=>document.getElementById(id), names={'A':'ás','R':'rei','V':'valete'
 let session=null,state=null,busy=false,sessionVersion=0,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null,lastGameNotice=null;
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
+function gameLanguage(){try{return localStorage.getItem('bisca-language')||'pt-PT'}catch{return 'pt-PT'}}
+const cardTranslations={
+'en':{suits:{copas:'Hearts',ouros:'Diamonds',espadas:'Spades',paus:'Clubs'},ranks:{'ás':'Ace','sete':'Seven','rei':'King','valete':'Jack','dama':'Queen'}},
+'es':{suits:{copas:'Copas',ouros:'Oros',espadas:'Espadas',paus:'Bastos'},ranks:{'Ás':'As','sete':'Siete','rei':'Rey','valete':'Sota','dama':'Caballo'}},
+'fr':{suits:{copas:'Cœurs',ouros:'Carreaux',espadas:'Piques',paus:'Trèfles'},ranks:{'Ás':'As','sete':'Sept','rei':'Roi','valete':'Valet','dama':'Dame'}},
+'de':{suits:{copas:'Herz',ouros:'Karo',espadas:'Pik',paus:'Kreuz'},ranks:{'Ás':'Ass','sete':'Sieben','rei':'König','valete':'Bube','dama':'Dame'}}
+};
+function localizedCard(card){const [s,r]=card.split(':');const base=names[r],locale=gameLanguage().slice(0,2),data=cardTranslations[locale];if(!data)return base+' de '+s;return (data.ranks[base]||base)+' '+(locale==='en'?'of ':locale==='fr'?'de ':locale==='es'?'de ':'')+(data.suits[s]||s)}
 function label(card){const [s,r]=card.split(':');return `${names[r]} de ${s}`}
-function played(t){return (t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
-function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-PT';window.speechSynthesis.speak(u)}
+const gamePhrases={
+ en:{youPlayed:'You played ',opponentPlayed:'Your opponent played ',yourTurn:'It is your turn.',theirTurn:"It is your opponent's turn.",wonTrick:'You won the trick.',lostTrick:'Your opponent won the trick.',received:'You drew ',noCards:'You have no cards.',have:'Your cards: ',score:'Match score: you ',opponent:', opponent ',trump:'Trump: ',exposed:' Exposed card: ',lastTrick:'Second-to-last trick.',finalTrick:'Last trick.'},
+ es:{youPlayed:'Has jugado ',opponentPlayed:'Tu rival ha jugado ',yourTurn:'Es tu turno.',theirTurn:'Es el turno del rival.',wonTrick:'Has ganado la baza.',lostTrick:'Tu rival ha ganado la baza.',received:'Has recibido ',noCards:'No tienes cartas.',have:'Tus cartas: ',score:'Marcador: tú ',opponent:', rival ',trump:'Triunfo: ',exposed:' Carta descubierta: ',lastTrick:'Penúltima baza.',finalTrick:'Última baza.'},
+ fr:{youPlayed:'Tu as joué ',opponentPlayed:"Ton adversaire a joué ",yourTurn:"C'est ton tour.",theirTurn:"C'est le tour de ton adversaire.",wonTrick:'Tu as gagné le pli.',lostTrick:"Ton adversaire a gagné le pli.",received:'Tu as reçu ',noCards:"Tu n'as plus de cartes.",have:'Tes cartes : ',score:'Score : toi ',opponent:', adversaire ',trump:'Atout : ',exposed:' Carte visible : ',lastTrick:'Avant-dernier pli.',finalTrick:'Dernier pli.'},
+ de:{youPlayed:'Du hast gespielt: ',opponentPlayed:'Dein Gegner hat gespielt: ',yourTurn:'Du bist am Zug.',theirTurn:'Dein Gegner ist am Zug.',wonTrick:'Du hast den Stich gewonnen.',lostTrick:'Dein Gegner hat den Stich gewonnen.',received:'Du hast gezogen: ',noCards:'Du hast keine Karten.',have:'Deine Karten: ',score:'Spielstand: du ',opponent:', Gegner ',trump:'Trumpf: ',exposed:' Aufgedeckte Karte: ',lastTrick:'Vorletzter Stich.',finalTrick:'Letzter Stich.'}
+};
+const endPhrases={
+ en:{hand:'End of hand. You: ',cardPoints:' card points; opponent: ',gamePoints:' Game points earned: you ',won:'You won the match!',lost:'Your opponent won the match.',waiting:' Waiting for your opponent.'},
+ es:{hand:'Fin de la mano. Tú: ',cardPoints:' puntos de cartas; rival: ',gamePoints:' Puntos de juego ganados: tú ',won:'¡Has ganado la partida!',lost:'Tu rival ha ganado la partida.',waiting:' Esperando al rival.'},
+ fr:{hand:'Fin de la manche. Toi : ',cardPoints:' points de cartes ; adversaire : ',gamePoints:' Points de jeu gagnés : toi ',won:'Tu as gagné la partie !',lost:'Ton adversaire a gagné la partie.',waiting:" En attente de l'adversaire."},
+ de:{hand:'Ende der Runde. Du: ',cardPoints:' Kartenpunkte; Gegner: ',gamePoints:' Gewonnene Spielpunkte: du ',won:'Du hast das Spiel gewonnen!',lost:'Dein Gegner hat das Spiel gewonnen.',waiting:' Warten auf den Gegner.'}
+};
+function endPhrase(key,fallback){return endPhrases[gameLanguage().slice(0,2)]?.[key]||fallback}
+function phrase(key,fallback){return gamePhrases[gameLanguage().slice(0,2)]?.[key]||fallback}
+function played(t){return phrase(t.seat===state.seat?'youPlayed':'opponentPlayed',t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
+function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=gameLanguage();window.speechSynthesis.speak(u)}
 function announce(t,force=false,queue=false,privateText=''){
  const spoken=[t,privateText].filter(Boolean).join(' ');
  if(!force&&lastNotice===spoken)return;
@@ -52,16 +74,16 @@ async function api(action,extra={}){
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?', indisponível para jogar agora':''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=s;suit.setAttribute('aria-hidden','true');el.append(rank,sym,suit);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce('Não podes jogar essa carta agora.',true)}}return el;}
-function scoreText(){return `Pontuação da partida: tu ${state.score[state.seat]}, adversário ${state.score[1-state.seat]}.`}
-function trumpText(){return `Trunfo: ${state.trump}.`+(state.exposed?` Carta exposta: ${label(state.exposed)}.`:'')}
-function handText(){return state.hand.length?'Tens '+state.hand.map(label).join(', ')+'.':'Não tens cartas.'}
-function stockWarning(count){return count===4?'Penúltima baza.':count===2?'Última baza.':'';}
+function scoreText(){return phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
+function trumpText(){return phrase('trump','Trunfo: ')+state.trump+'.'+(state.exposed?phrase('exposed',' Carta exposta: ')+label(state.exposed)+'.':'')}
+function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
+function stockWarning(count){return count===4?phrase('lastTrick','Penúltima baza.'):count===2?phrase('finalTrick','Última baza.'):'';}
 function render(previous){
- const s=state; $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
+ const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?'Adversário virtual — nível '+({easy:'fácil',medium:'médio',hard:'difícil'}[s.difficulty]):'Código da mesa: '+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  if(s.phase==='waiting'){announce('Mesa criada. À espera do segundo jogador.');return;}
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=`Monte: ${s.stock_count} cartas. O adversário tem ${s.opponent_count} cartas.`+(warning?' '+warning:'');
- const turn=s.phase==='play'?(s.turn===s.seat?'É a tua vez de jogar.':'É a vez do adversário.'):' ';$('turn').textContent=turn;
+ const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;
  const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';const l=document.createElement('span');l.textContent=t.seat===s.seat?'Tu':'Adversário';d.append(l,cardNode(t.card,false,false));return d}));}
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':', indisponível para jogar agora');if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
  $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=s.phase==='match_end'?'Nova partida':'Próxima mão';
@@ -85,13 +107,13 @@ function render(previous){
   }
  }
  if(completed){
-  parts.push(s.last_trick.winner===s.seat?'Ganhaste a baza.':'O adversário ganhou a baza.');
+  parts.push(s.last_trick.winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
   lastTrickEvent=s.last_trick.event;
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
-  parts.push(s.trick_winner===s.seat?'Ganhaste a baza.':'O adversário ganhou a baza.');
+  parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
  if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
- if(s.result){const p=s.result.points,g=s.result.gained;result=`Fim da mão. Tu: ${p[s.seat]} pontos nas cartas; adversário: ${p[1-s.seat]}. Pontos de jogo ganhos: tu ${g[s.seat]}, adversário ${g[1-s.seat]}. ${scoreText()}`;if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?'Ganhaste a partida!':'O adversário ganhou a partida.');notice=result+(s.acknowledged?' À espera do adversário.':'');}
+ if(s.result){const p=s.result.points,g=s.result.gained;result=endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
  if(notice&&notice!==lastGameNotice){parts.push(notice);lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
@@ -99,13 +121,42 @@ function render(previous){
  // and reconnecting must not be mistaken for a purchase from the stock.
  const newWarning=warning&&(!sameHand||previous.stock_count!==s.stock_count)?warning:'';
  const drawn=sameHand&&previous.stock_count>s.stock_count?s.hand.filter(c=>!previous.hand.includes(c)):[];
- const privateText=drawn.map(c=>'Recebeste '+label(c)+'.').join(' ');
+ const privateText=drawn.map(c=>phrase('received','Recebeste ')+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
- queueGameAnnouncement(parts.join(' '),privateText);
+ // Announce each event separately so TalkBack does not skip the opponent's card.
+ for(let i=0;i<parts.length;i++)queueGameAnnouncement(parts[i],i===parts.length-1?privateText:'');
+ if(!parts.length&&privateText)queueGameAnnouncement('',privateText);
  if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
 }
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
-function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.phase==='waiting')return;
+const voiceAliases={
+ en:{suits:{copas:['hearts','heart'],ouros:['diamonds','diamond'],espadas:['spades','spade'],paus:['clubs','club']},ranks:{A:['ace'],R:['king'],V:['jack'],D:['queen'],'7':['seven'],'6':['six'],'5':['five'],'4':['four'],'3':['three'],'2':['two']}},
+ es:{suits:{copas:['copas'],ouros:['oros'],espadas:['espadas'],paus:['bastos']},ranks:{A:['as'],R:['rey'],V:['sota'],D:['caballo'],'7':['siete'],'6':['seis'],'5':['cinco'],'4':['cuatro'],'3':['tres'],'2':['dos']}},
+ fr:{suits:{copas:['coeurs','coeur'],ouros:['carreaux','carreau'],espadas:['piques','pique'],paus:['trefles','trefle']},ranks:{A:['as'],R:['roi'],V:['valet'],D:['dame'],'7':['sept'],'6':['six'],'5':['cinq'],'4':['quatre'],'3':['trois'],'2':['deux']}},
+ de:{suits:{copas:['herz'],ouros:['karo'],espadas:['pik'],paus:['kreuz']},ranks:{A:['ass'],R:['konig','koenig'],V:['bube'],D:['dame'],'7':['sieben'],'6':['sechs'],'5':['funf','fuenf'],'4':['vier'],'3':['drei'],'2':['zwei']}}
+};
+function voiceCardMatch(card,t){
+ const [s,r]=card.split(':'),aliases=voiceAliases[gameLanguage().slice(0,2)];
+ const suitWords=[s,...(aliases?.suits[s]||[])],rankWords=[names[r],r,...(aliases?.ranks[r]||[])];
+ return suitWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t))&&rankWords.some(w=>new RegExp('\\b'+normal(w)+'\\b').test(t));
+}
+const commandAliases={
+ en:[['yes','sim'],['confirm','confirmar'],['no','nao'],['cancel','cancelar'],['next hand','proxima mao'],['new game','nova partida'],['score','pontuacao'],['result','resultado'],['trump','trunfo'],['stock','monte'],['my cards','minhas cartas'],['read cards','ler cartas'],['my hand','minhas cartas'],['whose turn','vez'],['table','mesa'],['collect','recolher']],
+ es:[['si','sim'],['confirmar','confirmar'],['no','nao'],['cancelar','cancelar'],['siguiente mano','proxima mao'],['nueva partida','nova partida'],['puntuacion','pontuacao'],['resultado','resultado'],['triunfo','trunfo'],['mazo','monte'],['mis cartas','minhas cartas'],['leer cartas','ler cartas'],['mi mano','minhas cartas'],['turno','vez'],['mesa','mesa'],['recoger','recolher']],
+ fr:[['oui','sim'],['confirmer','confirmar'],['non','nao'],['annuler','cancelar'],['main suivante','proxima mao'],['nouvelle partie','nova partida'],['score','pontuacao'],['resultat','resultado'],['atout','trunfo'],['pioche','monte'],['mes cartes','minhas cartas'],['lire les cartes','ler cartas'],['mon jeu','minhas cartas'],['tour','vez'],['table','mesa'],['ramasser','recolher']],
+ de:[['ja','sim'],['bestatigen','confirmar'],['nein','nao'],['abbrechen','cancelar'],['nachste runde','proxima mao'],['neues spiel','nova partida'],['punktestand','pontuacao'],['ergebnis','resultado'],['trumpf','trunfo'],['stapel','monte'],['meine karten','minhas cartas'],['karten vorlesen','ler cartas'],['meine hand','minhas cartas'],['wer ist dran','vez'],['tisch','mesa'],['einsammeln','recolher']]
+};
+function normalizeVoiceCommand(raw){
+ let t=normal(raw);
+ const aliases=commandAliases[gameLanguage().slice(0,2)]||[];
+ // Translate only whole commands, leaving card names unchanged for voiceCardMatch.
+ for(const [source,target] of aliases){
+  const term=normal(source);
+  if(t===term)return target;
+ }
+ return t;
+}
+function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say('Diz sim para confirmar ou não para cancelar.');return}
  if(/\b(recolher|recolhe)\b/.test(t)){read('As vazas são recolhidas automaticamente.');return}
@@ -115,7 +166,7 @@ function parseVoice(raw,automatic=false){const t=normal(raw);if(!state||state.ph
  if(/\b(monte)\b/.test(t)){read(`Monte: ${state.stock_count} cartas.`);return}
  if(/\b(minhas cartas|ler cartas|ouvir cartas|mao)\b/.test(t)){read(handText());return}
  if(/\b(vez|mesa|jogada)\b/.test(t)&&!t.includes('jogar')){read(state.table.length?state.table.map(x=>played(x)).join(' '):$('turn').textContent||'Não há cartas na mesa.');return}
- const c=state.hand.find(card=>{const [s,r]=card.split(':');return new RegExp(`\\b${s}\\b`).test(t)&&new RegExp(`\\b(?:${normal(names[r])}|${r.match(/^\d$/)?r:normal(names[r])})\\b`).test(t)});
+ const c=state.hand.find(card=>voiceCardMatch(card,t));
  if(c&&state.legal.includes(c)){pendingCard=c;const prompt=`Confirmas jogar ${label(c)}?`;if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();if($('audio').checked)say(prompt);}return;}
  announce(c?'Essa carta não pode ser jogada agora.':'Não reconheci uma carta da tua mão. Tenta novamente.',true);
 }
@@ -183,7 +234,7 @@ function startVoice(automatic=false){
  if(automatic&&!autoEligible())return;
  if(!automatic)window.speechSynthesis?.cancel();
  const r=new SR();recognition=r;recognitionMode=automatic?'auto':'manual';
- r.lang='pt-PT';r.interimResults=false;r.maxAlternatives=1;r.continuous=false;
+ r.lang=gameLanguage();r.interimResults=false;r.maxAlternatives=1;r.continuous=false;
  const version=sessionVersion;
  r.onstart=()=>{if(recognition!==r)return;$('voice').textContent='A ouvir…';if(autoVoice.checked)voiceStatus('Escuta automática ativa.');};
  r.onresult=e=>{
@@ -269,7 +320,7 @@ function returnToLobby(message){
  window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
  $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
- announce(message,true);$('create').focus();
+ announce(message,true);document.dispatchEvent(new Event('bisca:return-home'));
 }
 function askLeave(){if(!session)return;stopVoice();clearVoiceConfirmation();$('leavePanel').hidden=false;$('cancelLeave').focus();}
 $('leave').onclick=askLeave;
