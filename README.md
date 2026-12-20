@@ -38,3 +38,5 @@ Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no A
 ## Versão 5.4
 
 Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
+
+As preferências de idioma, efeitos, vibração, animações, foco automático das cartas, anúncios adicionais, escuta automática optativa e dificuldade do adversário são guardadas localmente no mesmo navegador, independentemente do identificador da mesa. Sair encerra a mesa e elimina o identificador da sessão, sem apagar as preferências. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.

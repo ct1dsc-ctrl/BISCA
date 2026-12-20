@@ -216,12 +216,14 @@ lastOpponentButton.onclick=()=>{if(lastOpponentCard)read('O teu adversário jogo
 $('casinoSurface').after(lastOpponentLine,lastOpponentButton);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 // Explicit opt-in, scoped to the foreground table. Never steal focus in automatic mode.
-let recognitionMode=null,nextAutoAt=0,autoErrors=0;
+let recognitionMode=null,nextAutoAt=0,autoErrors=0,autoBlocked=false;
 const autoLabel=document.createElement('label');autoLabel.className='check';
 const autoVoice=document.createElement('input');autoVoice.type='checkbox';autoVoice.id='autoVoice';
+// A deliberate opt-in is remembered for this browser, separately from any table token.
+autoVoice.checked=!!SR&&saved('bisca-auto-voice')==='1';
 autoLabel.append(autoVoice,document.createTextNode(' Jogar por voz sem tocar no ecrã (experimental)'));
 const autoStatus=document.createElement('p');
-autoStatus.textContent='Escuta automática desligada.';
+autoStatus.textContent=autoVoice.checked?'Escuta automática em espera.':'Escuta automática desligada.';
 const autoHelp=document.createElement('p');
 autoHelp.textContent='Quando for a tua vez, diz jogar seguido do nome da carta; depois responde sim ou não. Podes continuar a usar os gestos do TalkBack e os botões. O microfone pode recorrer ao serviço de reconhecimento do navegador.';
 const autoConfirmation=document.createElement('section');autoConfirmation.hidden=true;autoConfirmation.setAttribute('aria-label','Confirmar jogada por voz');
@@ -232,7 +234,7 @@ autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(t
 $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent='O navegador não disponibiliza reconhecimento de voz.';}
 function autoEligible(){
- return !!(autoVoice.checked&&session&&state&&!document.hidden&&$('leavePanel').hidden&&
+ return !!(autoVoice.checked&&!autoBlocked&&session&&state&&!document.hidden&&$('leavePanel').hidden&&
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(['hand_end','match_end'].includes(state.phase)&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
@@ -248,7 +250,7 @@ function stopVoice(){
  if(r){r.onresult=null;r.onerror=null;r.onend=null;r.onstart=null;try{r.abort()}catch{}}
 }
 function disableAutomatic(message){
- autoVoice.checked=false;stopVoice();voiceStatus(message);
+ autoBlocked=true;stopVoice();voiceStatus(message+' A preferência mantém-se guardada. Para tentar novamente, desativa e volta a ativar a escuta automática.');
  announce(message,true);
 }
 function startVoice(automatic=false){
@@ -284,7 +286,7 @@ function startVoice(automatic=false){
  try{r.start()}catch{stopVoice();if(automatic){disableAutomatic('Não foi possível reativar o microfone automaticamente. Usa o botão de voz.');}else announce('Não foi possível iniciar o microfone.',true);}
 }
 function syncAutoVoice(){
- if(!autoVoice.checked)return;
+ if(!autoVoice.checked||autoBlocked)return;
  if(!autoEligible()||gameTimer!==null||requestedPlay||window.speechSynthesis?.speaking){
   if(recognitionMode==='auto')stopVoice();
   voiceStatus('Escuta automática em espera.');return;
@@ -292,6 +294,7 @@ function syncAutoVoice(){
  if(!recognition&&Date.now()>=nextAutoAt&&!busy)startVoice(true);
 }
 autoVoice.onchange=()=>{
+ save('bisca-auto-voice',autoVoice.checked?'1':'0');autoBlocked=false;
  if(!autoVoice.checked){stopVoice();voiceStatus('Escuta automática desligada.');return;}
  autoErrors=0;nextAutoAt=0;voiceStatus('Escuta automática em espera.');
  // Start from a user gesture when possible; later sessions restart only during the player's turn.
@@ -305,7 +308,8 @@ $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm
 // Keep the difficulty selection in the lobby, with native, individually focusable buttons.
 const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
 const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil'};
-let botDifficulty='medium';
+const storedDifficulty=saved('bisca-bot-difficulty');
+let botDifficulty=Object.hasOwn(difficultyNames,storedDifficulty)?storedDifficulty:'medium';
 const botPanel=document.createElement('fieldset');botPanel.hidden=true;
 const botLegend=document.createElement('legend');botLegend.textContent='Escolhe a dificuldade do jogador virtual';
 botPanel.append(botLegend);
@@ -314,7 +318,7 @@ const botButtons={};
 function selectBotDifficulty(level,notify=false){
  botDifficulty=level;
  for(const [key,button] of Object.entries(botButtons))button.setAttribute('aria-pressed',String(key===level));
- if(notify)announce('Selecionaste o nível '+difficultyNames[level]+'.',true);
+ if(notify){save('bisca-bot-difficulty',level);announce('Selecionaste o nível '+difficultyNames[level]+'.',true);}
 }
 for(const [level,name] of Object.entries(difficultyNames)){
  const button=document.createElement('button');button.type='button';button.textContent='Nível '+name;
@@ -326,7 +330,7 @@ const botCancel=document.createElement('button');botCancel.type='button';botCanc
 botActions.append(botStart,botCancel);
 legacyDifficulty.hidden=true;document.querySelector('label[for="difficulty"]').hidden=true;
 botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');
-selectBotDifficulty('medium');
+selectBotDifficulty(botDifficulty);
 function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
 botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};
 botCancel.onclick=()=>{closeBotSetup();botLauncher.focus();};
@@ -339,7 +343,9 @@ function returnToLobby(message){
  clearGameAnnouncements();sessionVersion++;session=null;state=null;busy=false;pendingCard=null;lastTrickEvent=null;lastGameNotice=null;handSignature='';tableSignature='';
  save('bisca-session',null);history.replaceState(null,'',location.pathname);
  if($('confirm').open)$('confirm').close();
- clearVoiceConfirmation();autoVoice.checked=false;voiceStatus('Escuta automática desligada.');stopVoice();
+ clearVoiceConfirmation();stopVoice();autoBlocked=false;autoErrors=0;nextAutoAt=0;
+ // Only the room/session ends. A saved voice choice is not a request to keep the microphone open.
+ voiceStatus(!SR?'O navegador não disponibiliza reconhecimento de voz.':autoVoice.checked?'Escuta automática em espera para o próximo jogo.':'Escuta automática desligada.');
  window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
  $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
