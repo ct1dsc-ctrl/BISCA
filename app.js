@@ -269,7 +269,7 @@ function returnToLobby(message){
  window.speechSynthesis?.cancel();$('voice').textContent='Dar comando de voz';
  $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
- announce(message,true);$('create').focus();
+ announce(message,true);document.dispatchEvent(new Event('bisca:return-home'));
 }
 function askLeave(){if(!session)return;stopVoice();clearVoiceConfirmation();$('leavePanel').hidden=false;$('cancelLeave').focus();}
 $('leave').onclick=askLeave;
