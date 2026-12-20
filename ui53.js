@@ -36,6 +36,29 @@ el('settingsMenu').append(motionLabel);
 let noMotion=false;try{noMotion=localStorage.getItem('bisca-reduce-motion')==='1'}catch{}
 motionCheck.checked=noMotion;document.body.classList.toggle('bisca-no-motion',noMotion);
 motionCheck.onchange=()=>{document.body.classList.toggle('bisca-no-motion',motionCheck.checked);try{localStorage.setItem('bisca-reduce-motion',motionCheck.checked?'1':'0')}catch{}};
+const focusLabel=document.createElement('label');focusLabel.className='check';
+const focusCheck=document.createElement('input');focusCheck.type='checkbox';focusCheck.id='autoFocusHand';
+focusLabel.append(focusCheck,document.createTextNode(' Focar a primeira carta jogável quando chegar a minha vez (TalkBack)'));
+el('settingsMenu').append(focusLabel);
+let focusEnabled=false;try{focusEnabled=localStorage.getItem('bisca-focus-hand')==='1'}catch{}
+focusCheck.checked=focusEnabled;
+focusCheck.onchange=()=>{focusEnabled=focusCheck.checked;try{localStorage.setItem('bisca-focus-hand',focusEnabled?'1':'0')}catch{}};
+let lastTurnKey='';
+document.addEventListener('bisca:state',event=>{
+ const current=event.detail.current;
+ if(!current||current.phase!=='play'||current.turn!==current.seat){lastTurnKey='';return;}
+ const key=[current.id,current.hand_no,current.event].join(':');
+ const prior=event.detail.previous;
+ const newlyMyTurn=!prior||prior.id!==current.id||prior.hand_no!==current.hand_no||prior.turn!==current.turn||prior.phase!=='play';
+ if(!newlyMyTurn||!focusEnabled||lastTurnKey===key)return;
+ lastTurnKey=key;
+ setTimeout(()=>{
+  if(!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open]'))return;
+  const hand=el('hand');
+  const target=[...hand.querySelectorAll('[data-card]')].find(node=>node.getAttribute('aria-disabled')!=='true');
+  if(target&&!hand.contains(document.activeElement))target.focus({preventScroll:false});
+ },300);
+});
 const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
 translate();
 const invite=new URL(location.href).searchParams.get('mesa');
