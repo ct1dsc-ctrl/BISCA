@@ -33,7 +33,7 @@ function boot(storage=new Map(),supportsVoice=true){
  const context=vm.createContext({document,window,localStorage,navigator:{},location:{href:'https://bisca.invalid/',pathname:'/'},history:{replaceState(){}},URL,
   Event:class{constructor(type){this.type=type}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}},
   matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){},setInterval(){},console});
- for(const script of ['app.js','ui53.js','effects53.js'])vm.runInContext(fs.readFileSync(script,'utf8'),context,{filename:script});
+ for(const script of ['locales55.js','app.js','ui53.js','effects53.js'])vm.runInContext(fs.readFileSync(script,'utf8'),context,{filename:script});
  return {storage,get,recognizers,run:source=>vm.runInContext(source,context)};
 }
 function choose(box,id,checked){const e=box.get(id);e.checked=checked;e.onchange();}
@@ -76,4 +76,13 @@ choose(restarted,'autoVoice',false);
 assert.equal(boot(first.storage).get('autoVoice').checked,false,'An explicit opt-out must persist');
 first.storage.set('bisca-bot-difficulty','invalid');
 assert.equal(boot(first.storage).run('botDifficulty'),'medium','Unknown difficulty returns to safe default');
+for(const [locale,title,card] of [
+ ['ja','ゲームを開始','ハートのエース'],['zh-CN','开始游戏','红桃A'],['ar','ابدأ اللعب','آس قلوب'],
+ ['it','Inizia partita','asso di cuori'],['pl','Rozpocznij grę','as kier']]){
+ const box=boot();box.get('language').value=locale;box.get('language').onchange();
+ assert.equal(box.get('startGame').textContent,title);
+ assert.equal(box.run("label('copas:A')"),card);
+ assert.equal(box.run('document.documentElement.dir'),locale==='ar'?'rtl':'ltr');
+ assert.equal(boot(box.storage).get('language').value,locale);
+}
 console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone parado e sessão independente: OK.');

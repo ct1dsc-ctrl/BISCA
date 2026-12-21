@@ -18,7 +18,8 @@ vibrationCheck.checked=vibrationEnabled;
 vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localStorage.setItem('bisca-vibration',vibrationEnabled?'1':'0')}catch{}};
 function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
 let ctx=null;
-function audio(){if(!enabled)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
+function effectVolume(){try{return Math.max(0,Math.min(1,Number(localStorage.getItem('bisca-effects-volume')??80)/100))}catch{return .8}}
+function audio(){if(!enabled||effectVolume()===0)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
 document.addEventListener('pointerdown',()=>{if(enabled)audio()},{once:true});
 document.addEventListener('keydown',()=>{if(enabled)audio()},{once:true});
 // TalkBack often activates controls via synthetic click, without pointerdown.
@@ -28,7 +29,7 @@ function tone(frequency,start,duration,kind='sine',volume=.045){
  const oscillator=a.createOscillator(),gain=a.createGain();
  oscillator.type=kind;oscillator.frequency.setValueAtTime(frequency,a.currentTime+start);
  gain.gain.setValueAtTime(.0001,a.currentTime+start);
- gain.gain.exponentialRampToValueAtTime(volume*1.3,a.currentTime+start+.015);
+ gain.gain.exponentialRampToValueAtTime(Math.max(.0001,volume*1.3*effectVolume()),a.currentTime+start+.015);
  gain.gain.exponentialRampToValueAtTime(.0001,a.currentTime+start+duration);
  oscillator.connect(gain);gain.connect(a.destination);
  oscillator.start(a.currentTime+start);oscillator.stop(a.currentTime+start+duration+.01);
@@ -46,7 +47,7 @@ function cardSlap(){
  src.buffer=cardBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(2100,now);
  filter.frequency.exponentialRampToValueAtTime(550,now+.11);
  gain.gain.setValueAtTime(.0001,now);
- gain.gain.exponentialRampToValueAtTime(.30,now+.008);
+ gain.gain.exponentialRampToValueAtTime(Math.max(.0001,.30*effectVolume()),now+.008);
  gain.gain.exponentialRampToValueAtTime(.0001,now+.13);
  src.connect(filter);filter.connect(gain);gain.connect(a.destination);
  src.start(now);src.stop(now+.14);
@@ -60,9 +61,28 @@ function cue(type){
  if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
  if(type==='lose'){tone(350,0,.19,'sawtooth',.025);tone(270,.16,.24,'sawtooth',.022);tone(190,.35,.18,'triangle',.025);}
 }
-let room=null,hand=null,finished=false;
+let room=null,hand=null,finished=false,turnKey='',turnStart=0,turnTimer=null;
+function clearTurn(){if(turnTimer!==null)clearTimeout(turnTimer);turnTimer=null;turnKey='';}
+function turnCue(){
+ if(!turnKey||document.hidden||!state||state.phase!=='play'||state.turn!==state.seat||recovering){clearTurn();return;}
+ const urgent=Date.now()-turnStart>=10000;
+ tone(urgent?740:540,0,.13,'sine',urgent?.055:.023);
+ if(urgent)tone(850,.22,.11,'sine',.04);
+ turnTimer=setTimeout(turnCue,urgent?1800:Math.min(4500,Math.max(1,10000-(Date.now()-turnStart))));
+}
+function monitorTurn(s){
+ if(!s||s.phase!=='play'||s.turn!==s.seat||document.hidden){clearTurn();return;}
+ const key=[s.id,s.hand_no,s.event].join(':');
+ if(key===turnKey)return;
+ clearTurn();turnKey=key;turnStart=Date.now();
+ // Gentle audible alert follows the turn; the 10-second escalation is capped.
+ turnCue();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTurn();else monitorTurn(state);});
+
 document.addEventListener('bisca:state',event=>{
  const s=event.detail.current,prev=event.detail.previous;
+ monitorTurn(s);
  if(!s||s.phase==='waiting')return;
  const roomKey=s.id,handKey=s.hand_no;
  const sameRoom=prev&&prev.id===roomKey;
@@ -82,5 +102,5 @@ document.addEventListener('bisca:state',event=>{
   }
  }
 });
-document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;});
+document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;clearTurn();});
 })();
