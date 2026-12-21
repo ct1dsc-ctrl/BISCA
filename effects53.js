@@ -61,6 +61,19 @@ function cue(type){
  if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
  if(type==='lose'){tone(350,0,.19,'sawtooth',.025);tone(270,.16,.24,'sawtooth',.022);tone(190,.35,.18,'triangle',.025);}
 }
+const animalLabel=document.createElement('label');animalLabel.className='check';
+const animalCheck=document.createElement('input');animalCheck.type='checkbox';animalCheck.id='animalEffects';
+try{animalCheck.checked=localStorage.getItem('bisca-animals')!=='0'}catch{animalCheck.checked=true}
+animalLabel.append(animalCheck,document.createTextNode(' Animações do macaco e do leão'));$('settingsMenu').append(animalLabel);
+animalCheck.onchange=()=>{try{localStorage.setItem('bisca-animals',animalCheck.checked?'1':'0')}catch{}};
+document.addEventListener('bisca:animal',e=>{
+ if(!animalCheck.checked)return;
+ const won=e.detail.won;
+ const animal=document.createElement('span');animal.className='trick-animal '+(won?'monkey':'lion');animal.textContent=won?'🐵':'🦁';animal.setAttribute('aria-hidden','true');$('board').append(animal);
+ setTimeout(()=>animal.remove(),550);
+ if(won){[640,510,690,540].forEach((f,i)=>tone(f,i*.09,.075,'triangle',.055));}
+ else{[115,90,70].forEach((f,i)=>tone(f,i*.11,.18,'sawtooth',.035));}
+});
 let room=null,hand=null,finished=false,turnKey='',turnStart=0,turnTimer=null;
 function clearTurn(){if(turnTimer!==null)clearTimeout(turnTimer);turnTimer=null;turnKey='';}
 function turnCue(){
