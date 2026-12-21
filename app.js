@@ -48,12 +48,14 @@ function clearGameAnnouncements(){
  gameQueue.length=0;if(gameTimer!==null)clearTimeout(gameTimer);gameTimer=null;
  seenCards.clear();lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;
 }
+let animalQuietUntil=0;
 function queueGameAnnouncement(text,privateText=''){
  if(!text&&!privateText)return;
  gameQueue.push({text,privateText});
- if(gameTimer===null)deliverGameAnnouncement();
+ if(gameTimer===null){if(performance.now()<animalQuietUntil)gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));else deliverGameAnnouncement();}
 }
 function deliverGameAnnouncement(){
+ if(performance.now()<animalQuietUntil){gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));return;}
  if(!gameQueue.length){gameTimer=null;return;}
  const item=gameQueue.shift();
  announce(item.text,true,true,item.privateText);
@@ -147,6 +149,7 @@ function render(previous){
   }
  }
  if(completed){
+  if(document.getElementById('animalEffects')?.checked)animalQuietUntil=performance.now()+600;
   document.dispatchEvent(new CustomEvent('bisca:animal',{detail:{won:s.last_trick.winner===s.seat}}));
   parts.push(s.last_trick.winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
   lastTrickEvent=s.last_trick.event;
