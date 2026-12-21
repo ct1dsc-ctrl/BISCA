@@ -145,3 +145,5 @@ button{touch-action:manipulation}
 .dice-face{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,#fff,#ded8c8);color:#17221b;font-size:3rem;box-shadow:4px 6px 0 #a99e89,7px 10px 10px #001c1288}
 .dice-face.rolling{animation:dice-roll .55s ease-out}
 @keyframes dice-roll{0%{transform:translateY(-20px) rotateX(160deg) rotateZ(-90deg)}65%{transform:translateY(4px) rotateX(-20deg) rotateZ(12deg)}100%{transform:none}}
+
+.trick-animal{display:block;text-align:center;font-size:4rem;pointer-events:none;position:fixed;left:50%;top:45%;z-index:20;transform:translateX(-50%);filter:drop-shadow(0 4px 4px #0006)}.trick-animal.monkey{animation:monkey-hop .5s ease}.trick-animal.lion{animation:lion-shake .5s ease}@keyframes monkey-hop{50%{transform:translate(-50%,-24px)}}@keyframes lion-shake{25%,75%{transform:translateX(-50%) rotate(-12deg)}50%{transform:translateX(-50%) rotate(12deg)}}@media(prefers-reduced-motion:reduce){.trick-animal{animation:none!important}}
