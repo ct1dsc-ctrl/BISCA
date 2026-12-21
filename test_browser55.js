@@ -11,10 +11,12 @@ const {chromium}=require('playwright');
  try{
   await pa.goto(origin);await pb.goto(origin);
   await pa.locator('#openMenu').click();
+  assert.equal(await pa.locator('#language option').count(),10);
   for(const [lang,heading,dir] of [['ja','ゲームを開始','ltr'],['zh-CN','开始游戏','ltr'],['ar','ابدأ اللعب','rtl'],['it','Inizia partita','ltr'],['pl','Rozpocznij grę','ltr'],['pt-PT','Iniciar jogo','ltr']]){
    await pa.locator('#language').selectOption(lang);
    assert.equal(await pa.locator('#startGame').textContent(),heading);
    assert.equal(await pa.locator('html').getAttribute('dir'),dir);
+   assert.equal(await pa.locator('#language option').count(),10);
   }
   await pa.locator('#effectsVolume').evaluate(el=>{el.value='35';el.dispatchEvent(new Event('input',{bubbles:true}))});
   await pa.locator('#voiceVolume').evaluate(el=>{el.value='60';el.dispatchEvent(new Event('input',{bubbles:true}))});
@@ -39,12 +41,12 @@ const {chromium}=require('playwright');
   await first.setOffline(true);
   await pa.waitForTimeout(1400);
   await first.setOffline(false);
-  await pa.waitForFunction(()=>!recovering,{timeout:10000});
+  await pa.waitForFunction(()=>!recovering,null,{timeout:10000});
   assert.equal(await pa.evaluate(()=>session.room),id);
   await pa.locator('#callVideo').click();
-  await pb.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),{timeout:10000});
+  await pb.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),null,{timeout:10000});
   await pb.locator('#callVideo').click();
-  await Promise.all([pa.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',{timeout:20000}),pb.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',{timeout:20000})]);
+  await Promise.all([pa.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000}),pb.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000})]);
   assert.ok(await pa.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getAudioTracks().length));
   assert.ok(await pb.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getVideoTracks().length));
   await pa.locator('#callMic').click();assert.equal(await pa.locator('#callMic').getAttribute('aria-pressed'),'true');
