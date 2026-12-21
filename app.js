@@ -147,6 +147,7 @@ function render(previous){
   }
  }
  if(completed){
+  document.dispatchEvent(new CustomEvent('bisca:animal',{detail:{won:s.last_trick.winner===s.seat}}));
   parts.push(s.last_trick.winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
   lastTrickEvent=s.last_trick.event;
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
