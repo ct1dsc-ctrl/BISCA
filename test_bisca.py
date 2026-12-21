@@ -50,6 +50,18 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(r['score'],[0,0])
                 self.assertEqual(r['phase'],'play')
                 g.ROOMS.pop(r['id'],None)
+    def test_expert_endgame(self):
+        import random
+        hand=('ouros:4','copas:7','ouros:V')
+        opponent=('ouros:7','copas:5','copas:4')
+        all_cards={f'{s}:{r}' for s in g.SUITS for r in g.RANKS}
+        seen=all_cards-set(hand)-set(opponent)
+        result=g.bot.choose(hand,(), 'paus',hand,seen,None,0,3,'expert',
+                            random.Random(42),g.SUITS,g.RANKS,g.POINTS)
+        self.assertIn(result,hand)
+        # Leading the four of diamonds guarantees a 3-point gain; the other leads lose by 3.
+        self.assertEqual(result,'ouros:4')
+
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
         r,_=g.new_room('hard');g.start(r)
@@ -93,7 +105,7 @@ class TestBisca(unittest.TestCase):
             req=urllib.request.Request(f'http://127.0.0.1:{http.server_port}/api',data=json.dumps(args).encode(),headers={'Content-Type':'application/json'})
             with urllib.request.urlopen(req) as res:return json.load(res)
         try:
-            for difficulty in ('easy','medium','hard',None):
+            for difficulty in ('easy','medium','hard','expert',None):
                 a=call(action='create',difficulty=difficulty)
                 rid=a['state']['id']; token=a['token']
                 b=call(action='join',room=rid) if difficulty is None else None
@@ -132,3 +144,4 @@ class TestBisca(unittest.TestCase):
         finally:http.shutdown();http.server_close()
 
 if __name__=='__main__':unittest.main()
+
