@@ -105,12 +105,13 @@ function renderCasino(s,previous){
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
- const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent='Sorteio inicial';const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent='Lançar dado';b.onclick=()=>api('roll');p.append(h,status,b);$('board').before(p);return p;})();
+ const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent='Sorteio inicial';const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent='Lançar dado';b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
  dicePanel.hidden=s.phase!=='dice';
  if(s.phase==='waiting'){announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
  if(s.phase==='dice'){
   $('board').hidden=true;
   const own=s.dice[s.seat],other=s.dice[1-s.seat];
+  [own,other].forEach((v,i)=>{const f=$('diceFaces').children[i],face=v?String.fromCodePoint(0x2680+v-1):'?';if(f.textContent!==face){f.textContent=face;f.classList.remove('rolling');void f.offsetWidth;f.classList.add('rolling');}});
   const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?'Empate: '+s.dice_previous[0]+' para ambos. Novo lançamento. ':'';
   const message=tie+(own?'O teu dado: '+own+'. ':'')+(other?'Dado do adversário: '+other+'. ':'')+(s.can_roll?'Lança o teu dado.':'A aguardar o adversário.');
   $('diceStatus').textContent=message;$('rollDice').disabled=!s.can_roll;announce(message);
