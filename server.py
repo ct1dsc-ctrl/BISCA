@@ -1,5 +1,5 @@
 """Bisca de Nove — servidor autónomo Python 3 (sem dependências)."""
-import json, os, secrets, threading, time
+import base64, json, os, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -12,6 +12,60 @@ TRICK_DELAY = 2.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
+LANGUAGES={'pt-PT','en','es','fr','de','ja','zh-CN','ar','it','pl'}
+PHOTO_LIMIT=40000
+def profile(data):
+    if data is None: data={}
+    if not isinstance(data,dict): raise ValueError('Perfil inválido.')
+    name=data.get('name','')
+    photo=data.get('photo','')
+    lang=data.get('lang','pt-PT')
+    if not isinstance(name,str) or len(name)>40 or lang not in LANGUAGES: raise ValueError('Perfil inválido.')
+    if not isinstance(photo,str) or len(photo)>PHOTO_LIMIT: raise ValueError('Fotografia inválida ou demasiado grande.')
+    if photo:
+        try:
+            if not photo.startswith('data:image/jpeg;base64,'): raise ValueError()
+            raw=base64.b64decode(photo.split(',',1)[1],validate=True)
+            if not raw.startswith(b'\xff\xd8') or not raw.endswith(b'\xff\xd9'): raise ValueError()
+        except (ValueError,TypeError): raise ValueError('Fotografia inválida.')
+    return {'name':''.join(c for c in name.strip() if c.isprintable()),'photo':photo,'lang':lang}
+
+def call_signal(room,seat,data,now):
+    if room.get('difficulty') or not room['tokens'][1]: raise ValueError('Chamada indisponível.')
+    call=room['call']
+    # Ephemeral per-room signaling, never store the audio or video.
+    for i in range(2):
+        if call['mode'][i] and now-call['last'][i]>20:
+            call['mode'][i]=None;call['epoch']+=1;call['messages']=[[],[]]
+    action=data['action']
+    if action=='call_join':
+        mode=data.get('mode')
+        if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
+        if call['mode'][seat]!=mode:
+            call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
+        call['last'][seat]=now
+    elif action=='call_leave':
+        if call['mode'][seat] is not None:
+            call['mode'][seat]=None;call['epoch']+=1;call['messages']=[[],[]]
+    elif action=='call_signal':
+        if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'modes':call['mode'],'messages':[]}}
+        msg=data.get('message')
+        if not isinstance(msg,dict) or msg.get('type') not in ('offer','answer','candidate') or len(json.dumps(msg))>16000: raise ValueError('Sinal inválido.')
+        if msg['type'] in ('offer','answer'):
+            if not isinstance(msg.get('sdp'),str) or (msg['type']=='offer' and seat!=0) or (msg['type']=='answer' and seat!=1): raise ValueError('Sinal inválido.')
+        elif not isinstance(msg.get('candidate'),dict): raise ValueError('Sinal inválido.')
+        q=call['messages'][1-seat]
+        if len(q)>=128: raise ValueError('Demasiados sinais.')
+        call['seq']+=1;q.append({'id':call['seq'],'message':msg})
+        call['last'][seat]=now
+    elif action=='call_poll':
+        if call['mode'][seat]: call['last'][seat]=now
+    ack=data.get('ack',0)
+    if type(ack) is not int or ack<0: raise ValueError('Sinal inválido.')
+    if data.get('epoch')==call['epoch']:
+        call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
+    return {'call':{'epoch':call['epoch'],'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
+
 RNG = secrets.SystemRandom()
 
 def sort_cards(cards):
@@ -36,10 +90,10 @@ def start(room):
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
         ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
-def new_room(difficulty=None):
+def new_room(difficulty=None,player=None):
     if difficulty is not None and difficulty not in bot.LEVELS: raise ValueError('Nível inválido.')
     rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
-    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set())
+    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set(),profiles=[profile(player),profile(None)],call={'mode':[None,None],'last':[0,0],'epoch':0,'seq':0,'messages':[[],[]]})
     ROOMS[rid]=room; return room,token
 
 def legal(room,seat):
@@ -54,7 +108,7 @@ def legal(room,seat):
 def play(room,seat,card):
     if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
     room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
-    if room.get('difficulty')=='hard': room['bot_seen'].add(card)
+    if room.get('difficulty') in ('hard','expert'): room['bot_seen'].add(card)
     if len(room['table'])==1: room['turn']=1-seat; return
     w=winner(room['table'],room['trump']); room['trick_winner']=w
     room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
@@ -98,7 +152,7 @@ def advance_bot(room):
         play(room,1,card)
 
 def view(room,seat):
-    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['difficulty']=room.get('difficulty')
+    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
     if room['phase']=='waiting': return data
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
@@ -117,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         path=urlparse(self.path).path
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
         elif path=='/health': self.send(200,{'ok':True})
@@ -126,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path!='/api': self.send(404,{'error':'Não encontrado.'}); return
         try:
             length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<=8192: raise ValueError('Pedido inválido.')
+            if not 0<length<=65536: raise ValueError('Pedido inválido.')
             data=json.loads(self.rfile.read(length)); action=data.get('action')
             with LOCK:
                 now=time.time()
@@ -135,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action=='create':
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
                     difficulty=data.get('difficulty')
-                    room,token=new_room(difficulty)
+                    room,token=new_room(difficulty,data.get('profile'))
                     if difficulty: start(room); advance_bot(room)
                     result={'token':token,'state':view(room,0)}
                 else:
@@ -143,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not room: raise ValueError('Mesa inexistente ou expirada.')
                     if action=='join':
                         if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
-                        token=secrets.token_urlsafe(24); room['tokens'][1]=token; start(room)
+                        token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; start(room)
                         result={'token':token,'state':view(room,1)}
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
@@ -151,11 +205,16 @@ class Handler(BaseHTTPRequestHandler):
                         if action=='leave':
                             del ROOMS[room['id']]
                             self.send(200,{'left':True}); return
+                        if action in ('call_join','call_leave','call_signal','call_poll'):
+                            result=call_signal(room,seat,data,now)
+                            room['updated']=now
+                            self.send(200,result); return
                         collect_due(room)
                         advance_bot(room)
                         if action=='play': play(room,seat,data.get('card'))
                         elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
                         elif action=='next': next_hand(room,seat)
+                        elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
                         elif action!='state': raise ValueError('Ação desconhecida.')
                         advance_bot(room)
                         result={'state':view(room,seat)}

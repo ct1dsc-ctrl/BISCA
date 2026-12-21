@@ -33,16 +33,17 @@ function boot(storage=new Map(),supportsVoice=true){
  const context=vm.createContext({document,window,localStorage,navigator:{},location:{href:'https://bisca.invalid/',pathname:'/'},history:{replaceState(){}},URL,
   Event:class{constructor(type){this.type=type}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}},
   matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){},setInterval(){},console});
- for(const script of ['app.js','ui53.js','effects53.js'])vm.runInContext(fs.readFileSync(script,'utf8'),context,{filename:script});
+ for(const script of ['locales55.js','app.js','ui53.js','effects53.js'])vm.runInContext(fs.readFileSync(script,'utf8'),context,{filename:script});
  return {storage,get,recognizers,run:source=>vm.runInContext(source,context)};
 }
 function choose(box,id,checked){const e=box.get(id);e.checked=checked;e.onchange();}
 const first=boot();
+assert.deepEqual(Array.from(first.run('Object.keys(botButtons)')),['easy','medium','hard','expert']);
 assert.equal(first.get('autoVoice').checked,false,'Voice must not be enabled without explicit consent');
 first.get('language').value='fr';first.get('language').onchange();
 choose(first,'audio',true);choose(first,'autoVoice',true);choose(first,'soundEffects',false);
 choose(first,'vibrationEffects',false);choose(first,'reduceMotion',true);choose(first,'autoFocusHand',true);
-first.run("selectBotDifficulty('hard',true)");
+first.run("selectBotDifficulty('expert',true)");
 assert.equal(first.recognizers.length,0,'Enabling the preference in the lobby cannot open the microphone');
 first.run("session={room:'old-room',token:'old-token'};save('bisca-session',JSON.stringify(session));state={phase:'play',turn:0,seat:0,legal:['copas:A']};gameTimer=null;syncAutoVoice()");
 assert.equal(first.recognizers.length,1);assert.equal(first.recognizers[0].started,true);
@@ -61,7 +62,8 @@ assert.equal(restarted.get('soundEffects').checked,false);
 assert.equal(restarted.get('vibrationEffects').checked,false);
 assert.equal(restarted.get('reduceMotion').checked,true);
 assert.equal(restarted.get('autoFocusHand').checked,true);
-assert.equal(restarted.run('botDifficulty'),'hard');
+assert.equal(restarted.run('botDifficulty'),'expert');
+assert.equal(restarted.run("botButtons.expert.getAttribute('aria-pressed')"),'true');
 assert.equal(restarted.run('session===null&&state===null'),true);
 assert.equal(restarted.recognizers.length,0);
 restarted.run("disableAutomatic('Permissão indisponível.');syncAutoVoice()");
@@ -74,4 +76,13 @@ choose(restarted,'autoVoice',false);
 assert.equal(boot(first.storage).get('autoVoice').checked,false,'An explicit opt-out must persist');
 first.storage.set('bisca-bot-difficulty','invalid');
 assert.equal(boot(first.storage).run('botDifficulty'),'medium','Unknown difficulty returns to safe default');
+for(const [locale,title,card] of [
+ ['ja','ゲームを開始','ハートのエース'],['zh-CN','开始游戏','红桃A'],['ar','ابدأ اللعب','آس قلوب'],
+ ['it','Inizia partita','asso di cuori'],['pl','Rozpocznij grę','as kier']]){
+ const box=boot();box.get('language').value=locale;box.get('language').onchange();
+ assert.equal(box.get('startGame').textContent,title);
+ assert.equal(box.run("label('copas:A')"),card);
+ assert.equal(box.run('document.documentElement.dir'),locale==='ar'?'rtl':'ltr');
+ assert.equal(boot(box.storage).get('language').value,locale);
+}
 console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone parado e sessão independente: OK.');

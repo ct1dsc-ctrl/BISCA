@@ -1,0 +1,210 @@
+'use strict';
+// WebRTC media is direct between the players. The game server exchanges only
+// bounded signaling messages, not camera/microphone streams.
+(() => {
+const $=id=>document.getElementById(id);
+let stream=null,peer=null,epoch=-1,ack=0,pending=[],mode=null,roomKey=null,busyPoll=false,joining=false,gen=0,cameraSender=null,offered=false,failed=false,signalQueue=Promise.resolve(),callSession=null;
+let translator=null,recognizer=null,translationGen=0,translationActive=false;
+const remote=$('remoteVideo'),local=$('localVideo');
+const translationButton=document.createElement('button');translationButton.type='button';translationButton.hidden=true;translationButton.textContent=tr('Ativar tradução');
+const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
+$('callEnd').after(translationButton,translationNote);
+const status=t=>{const out=tr(t);if($('callStatus').textContent!==out)$('callStatus').textContent=out;};
+const supported=()=>!!(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
+const translationSupported=()=>!!(window.Translator&&window.SpeechRecognition?.available&&window.SpeechRecognition?.install&&window.speechSynthesis);
+async function request(action,extra={},auth=session){
+ if(!auth)throw Error('Sem sessão.');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
+ try{
+  const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...auth,...extra}),signal:controller.signal});
+  if(!response.ok)throw Error('Chamada indisponível.');
+  return (await response.json()).call;
+ }finally{clearTimeout(timer)}
+}
+function closePeer(){
+ if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
+ pending=[];cameraSender=null;offered=false;remote.srcObject=null;remote.muted=false;stopTranslation();
+}
+function updateButtons(){
+ $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
+ $('callEnd').hidden=!mode&&!joining;
+ $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
+ $('callListen').hidden=!mode;
+ $('callMedia').hidden=!mode;
+ $('localVideo').hidden=mode!=='video';
+ $('callMic').textContent=tr(stream?.getAudioTracks().some(t=>t.enabled)?'Silenciar microfone':'Ativar microfone');
+ $('callMic').setAttribute('aria-pressed',String(!stream?.getAudioTracks().some(t=>t.enabled)));
+ $('callCam').textContent=tr(stream?.getVideoTracks().some(t=>t.readyState==='live')?'Desligar câmara':'Ligar câmara');
+ $('callCam').setAttribute('aria-pressed',String(!stream?.getVideoTracks().some(t=>t.readyState==='live')));
+ $('callListen').textContent=tr(remote.muted?'Ouvir voz original':'Silenciar voz original');
+ $('callListen').setAttribute('aria-pressed',String(remote.muted));
+ translationButton.hidden=!mode||!translationSupported()||!remote.srcObject?.getAudioTracks().length;
+}
+function stopTranslation(){
+ translationGen++;if(translationActive)window.speechSynthesis?.cancel();translationActive=false;
+ if(recognizer){recognizer.onresult=null;recognizer.onerror=null;recognizer.onend=null;try{recognizer.abort()}catch{}recognizer=null;}
+ if(translator){try{translator.destroy()}catch{}translator=null;}
+ translationButton.textContent=tr('Ativar tradução');translationNote.hidden=true;
+}
+function release(){
+ gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
+ if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
+ local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
+}
+async function end(silent=false){
+ const auth=callSession||session;release();if(!silent)status('Sem chamada');
+ if(auth)try{await request('call_leave',{},auth)}catch{}
+}
+async function start(which){
+ if(mode||joining||!session||state?.difficulty||!supported())return;
+ joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
+ try{
+  // Only an explicit click starts the microphone/camera.
+  const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
+  if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
+  stream=media;mode=which;window.biscaCallActive=true;stopVoice();local.srcObject=media;local.play().catch(()=>{});
+  status('À espera de aceitação do adversário.');
+  const result=await request('call_join',{mode},auth);
+  if(g!==gen)return;
+  joining=false;await process(result);updateButtons();
+ }catch{if(g===gen){release();status('Não foi possível ligar a chamada. Podes continuar a jogar.');try{await request('call_leave',{},auth)}catch{}}}
+}
+function sendSignal(message,expected=epoch){
+ const auth=callSession,g=gen;
+ signalQueue=signalQueue.catch(()=>{}).then(async()=>{
+  if(g!==gen||!auth||!mode||expected!==epoch)return;
+  await request('call_signal',{epoch:expected,ack,message},auth);
+ }).catch(()=>{if(g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}});
+ return signalQueue;
+}
+function setupPeer(){
+ if(peer||!mode||!stream)return;
+ // No mandatory paid relay. Some NAT/firewall combinations will not connect.
+ const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+ peer=pc;
+ for(const t of stream.getTracks()){
+  const sender=pc.addTrack(t,stream);
+  if(t.kind==='video')cameraSender=sender;
+ }
+ pc.onicecandidate=e=>{if(e.candidate&&peer===pc)sendSignal({type:'candidate',candidate:e.candidate.toJSON()});};
+ pc.ontrack=e=>{
+  if(peer!==pc)return;
+  if(!remote.srcObject)remote.srcObject=new MediaStream();
+  if(!remote.srcObject.getTracks().some(t=>t.id===e.track.id))remote.srcObject.addTrack(e.track);
+  remote.play().catch(()=>{status('A ligar a chamada…');});
+  updateButtons();
+ };
+ pc.onconnectionstatechange=()=>{
+  if(peer!==pc)return;
+  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');}
+  else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
+  else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
+ };
+}
+async function flushCandidates(){
+ if(!peer?.remoteDescription)return;
+ const pc=peer;for(const c of pending.splice(0)){if(pc===peer)await pc.addIceCandidate(c);}
+}
+async function process(data){
+ if(!data||!session||!state)return;
+ const modes=data.modes,g=gen;
+ if(!mode){
+  status(modes[1-state.seat]?'O adversário quer iniciar uma chamada. Escolhe voz ou vídeo para aceitar.':'Sem chamada');
+  return;
+ }
+ if(data.epoch!==epoch){closePeer();epoch=data.epoch;ack=0;failed=false;}
+ if(modes[state.seat]!==mode){
+  // If the server expired our heartbeat, do not silently reopen the microphone or call.
+  release();status('Não foi possível ligar a chamada. Podes continuar a jogar.');return;
+ }
+ if(!modes[1-state.seat]){status('À espera de aceitação do adversário.');return;}
+ setupPeer();const pc=peer;
+ if(!pc)return;
+ if(pc.connectionState!=='connected'&&!failed)status('A ligar a chamada…');
+ if(state.seat===0&&!offered){
+  offered=true;await pc.setLocalDescription(await pc.createOffer());if(g!==gen||peer!==pc)return;
+  await sendSignal({type:'offer',sdp:pc.localDescription.sdp});
+ }
+ for(const item of data.messages){
+  if(g!==gen||peer!==pc)return;
+  if(item.id<=ack)continue;
+  const msg=item.message;
+  if(msg.type==='candidate'){if(pc.remoteDescription)await pc.addIceCandidate(msg.candidate);else pending.push(msg.candidate);}
+  else if(msg.type==='offer'&&state.seat===1){
+   await pc.setRemoteDescription({type:'offer',sdp:msg.sdp});await flushCandidates();
+   await pc.setLocalDescription(await pc.createAnswer());await sendSignal({type:'answer',sdp:pc.localDescription.sdp});
+  }else if(msg.type==='answer'&&state.seat===0){await pc.setRemoteDescription({type:'answer',sdp:msg.sdp});await flushCandidates();}
+  ack=item.id;
+ }
+}
+async function poll(){
+ if(busyPoll||joining||!session||!state||state.difficulty||state.phase==='waiting'||$('callPanel').hidden)return;
+ busyPoll=true;const g=gen,auth={...session};
+ try{const data=await request('call_poll',{epoch,ack},auth);if(g===gen&&session?.room===auth.room)await process(data);}
+ catch{if(mode&&g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}}
+ finally{busyPoll=false}
+}
+$('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
+$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
+$('callListen').onclick=()=>{remote.muted=!remote.muted;remote.play().catch(()=>{});updateButtons();};
+$('callCam').onclick=async()=>{
+ if(!stream||mode!=='video')return;
+ const g=gen;
+ if(stream.getVideoTracks().some(t=>t.readyState==='live')){
+  for(const t of stream.getVideoTracks()){t.stop();stream.removeTrack(t);}
+  updateButtons();
+  if(cameraSender)await cameraSender.replaceTrack(null).catch(()=>{});
+ }else{
+  try{const media=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:480},height:{ideal:360},facingMode:'user'},audio:false});const track=media.getVideoTracks()[0];
+   if(g!==gen||!stream){track.stop();return;}stream.addTrack(track);if(cameraSender)await cameraSender.replaceTrack(track);else if(peer)cameraSender=peer.addTrack(track,stream);
+  }catch{status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
+ }
+ updateButtons();
+};
+// Optional on-device translation: no API key or paid service, explicitly
+// requires browser support for local speech recognition AND local translation.
+// Fallback is the original remote voice. Never send speech to a third party.
+translationButton.onclick=async()=>{
+ if(translationActive){stopTranslation();remote.muted=false;updateButtons();return;}
+ const track=remote.srcObject?.getAudioTracks()[0],source=state?.profiles?.[1-state.seat]?.lang,target=gameLanguage();
+ if(!track||!source||!translationSupported())return;
+ if(source===target){translationNote.hidden=false;translationNote.textContent='Os jogadores escolheram o mesmo idioma.';return;}
+ const g=++translationGen;translationButton.disabled=true;translationNote.hidden=false;translationNote.textContent=tr('Tradução experimental no dispositivo');
+ let engine=null;let r=null;
+ try{
+  const SR=window.SpeechRecognition,options={langs:[source],processLocally:true};
+  let availability=await SR.available(options);
+  if(['downloadable','downloading'].includes(availability)){if(!await SR.install(options))throw Error();availability=await SR.available(options);}
+  if(availability!=='available')throw Error();
+  const optionsT={sourceLanguage:source,targetLanguage:target};
+  if(await window.Translator.availability(optionsT)==='unavailable')throw Error();
+  engine=await window.Translator.create(optionsT);
+  if(g!==translationGen||!mode||!track||track.readyState!=='live'){engine.destroy();return;}
+  r=new SR();if(!('processLocally' in r))throw Error();
+  r.processLocally=true;r.lang=source;r.continuous=true;r.interimResults=false;
+  recognizer=r;translator=engine;
+  let queue=Promise.resolve();
+  r.onresult=event=>{
+   for(let i=event.resultIndex;i<event.results.length;i++)if(event.results[i].isFinal){
+    const text=event.results[i][0].transcript;
+    queue=queue.then(async()=>{if(g!==translationGen)return;const translated=await engine.translate(text);if(g!==translationGen)return;
+     const u=new SpeechSynthesisUtterance(translated);u.lang=target;u.volume=Math.max(0,Math.min(1,Number(saved('bisca-voice-volume')??100)/100));window.speechSynthesis.speak(u);
+     translationNote.textContent=translated;
+    }).catch(()=>{});
+   }
+  };
+  r.onerror=()=>{if(g!==translationGen)return;stopTranslation();remote.muted=false;translationNote.hidden=false;translationNote.textContent=tr('Tradução gratuita indisponível neste navegador ou idioma.');updateButtons();};
+  r.onend=()=>{if(g===translationGen&&mode&&translationActive){try{r.start(track)}catch{r.onerror();}}};
+  r.start(track);translationActive=true;translationButton.textContent=tr('Desativar tradução');remote.muted=true;updateButtons();
+ }catch{if(g===translationGen){if(engine&&engine!==translator)try{engine.destroy()}catch{}stopTranslation();remote.muted=false;translationNote.hidden=false;translationNote.textContent=tr('Tradução gratuita indisponível neste navegador ou idioma.');updateButtons();}}
+ finally{translationButton.disabled=false}
+};
+document.addEventListener('bisca:state',e=>{
+ const s=e.detail.current;if(!s)return;
+ if(roomKey!==s.id){release();roomKey=s.id;}
+ $('callPanel').hidden=!!s.difficulty||s.phase==='waiting'||!supported();
+});
+document.addEventListener('bisca:return-home',()=>{release();roomKey=null;$('callPanel').hidden=true;});
+window.addEventListener('pagehide',()=>{const auth=callSession;release();if(auth)fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'call_leave',...auth}),keepalive:true}).catch(()=>{});});
+setInterval(poll,1000);updateButtons();status('Sem chamada');
+})();

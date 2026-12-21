@@ -13,7 +13,7 @@ A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas 
 
 ## Jogar contra o computador
 
-Escolhe Fácil, Médio ou Difícil e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
+Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O Especialista usa simulações Monte Carlo de distribuições hipotéticas, limitadas em tempo, e procura resolver os finais sem monte por minimax a partir das cartas já observadas. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
 
 ## Regras definidas
 
@@ -40,3 +40,20 @@ Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no A
 Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
 
 As preferências de idioma, efeitos, vibração, animações, foco automático das cartas, anúncios adicionais, escuta automática optativa e dificuldade do adversário são guardadas localmente no mesmo navegador, independentemente do identificador da mesa. Sair encerra a mesa e elimina o identificador da sessão, sem apagar as preferências. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
+
+## Versão 5.5
+
+Novo nível Especialista com Monte Carlo e procura minimax limitada no fim da mão, sem alterar os três níveis anteriores. A dificuldade fica memorizada como qualquer outra preferência.
+
+### Melhorias adicionais da versão 5.5 (em validação)
+
+- Aviso visual suave quando é a vez do próprio jogador; bips discretos, com reforço a partir dos dez segundos. Os sons param ao deixar de ser a vez, sair ou ocultar a página. Respeita a redução de animações e a preferência de efeitos sonoros.
+- Ajustes independentes do volume dos anúncios de voz da aplicação e dos efeitos, guardados no navegador. Não altera o volume do TalkBack nem do sistema.
+- Nome e fotografia opcionais na preparação da mesa; a fotografia é reduzida a JPEG de 160×160 no navegador, sem metadados originais, e partilhada com o outro jogador autenticado. Não é necessário perfil público, nem acesso obrigatório à câmara.
+- Recuperação da mesa após falha temporária de Internet: pedidos têm timeout, reconexão automática com espera progressiva e confirmação de ligação recuperada. Não repete automaticamente uma jogada cuja resposta se perdeu. A recuperação depende de a mesa continuar no servidor; reiniciar o servidor apaga as mesas em memória.
+- Japonês, chinês simplificado, árabe (direita para esquerda), italiano e polaco: interface, cartas e manual. A cobertura dos comandos de voz é parcial e depende da língua disponível no navegador; os botões e TalkBack são a alternativa.
+- Chamada de voz ou vídeo opcional numa mesa privada. Cada participante autoriza microfone/câmara e escolhe o modo; o servidor autentica a sinalização temporária de WebRTC, não grava o áudio ou vídeo. O jogador pode desligar a câmara, silenciar o microfone e terminar a chamada sem acabar a partida. Durante a chamada, os comandos de voz do jogo são suspensos para evitar reconhecimento da conversa como jogada.
+- Sem serviço TURN pago: a ligação direta WebRTC usa STUN público e poderá falhar em certas redes. A partida continua sem chamada nesse caso. Não há garantia de ligação em todas as redes.
+- Tradução de voz experimental apenas quando o navegador oferece reconhecimento de voz **no dispositivo**, tradução local e síntese de voz para o idioma escolhido. Não existe chave de API, subscrição ou serviço de tradução pago obrigatório. Se um recurso ou idioma não estiver disponível, mantém-se a voz original; não se recorre automaticamente a serviços externos. Esta opção exige validação em equipamento real.
+
+O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e sinais privados, validação, opt-in, retomada e fim da chamada. `node test_browser55.js` é o ensaio opcional com dois navegadores e câmara/microfone simulados, mediante Playwright e Chromium instalados. Não equivale a uma validação Android/TalkBack em duas redes reais.

@@ -1,8 +1,9 @@
 """Adversário virtual: recebe apenas cartas próprias e informação pública."""
 from math import comb
+import expert
 
-LEVELS = ('easy', 'medium', 'hard')
-LEVEL_NAMES = {'easy': 'Fácil', 'medium': 'Médio', 'hard': 'Difícil'}
+LEVELS = ('easy', 'medium', 'hard', 'expert')
+LEVEL_NAMES = {'easy': 'Fácil', 'medium': 'Médio', 'hard': 'Difícil', 'expert': 'Especialista'}
 
 def choose(legal, table, trump, hand, seen, exposed, stock_count, opponent_count, level, rng, suits, ranks, points):
     """Não recebe o estado da mesa, a mão rival ou as cartas do monte.
@@ -32,6 +33,11 @@ def choose(legal, table, trump, hand, seen, exposed, stock_count, opponent_count
             if wins and (value(lead) >= 2 or min(cost(c) for c in wins) <= 2 or len(legal) == 1):
                 return min(wins, key=cost)
         return min(legal, key=cost)
+    if level == 'expert':
+        choice=expert.choose(legal,table,trump,hand,seen,exposed,stock_count,opponent_count,rng,suits,ranks,points)
+        if choice is not None:return choice
+        # Observação incompleta: mantém uma jogada legal sem consultar as cartas ocultas.
+        level='hard'
     if level != 'hard':
         raise ValueError('Nível inválido.')
     # Inferência probabilística com as cartas ainda desconhecidas, nunca a sua localização real.

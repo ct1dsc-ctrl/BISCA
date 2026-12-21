@@ -1,7 +1,7 @@
 name: Testes Bisca
 on:
   push:
-    branches: [adversario-virtual, main, 'develop/5.3']
+    branches: [adversario-virtual, main, 'develop/5.3', 'develop/5.5']
   pull_request:
     branches: [main]
 permissions:
@@ -17,9 +17,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python -m unittest -v test_bisca.py
-      - run: node --check app.js
-      - run: node --check ui53.js
-      - run: node --check effects53.js
+      - run: python -m unittest -v test_bisca.py test_online55.py
+      - run: for f in app.js ui53.js effects53.js locales55.js enhancements55.js call55.js; do node --check "$f" || exit; done
       - run: node test_preferences.js
       - run: docker build -t bisca-test .
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python server.py > /tmp/bisca-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          node test_browser55.js
