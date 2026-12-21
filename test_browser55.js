@@ -50,7 +50,7 @@ const {chromium}=require('playwright');
   assert.ok(await pa.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getAudioTracks().length));
   assert.ok(await pb.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getVideoTracks().length));
   await pa.locator('#callMic').click();assert.equal(await pa.locator('#callMic').getAttribute('aria-pressed'),'true');
-  await pa.locator('#callCam').click();assert.equal(await pa.locator('#callCam').getAttribute('aria-pressed'),'true');
+  await pa.locator('#callCam').click();await pa.waitForFunction(()=>document.querySelector('#callCam').getAttribute('aria-pressed')==='true',null,{timeout:5000});assert.equal(await pa.evaluate(()=>document.querySelector('#localVideo').srcObject.getVideoTracks().length),0);
   await pa.locator('#callEnd').click();
   await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
   await pa.reload();await pa.locator('#board').waitFor();

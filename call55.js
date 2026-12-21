@@ -152,6 +152,7 @@ $('callCam').onclick=async()=>{
  const g=gen;
  if(stream.getVideoTracks().some(t=>t.readyState==='live')){
   for(const t of stream.getVideoTracks()){t.stop();stream.removeTrack(t);}
+  updateButtons();
   if(cameraSender)await cameraSender.replaceTrack(null).catch(()=>{});
  }else{
   try{const media=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:480},height:{ideal:360},facingMode:'user'},audio:false});const track=media.getVideoTracks()[0];
