@@ -105,7 +105,21 @@ function renderCasino(s,previous){
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
+ const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent='Sorteio inicial';const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent='Lançar dado';b.onclick=()=>api('roll');p.append(h,status,b);$('board').before(p);return p;})();
+ dicePanel.hidden=s.phase!=='dice';
  if(s.phase==='waiting'){announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
+ if(s.phase==='dice'){
+  $('board').hidden=true;
+  const own=s.dice[s.seat],other=s.dice[1-s.seat];
+  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?'Empate: '+s.dice_previous[0]+' para ambos. Novo lançamento. ':'';
+  const message=tie+(own?'O teu dado: '+own+'. ':'')+(other?'Dado do adversário: '+other+'. ':'')+(s.can_roll?'Lança o teu dado.':'A aguardar o adversário.');
+  $('diceStatus').textContent=message;$('rollDice').disabled=!s.can_roll;announce(message);
+  if(s.can_roll&&previous?.phase!=='dice')$('rollDice').focus();
+  return;
+ }
+ if(previous?.phase==='dice'&&s.dice_previous){
+  const d=s.dice_previous;queueGameAnnouncement('O teu dado: '+d[s.seat]+'. Dado do adversário: '+d[1-s.seat]+'. '+(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'));
+ }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
  const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(s.phase==='play'&&s.turn===s.seat);
  renderCasino(s,previous);
