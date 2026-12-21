@@ -13,7 +13,7 @@ A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas 
 
 ## Jogar contra o computador
 
-Escolhe Fácil, Médio ou Difícil e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
+Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O especialista compara jogadas legais em 21 distribuições simuladas das cartas desconhecidas e calcula exatamente os finais curtos sem monte. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
 
 ## Regras definidas
 
@@ -40,3 +40,4 @@ Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no A
 Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
 
 As preferências de idioma, efeitos, vibração, animações, foco automático das cartas, anúncios adicionais, escuta automática optativa e dificuldade do adversário são guardadas localmente no mesmo navegador, independentemente do identificador da mesa. Sair encerra a mesa e elimina o identificador da sessão, sem apagar as preferências. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
+

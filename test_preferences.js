@@ -42,7 +42,8 @@ assert.equal(first.get('autoVoice').checked,false,'Voice must not be enabled wit
 first.get('language').value='fr';first.get('language').onchange();
 choose(first,'audio',true);choose(first,'autoVoice',true);choose(first,'soundEffects',false);
 choose(first,'vibrationEffects',false);choose(first,'reduceMotion',true);choose(first,'autoFocusHand',true);
-first.run("selectBotDifficulty('hard',true)");
+first.run("selectBotDifficulty('expert',true)");
+assert.equal(first.run("botButtons.expert.getAttribute('aria-pressed')"),'true');
 assert.equal(first.recognizers.length,0,'Enabling the preference in the lobby cannot open the microphone');
 first.run("session={room:'old-room',token:'old-token'};save('bisca-session',JSON.stringify(session));state={phase:'play',turn:0,seat:0,legal:['copas:A']};gameTimer=null;syncAutoVoice()");
 assert.equal(first.recognizers.length,1);assert.equal(first.recognizers[0].started,true);
@@ -61,7 +62,7 @@ assert.equal(restarted.get('soundEffects').checked,false);
 assert.equal(restarted.get('vibrationEffects').checked,false);
 assert.equal(restarted.get('reduceMotion').checked,true);
 assert.equal(restarted.get('autoFocusHand').checked,true);
-assert.equal(restarted.run('botDifficulty'),'hard');
+assert.equal(restarted.run('botDifficulty'),'expert');
 assert.equal(restarted.run('session===null&&state===null'),true);
 assert.equal(restarted.recognizers.length,0);
 restarted.run("disableAutomatic('Permissão indisponível.');syncAutoVoice()");
@@ -75,3 +76,4 @@ assert.equal(boot(first.storage).get('autoVoice').checked,false,'An explicit opt
 first.storage.set('bisca-bot-difficulty','invalid');
 assert.equal(boot(first.storage).run('botDifficulty'),'medium','Unknown difficulty returns to safe default');
 console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone parado e sessão independente: OK.');
+

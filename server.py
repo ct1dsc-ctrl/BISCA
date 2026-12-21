@@ -54,7 +54,7 @@ def legal(room,seat):
 def play(room,seat,card):
     if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
     room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
-    if room.get('difficulty')=='hard': room['bot_seen'].add(card)
+    if room.get('difficulty') in ('hard','expert'): room['bot_seen'].add(card)
     if len(room['table'])==1: room['turn']=1-seat; return
     w=winner(room['table'],room['trump']); room['trick_winner']=w
     room['captured'][w]+=sum(points(x['card']) for x in room['table']); room['tricks'][w]+=1
@@ -167,3 +167,4 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
     ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
+
