@@ -77,6 +77,27 @@ def winner(cards, trump):
     return cards[int(b[0]==trump)]['seat']
 def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
 
+def begin_dice(room):
+    room.update(phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
+                event=room['event']+1)
+    if room.get('difficulty'): room['dice'][1]=RNG.randrange(1,7)
+
+def roll_dice(room,seat):
+    if room['phase']!='dice' or room['dice'][seat] is not None:
+        raise ValueError('Não podes lançar o dado agora.')
+    room['dice'][seat]=RNG.randrange(1,7)
+    room['event']+=1
+    if None in room['dice']: return
+    a,b=room['dice']
+    room['dice_previous']=[a,b]
+    if a==b:
+        room['dice_round']+=1
+        room['dice']=[None,None]
+        if room.get('difficulty'): room['dice'][1]=RNG.randrange(1,7)
+    else:
+        room['first']=int(b>a)
+        start(room)
+
 def start(room):
     deck=[f'{s}:{r}' for s in SUITS for r in RANKS]; RNG.shuffle(deck)
     room['hand_no']+=1
@@ -138,8 +159,10 @@ def next_hand(room,seat):
     room['ack'][seat]=True; room['event']+=1
     if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
-        if room['phase']=='match_end': room.update(score=[0,0],hand_no=0,first=RNG.randrange(2))
-        start(room)
+        if room['phase']=='match_end':
+            room.update(score=[0,0],hand_no=0)
+            begin_dice(room)
+        else: start(room)
 
 def advance_bot(room):
     level=room.get('difficulty')
@@ -154,6 +177,10 @@ def advance_bot(room):
 def view(room,seat):
     data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
     if room['phase']=='waiting': return data
+    if room.get('dice_previous') is not None: data['dice_previous']=room['dice_previous']
+    if room['phase']=='dice':
+        data.update(dice_round=room['dice_round'], dice=room['dice'], can_roll=room['dice'][seat] is None)
+        return data
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
         acknowledged=room['ack'][seat],result=room['result'])
@@ -190,14 +217,14 @@ class Handler(BaseHTTPRequestHandler):
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
                     difficulty=data.get('difficulty')
                     room,token=new_room(difficulty,data.get('profile'))
-                    if difficulty: start(room); advance_bot(room)
+                    if difficulty: begin_dice(room)
                     result={'token':token,'state':view(room,0)}
                 else:
                     room=ROOMS.get(data.get('room'))
                     if not room: raise ValueError('Mesa inexistente ou expirada.')
                     if action=='join':
                         if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
-                        token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; start(room)
+                        token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; begin_dice(room)
                         result={'token':token,'state':view(room,1)}
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
@@ -214,6 +241,7 @@ class Handler(BaseHTTPRequestHandler):
                         if action=='play': play(room,seat,data.get('card'))
                         elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
                         elif action=='next': next_hand(room,seat)
+                        elif action=='roll': roll_dice(room,seat)
                         elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
                         elif action!='state': raise ValueError('Ação desconhecida.')
                         advance_bot(room)
