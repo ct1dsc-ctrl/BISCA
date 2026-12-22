@@ -204,3 +204,9 @@ button{touch-action:manipulation}
  #casinoDeck{transform:translateX(6%) rotate(9deg)}
 }
 
+
+/* 5.7: hierarchy and compact call window */
+header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;margin:.35rem 0 0;color:#fff}
+#startGame,#create,#createBot,#next{background:#17603d;color:#fff}#openMenu,#openHelp,#rememberDevice{background:#76520b;color:#fff}#callAudio,#callVideo{background:#174b86;color:#fff}
+#callMedia:not([hidden]){position:fixed;right:.5rem;bottom:.5rem;z-index:20;width:min(29vw,180px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
+#callStatus.incoming-call{background:#ffe08a;color:#302000;font-size:1.2rem;font-weight:800;padding:.8rem;border:3px solid #805000;border-radius:.5rem}

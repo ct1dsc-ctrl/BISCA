@@ -9,6 +9,7 @@ SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
 TRICK_DELAY = 4.0
+NEXT_HAND_DELAY = 10.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -109,7 +110,7 @@ def start(room):
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
     room.update(hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
-        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
+        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
 
 def new_room(difficulty=None,player=None,match_mode="points"):
     if match_mode not in ("points","five"): raise ValueError("Formato de partida inválido.")
@@ -157,10 +158,17 @@ def collect_due(room,now=None):
         room['result']={'points':[a,b],'gained':gained,'early':early}
         ended=room['hand_no']>=5 if room.get('match_mode')=='five' else max(room['score'])>=5
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
+        room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
+def advance_next_hand(room,now=None):
+    if now is None: now=time.monotonic()
+    if room['phase']=='hand_end' and room.get('next_deadline') is not None and now>=room['next_deadline']:
+        start(room)
+
 def next_hand(room,seat):
+    if room['phase']=='hand_end': return
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
     room['ack'][seat]=True; room['event']+=1
@@ -208,6 +216,7 @@ class Handler(BaseHTTPRequestHandler):
         files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
+        elif path=='/admin-feedback': self.send(200,"<!doctype html><html lang=\"pt-PT\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Administração privada</title><h1>Sugestões e críticas</h1><form id=\"login\"><label for=\"key\">Credencial de administrador</label><input id=\"key\" type=\"password\" required autocomplete=\"current-password\"><button>Consultar sugestões</button></form><p id=\"status\" role=\"status\"></p><ol id=\"items\"></ol><script>document.getElementById('login').onsubmit=async e=>{e.preventDefault();const key=document.getElementById('key'),list=document.getElementById('items'),status=document.getElementById('status');list.replaceChildren();try{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'feedback_list',admin:key.value})});const d=await r.json();if(!r.ok)throw Error(d.error);for(const item of d.items){const li=document.createElement('li');li.textContent=new Date(item.created*1000).toLocaleString('pt-PT')+' — '+item.message;list.append(li);}status.textContent=d.items.length+' mensagens.';}catch(e){status.textContent=e.message;}finally{key.value='';}};</script></html>".encode('utf-8'),'text/html; charset=utf-8')
         elif path=='/health': self.send(200,{'ok':True})
         else: self.send(404,{'error':'Página não encontrada.'})
     def do_POST(self):
@@ -216,6 +225,28 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=65536: raise ValueError('Pedido inválido.')
             data=json.loads(self.rfile.read(length)); action=data.get('action')
+            if action in ('feedback_submit','feedback_list'):
+                directory=os.environ.get('BISCA_FEEDBACK_DIR')
+                admin=os.environ.get('BISCA_FEEDBACK_ADMIN')
+                if action=='feedback_list':
+                    supplied=data.get('admin')
+                    if not admin or not isinstance(supplied,str) or not secrets.compare_digest(admin.encode(),supplied.encode()):
+                        self.send(403,{'error':'Acesso não autorizado.'}); return
+                if not directory or not admin:
+                    self.send(503,{'error':'Sugestões temporariamente indisponíveis.'}); return
+                import sqlite3
+                with LOCK:
+                    with sqlite3.connect(str(Path(directory)/'feedback.sqlite3')) as db:
+                        db.execute('CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, created INTEGER, message TEXT)')
+                        if action=='feedback_submit':
+                            message=data.get('message')
+                            if not isinstance(message,str) or not 1<=len(message.strip())<=3000:
+                                raise ValueError('Escreve uma sugestão até 3000 caracteres.')
+                            db.execute('INSERT INTO feedback(created,message) VALUES (?,?)',(int(time.time()),message.strip()))
+                            result={'ok':True}
+                        else:
+                            result={'items':[{'id':i,'created':t,'message':m} for i,t,m in db.execute('SELECT id,created,message FROM feedback ORDER BY id DESC LIMIT 500')]}
+                self.send(200,result); return
             with LOCK:
                 now=time.time()
                 for rid,r in list(ROOMS.items()):
@@ -244,6 +275,7 @@ class Handler(BaseHTTPRequestHandler):
                             room['updated']=now
                             self.send(200,result); return
                         collect_due(room)
+                        advance_next_hand(room)
                         advance_bot(room)
                         if action=='play': play(room,seat,data.get('card'))
                         elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha

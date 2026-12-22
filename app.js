@@ -174,7 +174,7 @@ function render(previous){
   }
  }
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':tr(', indisponível para jogar agora'));if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
- $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=tr(s.phase==='match_end'?'Nova partida':'Próxima mão');
+ $('next').hidden=s.phase!=='match_end'||s.acknowledged;$('next').textContent=tr(s.phase==='match_end'?'Nova partida':'Próxima mão');
  let notice='',result='';
  const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no&&previous.phase!=='waiting'&&Array.isArray(previous.hand);
  if(!sameHand){seenCards.clear();lastTrickEvent=null;lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;}
@@ -215,7 +215,7 @@ function render(previous){
   it:'Mano conclusa in anticipo: le carte rimanenti valgono zero punti. ',
   pl:'Rozdanie zakończone wcześniej: pozostałe karty nie mają wartości punktowej. '
  };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]===s.score[1-s.seat]?tr('A partida terminou empatada.'):s.score[s.seat]>s.score[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
- if(notice&&notice!==lastGameNotice){parts.push(notice);lastGameNotice=notice;}
+ if(notice&&notice!==lastGameNotice){parts.push(notice);if(s.phase==='hand_end'&&gameLanguage()==='pt-PT')parts.push('O próximo jogo começa automaticamente.');lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
  // Only compare successive snapshots of the same hand and table. Initial dealing
@@ -315,7 +315,7 @@ $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent=tr('O navegador não disponibiliza reconhecimento de voz.');}
 function autoEligible(){
  return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&$('leavePanel').hidden&&
-  ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(['hand_end','match_end'].includes(state.phase)&&!state.acknowledged)));
+  ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
  // Never interpret TalkBack reading a bare card as a request to play.
