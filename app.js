@@ -391,10 +391,10 @@ const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
 const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil',expert:'especialista'};
 const storedDifficulty=saved('bisca-bot-difficulty');
 let botDifficulty=Object.hasOwn(difficultyNames,storedDifficulty)?storedDifficulty:'medium';
-const botPanel=document.createElement('fieldset');botPanel.hidden=true;
+const botPanel=document.createElement('fieldset');botPanel.id='botSetup';botPanel.hidden=true;
 const botLegend=document.createElement('legend');botLegend.textContent=tr('Escolhe a dificuldade do jogador virtual');
 botPanel.append(botLegend);
-const botChoices=document.createElement('div');botChoices.className='toolbar';botPanel.append(botChoices);
+const botChoices=document.createElement('div');botChoices.className='toolbar bot-difficulty-choices';botPanel.append(botChoices);
 const botButtons={};
 function selectBotDifficulty(level,notify=false){
  botDifficulty=level;
@@ -405,12 +405,12 @@ for(const [level,name] of Object.entries(difficultyNames)){
  const button=document.createElement('button');button.type='button';button.textContent=tr('Nível ')+tr(name);
  button.onclick=()=>selectBotDifficulty(level,true);botButtons[level]=button;botChoices.append(button);
 }
-const botActions=document.createElement('div');botActions.className='toolbar';botActions.style.marginTop='.5rem';botPanel.append(botActions);
-const botStart=document.createElement('button');botStart.type='button';botStart.textContent=tr('Iniciar partida contra o computador');
-const botCancel=document.createElement('button');botCancel.type='button';botCancel.textContent=tr('Cancelar escolha de dificuldade');
+const botActions=document.createElement('div');botActions.className='bot-start-actions';botPanel.append(botActions);
+const botStart=document.createElement('button');botStart.type='button';botStart.id='botStart';botStart.textContent=tr('Iniciar partida contra o computador');
+const botCancel=document.createElement('button');botCancel.type='button';botCancel.id='botCancel';botCancel.textContent=tr('Cancelar escolha de dificuldade');
 botActions.append(botStart,botCancel);
 legacyDifficulty.hidden=true;document.querySelector('label[for="difficulty"]').hidden=true;
-botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');
+botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');botLauncher.setAttribute('aria-controls',botPanel.id);
 selectBotDifficulty(botDifficulty);
 function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
 botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};
