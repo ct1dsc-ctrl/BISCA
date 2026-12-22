@@ -195,3 +195,11 @@ button{touch-action:manipulation}
 .trick-animal-pair .lion{animation:animal-roar .5s ease}
 @keyframes animal-laugh{25%,75%{transform:translateY(-13px) rotate(5deg)}50%{transform:translateY(-3px) rotate(-5deg)}}
 @keyframes animal-roar{25%,75%{transform:rotate(-8deg) scale(1.09)}50%{transform:rotate(8deg) scale(1.09)}}
+/* A carta exposta fica à frente do monte: rank e naipe completamente visíveis. */
+#casinoExposed{z-index:2;transform:translate(-18px,4px) rotate(-13deg)}
+#casinoDeck{z-index:1;transform:translateX(9%) rotate(9deg)}
+#casinoStockCount{z-index:3;bottom:-3px}
+@media(max-width:480px){
+ #casinoExposed{transform:translate(-13px,3px) rotate(-12deg)}
+ #casinoDeck{transform:translateX(6%) rotate(9deg)}
+}
