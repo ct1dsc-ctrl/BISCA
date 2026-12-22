@@ -1,5 +1,6 @@
 """Bisca de Nove — servidor autónomo Python 3 (sem dependências)."""
-import base64, json, os, re, secrets, threading, time
+import base64, hashlib, hmac, json, os, re, secrets, threading, time
+from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -205,21 +206,132 @@ def view(room,seat):
     data['last_trick']=room['last_trick']
     return data
 
+
+# Private, read-only Tally integration. No credentials or response data in static files.
+ADMIN_LOCK = threading.Lock()
+ADMIN_FAILURES = {}
+ADMIN_REVOKED = {}
+ADMIN_ENROLL_ATTEMPTS = []
+ADMIN_SESSION_TTL = 15*86400
+ADMIN_DEVICE_TTL = 180*86400
+ADMIN_DEVICE_COOKIE = '__Host-biscaAdminDevice'
+ADMIN_SESSION_COOKIE = '__Host-biscaAdminSession'
+
+def tally_form_id():
+    match=re.fullmatch(r'https://tally\.so/r/([A-Za-z0-9]+)',os.environ.get('BISCA_FEEDBACK_FORM_URL','').strip())
+    return match.group(1) if match else None
+
+def tally_admin_ready():
+    return bool(tally_form_id() and os.environ.get('BISCA_TALLY_API_KEY') and
+        re.fullmatch(r'[0-9]{4}',os.environ.get('BISCA_ADMIN_PIN','')) and
+        len(os.environ.get('BISCA_ADMIN_ENROLLMENT',''))>=24 and
+        len(os.environ.get('BISCA_ADMIN_COOKIE_SECRET',''))>=32)
+
+def signing_key():
+    # A PIN change or rotation of either secret revokes every existing credential.
+    return hmac.digest(os.environ['BISCA_ADMIN_COOKIE_SECRET'].encode(),
+        ('bisca-admin-v1:'+os.environ['BISCA_ADMIN_ENROLLMENT']+':'+os.environ['BISCA_ADMIN_PIN']).encode(),'sha256')
+
+def make_admin_token(kind,device_id,ttl):
+    payload='.'.join((kind,device_id,str(int(time.time())+ttl),secrets.token_urlsafe(24)))
+    return payload+'.'+hmac.new(signing_key(),payload.encode(),hashlib.sha256).hexdigest()
+
+def verify_admin_token(value,kind):
+    if not tally_admin_ready() or not isinstance(value,str) or len(value)>280: return None
+    parts=value.split('.')
+    if len(parts)!=5: return None
+    token_kind,device,expiry,nonce,signature=parts
+    if token_kind!=kind or not re.fullmatch(r'[A-Za-z0-9_-]{20,50}',device) or not re.fullmatch(r'[A-Za-z0-9_-]{20,50}',nonce) or not re.fullmatch(r'[0-9]{1,12}',expiry): return None
+    if int(expiry)<=time.time(): return None
+    expected=hmac.new(signing_key(),'.'.join(parts[:4]).encode(),hashlib.sha256).hexdigest()
+    if not secrets.compare_digest(expected,signature): return None
+    with ADMIN_LOCK:
+        for key,until in list(ADMIN_REVOKED.items()):
+            if until<=time.time(): del ADMIN_REVOKED[key]
+        if nonce in ADMIN_REVOKED: return None
+    return (device,int(expiry),nonce)
+
+def admin_cookie(name,value,ttl):
+    return f'{name}={value}; Path=/; Max-Age={ttl}; Secure; HttpOnly; SameSite=Strict'
+
+def reserve_enroll_attempt():
+    now=time.monotonic()
+    with ADMIN_LOCK:
+        ADMIN_ENROLL_ATTEMPTS[:]=[t for t in ADMIN_ENROLL_ATTEMPTS if now-t<300]
+        if len(ADMIN_ENROLL_ATTEMPTS)>=10: return False
+        ADMIN_ENROLL_ATTEMPTS.append(now)
+        return True
+
+def check_admin_pin(device,supplied):
+    now=time.monotonic()
+    with ADMIN_LOCK:
+        for key,record in list(ADMIN_FAILURES.items()):
+            if now-record[2]>3600: del ADMIN_FAILURES[key]
+        count,until,_=ADMIN_FAILURES.get(device,(0,0,now))
+        if now<until: return 429,'Aguarda '+str(max(1,int(until-now+0.999)))+' segundos antes de tentar novamente.'
+        if count>=20: count=0
+        if isinstance(supplied,str) and re.fullmatch(r'[0-9]{4}',supplied) and secrets.compare_digest(os.environ['BISCA_ADMIN_PIN'],supplied):
+            ADMIN_FAILURES.pop(device,None)
+            return 200,''
+        count+=1
+        delay={5:15,10:60,15:300,20:1800}.get(count,0)
+        ADMIN_FAILURES[device]=(count,now+delay,now)
+        if delay: return 429,'PIN incorreto. Aguarda '+str(delay)+' segundos antes de voltar a tentar.'
+        return 403,'PIN incorreto. Restam '+str(20-count)+' tentativas.'
+
+def read_tally_messages(page):
+    from urllib.request import Request, build_opener, HTTPRedirectHandler
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs): return None
+    form=tally_form_id()
+    req=Request('https://api.tally.so/forms/'+form+'/submissions?page='+str(page)+'&limit=50',
+        headers={'Authorization':'Bearer '+os.environ['BISCA_TALLY_API_KEY'],'Accept':'application/json'})
+    with build_opener(NoRedirect()).open(req,timeout=12) as res:
+        data=json.loads(res.read(2_000_000))
+    if data.get('page')!=page or not isinstance(data.get('submissions'),list):
+        raise ValueError('Unexpected Tally response')
+    labels={'Nome (facultativo)':'name','Endereço de e-mail (facultativo)':'email','A tua sugestão ou crítica':'message'}
+    fields={q['id']:labels[q.get('title',q.get('label'))] for q in data.get('questions',[]) if q.get('title',q.get('label')) in labels}
+    if 'message' not in fields.values(): raise ValueError('Unexpected Tally form')
+    items=[]
+    for row in data['submissions']:
+        if row.get('isCompleted') is not True: continue
+        item={'name':'','email':'','message':'','date':str(row.get('submittedAt',''))[:40]}
+        for answer in row.get('responses',[]):
+            field=fields.get(answer.get('questionId'))
+            value=answer.get('answer')
+            if field and isinstance(value,str):
+                item[field]=value[:3000 if field=='message' else 500]
+        if item['message']: items.append(item)
+    return {'items':items,'page':page,'hasMore':data.get('hasMore') is True}
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args): pass # não registar tokens nem endereços de convite
-    def send(self,status,data,typ='application/json; charset=utf-8'):
+    def send(self,status,data,typ='application/json; charset=utf-8',cookies=()):
         if isinstance(data,dict): data=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data)))
-        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(data)
+        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer')
+        for cookie in cookies: self.send_header('Set-Cookie',cookie)
+        self.end_headers(); self.wfile.write(data)
+    def credentials(self):
+        try:
+            cookies=SimpleCookie(self.headers.get('Cookie',''))
+            device=verify_admin_token(cookies[ADMIN_DEVICE_COOKIE].value,'device') if ADMIN_DEVICE_COOKIE in cookies else None
+            session=verify_admin_token(cookies[ADMIN_SESSION_COOKIE].value,'session') if ADMIN_SESSION_COOKIE in cookies else None
+            if not device or not session or device[0]!=session[0]: session=None
+            return device,session
+        except (CookieError,ValueError,TypeError): return None,None
     def do_GET(self):
         path=urlparse(self.path).path
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
+        files={'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
-        elif path=='/admin-feedback': self.send(200,"<!doctype html><html lang=\"pt-PT\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Administração privada</title><h1>Sugestões e críticas</h1><form id=\"login\"><label for=\"key\">Credencial de administrador</label><input id=\"key\" type=\"password\" required autocomplete=\"current-password\"><button>Consultar sugestões</button></form><p id=\"status\" role=\"status\"></p><ol id=\"items\"></ol><script>document.getElementById('login').onsubmit=async e=>{e.preventDefault();const key=document.getElementById('key'),list=document.getElementById('items'),status=document.getElementById('status');list.replaceChildren();try{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'feedback_list',admin:key.value})});const d=await r.json();if(!r.ok)throw Error(d.error);for(const item of d.items){const li=document.createElement('li');li.textContent=new Date(item.created*1000).toLocaleString('pt-PT')+' — '+item.message;list.append(li);}status.textContent=d.items.length+' mensagens.';}catch(e){status.textContent=e.message;}finally{key.value='';}};</script></html>".encode('utf-8'),'text/html; charset=utf-8')
         elif path=='/feedback-config':
             url=os.environ.get('BISCA_FEEDBACK_FORM_URL','').strip()
             self.send(200,{'url':url if re.fullmatch(r'https://tally\.so/r/[A-Za-z0-9]+',url) else None})
+        elif path=='/private-feedback-config':
+            device,session=self.credentials()
+            self.send(200,{'ready':tally_admin_ready(),'enrolled':bool(device),'authorized':bool(session),'dashboard':'https://tally.so/forms/'+tally_form_id() if tally_form_id() else None})
         elif path=='/health': self.send(200,{'ok':True})
         else: self.send(404,{'error':'Página não encontrada.'})
     def do_POST(self):
@@ -228,6 +340,44 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=65536: raise ValueError('Pedido inválido.')
             data=json.loads(self.rfile.read(length)); action=data.get('action')
+            if action in ('admin_enroll','admin_login','admin_logout','admin_forget','tally_feedback_list'):
+                if self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
+                    self.send(415,{'error':'Pedido inválido.'}); return
+                if not tally_admin_ready():
+                    self.send(503,{'error':'A consulta integrada aguarda configuração privada.'}); return
+                device,session=self.credentials()
+                if action=='admin_enroll':
+                    if not reserve_enroll_attempt():
+                        self.send(429,{'error':'Demasiadas tentativas. Aguarda cinco minutos.'}); return
+                    supplied=data.get('enrollment')
+                    if not isinstance(supplied,str) or len(supplied)>512 or not secrets.compare_digest(supplied.encode(),os.environ['BISCA_ADMIN_ENROLLMENT'].encode()):
+                        self.send(403,{'error':'Código de autorização incorreto.'}); return
+                    token=make_admin_token('device',secrets.token_urlsafe(24),ADMIN_DEVICE_TTL)
+                    self.send(200,{'ok':True},cookies=(admin_cookie(ADMIN_DEVICE_COOKIE,token,ADMIN_DEVICE_TTL),admin_cookie(ADMIN_SESSION_COOKIE,'',0))); return
+                if not device:
+                    self.send(403,{'error':'Este navegador não está autorizado.'}); return
+                if action=='admin_login':
+                    code,error=check_admin_pin(device[0],data.get('pin'))
+                    if code!=200: self.send(code,{'error':error}); return
+                    token=make_admin_token('session',device[0],ADMIN_SESSION_TTL)
+                    self.send(200,{'ok':True},cookies=(admin_cookie(ADMIN_SESSION_COOKIE,token,ADMIN_SESSION_TTL),)); return
+                if action in ('admin_logout','admin_forget'):
+                    cookies=[admin_cookie(ADMIN_SESSION_COOKIE,'',0)]
+                    with ADMIN_LOCK:
+                        if session: ADMIN_REVOKED[session[2]]=session[1]
+                        if action=='admin_forget':
+                            ADMIN_REVOKED[device[2]]=device[1]
+                            cookies.append(admin_cookie(ADMIN_DEVICE_COOKIE,'',0))
+                    self.send(200,{'ok':True},cookies=cookies); return
+                if not session:
+                    self.send(403,{'error':'A sessão privada terminou. Introduz o PIN.'}); return
+                page=data.get('page',1)
+                if type(page) is not int or not 1<=page<=10000:
+                    self.send(400,{'error':'Página inválida.'}); return
+                try: result=read_tally_messages(page)
+                except Exception:
+                    self.send(502,{'error':'Não foi possível consultar o Tally. Tenta novamente mais tarde.'}); return
+                self.send(200,result); return
             if action in ('feedback_submit','feedback_list'):
                 directory=os.environ.get('BISCA_FEEDBACK_DIR')
                 admin=os.environ.get('BISCA_FEEDBACK_ADMIN')
