@@ -17,6 +17,31 @@ let vibrationEnabled=true;try{vibrationEnabled=localStorage.getItem('bisca-vibra
 vibrationCheck.checked=vibrationEnabled;
 vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localStorage.setItem('bisca-vibration',vibrationEnabled?'1':'0')}catch{}};
 function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
+
+ // Independent, original quiet instrumental loop, only during active play.
+ const musicLabel=document.createElement('label');musicLabel.className='check';
+ const musicCheck=document.createElement('input');musicCheck.type='checkbox';musicCheck.id='backgroundMusic';
+ musicLabel.append(musicCheck,document.createTextNode(' Música de fundo'));$('settingsMenu').append(musicLabel);
+ try{musicCheck.checked=localStorage.getItem('bisca-music')!=='0'}catch{musicCheck.checked=true}
+ let musicContext=null,musicGain=null,musicTimer=null,musicPlaying=false,musicStep=0;
+ const musicNotes=[261.63,329.63,392,329.63,220,261.63,329.63,261.63,174.61,261.63,349.23,261.63,196,293.66,392,293.66];
+ function stopMusic(){if(musicTimer!==null)clearInterval(musicTimer);musicTimer=null;if(musicGain&&musicContext)musicGain.gain.setTargetAtTime(0,musicContext.currentTime,.025);}
+ function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicCheck.checked||document.hidden)return;
+ const t=musicContext.currentTime,o=musicContext.createOscillator(),g=musicContext.createGain();
+ o.type='sine';o.frequency.value=musicNotes[musicStep++%musicNotes.length];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.018,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+1.25);o.connect(g);g.connect(musicGain);o.start(t);o.stop(t+1.3);}
+ function syncMusic(){if(!musicPlaying||!musicCheck.checked||document.hidden){stopMusic();return;}try{
+ if(!musicContext){musicContext=new (window.AudioContext||window.webkitAudioContext)();musicGain=musicContext.createGain();musicGain.gain.value=0;musicGain.connect(musicContext.destination);}
+ if(musicContext.state==='suspended')musicContext.resume().catch(()=>{});
+ musicGain.gain.setTargetAtTime(.55,musicContext.currentTime,.05);
+ if(musicTimer===null){musicTick();musicTimer=setInterval(musicTick,900);}
+ }catch{}}
+ musicCheck.onchange=()=>{try{localStorage.setItem('bisca-music',musicCheck.checked?'1':'0')}catch{}syncMusic();};
+ document.addEventListener('bisca:state',e=>{musicPlaying=e.detail.current?.phase==='play';syncMusic();});
+ document.addEventListener('bisca:return-home',()=>{musicPlaying=false;stopMusic();});
+ document.addEventListener('visibilitychange',syncMusic);
+ document.addEventListener('click',syncMusic,true);
+ document.addEventListener('keydown',syncMusic,true);
+
 let ctx=null;
 function effectVolume(){try{return Math.max(0,Math.min(1,Number(localStorage.getItem('bisca-effects-volume')??80)/100))}catch{return .8}}
 function audio(){if(!enabled||effectVolume()===0)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
