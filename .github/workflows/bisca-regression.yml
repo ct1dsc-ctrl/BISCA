@@ -22,3 +22,38 @@ jobs:
               assert award(n) == expected, n
           print('121 scoring checks passed')
           PY
+
+      - run: |
+          python - <<'PY'
+          import server as s
+          import random
+          rng = random.Random(42)
+          for level in ('easy','medium','hard','expert'):
+              for trial in range(3):
+                  room,_ = s.new_room(level)
+                  s.begin_dice(room)
+                  while room['phase']=='dice': s.roll_dice(room,0)
+                  for hand in range(20):
+                      lead = room['turn']
+                      seen = set()
+                      while room['phase'] in ('play','trick'):
+                          if room['phase']=='trick':
+                              assert not s.collect_due(room,room['trick_deadline']-1)
+                              assert s.collect_due(room,room['trick_deadline'])
+                              continue
+                          seat = room['turn']
+                          before = set(room['hands'][seat])
+                          legal = set(s.legal(room,seat))
+                          if seat==1: s.advance_bot(room)
+                          else: s.play(room,0,rng.choice(sorted(legal)))
+                          removed = before-set(room['hands'][seat])
+                          assert len(removed)==1 and removed<=legal and not removed&seen
+                          seen |= removed
+                      assert len(seen)==40 and sum(room['captured'])==120 and sum(room['tricks'])==20
+                      assert room['result']['gained']==[s.award(n) for n in room['captured']]
+                      if room['phase']=='match_end': break
+                      s.next_hand(room,0)
+                      assert room['turn']==1-lead
+                  else: raise AssertionError('Match did not finish')
+                  print(level, trial+1, 'match passed', flush=True)
+          PY
