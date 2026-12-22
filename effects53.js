@@ -19,23 +19,24 @@ vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localSt
 function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
 
  // Independent, original quiet instrumental loop, only during active play.
- const musicLabel=document.createElement('label');musicLabel.className='check';
- const musicCheck=document.createElement('input');musicCheck.type='checkbox';musicCheck.id='backgroundMusic';
- musicLabel.append(musicCheck,document.createTextNode(' Música de fundo'));$('settingsMenu').append(musicLabel);
- try{musicCheck.checked=localStorage.getItem('bisca-music')!=='0'}catch{musicCheck.checked=true}
+ const musicButtons=[$('backgroundMusicMenu'),$('backgroundMusicGame')];
+ let musicEnabled=true;try{musicEnabled=localStorage.getItem('bisca-music')!=='0'}catch{}
+ const musicLabels={'pt-PT':['Música de fundo','ligada','desligada'],en:['Background music','on','off'],es:['Música de fondo','activada','desactivada'],fr:['Musique de fond','activée','désactivée'],de:['Hintergrundmusik','an','aus'],ja:['BGM','オン','オフ'],'zh-CN':['背景音乐','开启','关闭'],ar:['موسيقى الخلفية','مفعّلة','متوقفة'],it:['Musica di sottofondo','attiva','disattivata'],pl:['Muzyka w tle','włączona','wyłączona']};
+ function renderMusicButtons(){const [label,on,off]=musicLabels[document.documentElement.lang]||musicLabels['pt-PT'];musicButtons.forEach(b=>{b.textContent=label+': '+(musicEnabled?on:off);b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(musicEnabled));});}
+ renderMusicButtons();document.addEventListener('bisca:language',renderMusicButtons);
  let musicContext=null,musicGain=null,musicTimer=null,musicPlaying=false,musicStep=0;
  const musicNotes=[261.63,329.63,392,329.63,220,261.63,329.63,261.63,174.61,261.63,349.23,261.63,196,293.66,392,293.66];
  function stopMusic(){if(musicTimer!==null)clearInterval(musicTimer);musicTimer=null;if(musicGain&&musicContext)musicGain.gain.setTargetAtTime(0,musicContext.currentTime,.025);}
- function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicCheck.checked||document.hidden)return;
+ function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicEnabled||document.hidden)return;
  const t=musicContext.currentTime,o=musicContext.createOscillator(),g=musicContext.createGain();
  o.type='sine';o.frequency.value=musicNotes[musicStep++%musicNotes.length];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.018,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+1.25);o.connect(g);g.connect(musicGain);o.start(t);o.stop(t+1.3);}
- function syncMusic(){if(!musicPlaying||!musicCheck.checked||document.hidden){stopMusic();return;}try{
+ function syncMusic(){if(!musicPlaying||!musicEnabled||document.hidden){stopMusic();return;}try{
  if(!musicContext){musicContext=new (window.AudioContext||window.webkitAudioContext)();musicGain=musicContext.createGain();musicGain.gain.value=0;musicGain.connect(musicContext.destination);}
  if(musicContext.state==='suspended')musicContext.resume().catch(()=>{});
  musicGain.gain.setTargetAtTime(.55,musicContext.currentTime,.05);
  if(musicTimer===null){musicTick();musicTimer=setInterval(musicTick,900);}
  }catch{}}
- musicCheck.onchange=()=>{try{localStorage.setItem('bisca-music',musicCheck.checked?'1':'0')}catch{}syncMusic();};
+ musicButtons.forEach(button=>button.addEventListener('click',()=>{musicEnabled=!musicEnabled;try{localStorage.setItem('bisca-music',musicEnabled?'1':'0')}catch{}renderMusicButtons();syncMusic();}));
  document.addEventListener('bisca:state',e=>{musicPlaying=e.detail.current?.phase==='play';syncMusic();});
  document.addEventListener('bisca:return-home',()=>{musicPlaying=false;stopMusic();});
  document.addEventListener('visibilitychange',syncMusic);

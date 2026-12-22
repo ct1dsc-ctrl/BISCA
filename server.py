@@ -1,5 +1,5 @@
 """Bisca de Nove — servidor autónomo Python 3 (sem dependências)."""
-import base64, json, os, secrets, threading, time
+import base64, json, os, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -217,6 +217,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
         elif path=='/admin-feedback': self.send(200,"<!doctype html><html lang=\"pt-PT\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Administração privada</title><h1>Sugestões e críticas</h1><form id=\"login\"><label for=\"key\">Credencial de administrador</label><input id=\"key\" type=\"password\" required autocomplete=\"current-password\"><button>Consultar sugestões</button></form><p id=\"status\" role=\"status\"></p><ol id=\"items\"></ol><script>document.getElementById('login').onsubmit=async e=>{e.preventDefault();const key=document.getElementById('key'),list=document.getElementById('items'),status=document.getElementById('status');list.replaceChildren();try{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'feedback_list',admin:key.value})});const d=await r.json();if(!r.ok)throw Error(d.error);for(const item of d.items){const li=document.createElement('li');li.textContent=new Date(item.created*1000).toLocaleString('pt-PT')+' — '+item.message;list.append(li);}status.textContent=d.items.length+' mensagens.';}catch(e){status.textContent=e.message;}finally{key.value='';}};</script></html>".encode('utf-8'),'text/html; charset=utf-8')
+        elif path=='/feedback-config':
+            url=os.environ.get('BISCA_FEEDBACK_FORM_URL','').strip()
+            self.send(200,{'url':url if re.fullmatch(r'https://tally\.so/r/[A-Za-z0-9]+',url) else None})
         elif path=='/health': self.send(200,{'ok':True})
         else: self.send(404,{'error':'Página não encontrada.'})
     def do_POST(self):
