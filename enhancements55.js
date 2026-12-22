@@ -42,7 +42,7 @@ for(const [id,key,defaultValue] of [['effectsVolume','bisca-effects-volume','80'
 const staticText=new Map();
 function attachStatic(){
  for(const el of document.querySelectorAll('[data-t]'))staticText.set(el,el.dataset.t);
- const selectors=['#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
+ const selectors=['#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handTitle','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
  for(const selector of selectors)for(const el of document.querySelectorAll(selector)){if(el.id==='next'||el.id?.startsWith('call'))continue;if(!staticText.has(el))staticText.set(el,el.textContent.trim());}
  for(const el of document.querySelectorAll('#settingsMenu label.check,#board label.check')){
   const text=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)staticText.set(text,text.textContent.trim());
@@ -76,3 +76,4 @@ document.addEventListener('bisca:state',e=>{
  preview($('playerPhoto'),player?.photo);preview($('opponentPhoto'),s.difficulty?'':other?.photo);
 });
 })();
+

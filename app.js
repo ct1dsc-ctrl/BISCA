@@ -48,12 +48,14 @@ function clearGameAnnouncements(){
  gameQueue.length=0;if(gameTimer!==null)clearTimeout(gameTimer);gameTimer=null;
  seenCards.clear();lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;
 }
+let animalQuietUntil=0;
 function queueGameAnnouncement(text,privateText=''){
  if(!text&&!privateText)return;
  gameQueue.push({text,privateText});
- if(gameTimer===null)deliverGameAnnouncement();
+ if(gameTimer===null){if(performance.now()<animalQuietUntil)gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));else deliverGameAnnouncement();}
 }
 function deliverGameAnnouncement(){
+ if(performance.now()<animalQuietUntil){gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));return;}
  if(!gameQueue.length){gameTimer=null;return;}
  const item=gameQueue.shift();
  announce(item.text,true,true,item.privateText);
@@ -76,7 +78,7 @@ async function api(action,extra={}){
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?tr(', indisponível para jogar agora'):''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
-function scoreText(){return phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
+function scoreText(){return (state.match_mode==='five'?tr('Jogo {n} de 5. ',{n:state.hand_no}):'')+phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
 function trumpText(){return phrase('trump','Trunfo: ')+ (extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(state.trump)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[state.trump]||state.trump)+'.'+(state.exposed?phrase('exposed',' Carta exposta: ')+label(state.exposed)+'.':'')}
 function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
 function stockWarning(count){return count===4?phrase('lastTrick','Penúltima baza.'):count===2?phrase('finalTrick','Última baza.'):'';}
@@ -90,6 +92,14 @@ function renderCasino(s,previous){
  if(backs.childElementCount!==count){
   backs.replaceChildren(...Array.from({length:count},()=>{const back=document.createElement('span');back.className='casino-card-back';return back;}));
  }
+ const stock=$('casinoStock'),exposed=$('casinoExposed'),deck=$('casinoDeck');
+ stock.hidden=!s.stock_count;
+ if(s.stock_count){
+  if(exposed.dataset.card!==s.exposed){exposed.dataset.card=s.exposed||'';exposed.replaceChildren(...(s.exposed?[cardNode(s.exposed,false,false)]:[]));}
+  deck.hidden=s.stock_count<=1;
+  $('casinoStockCount').textContent=String(s.stock_count);
+  deck.style.setProperty('--stack',s.stock_count>12?'5px':s.stock_count>4?'3px':'1px');
+ }else{exposed.replaceChildren();exposed.dataset.card='';}
  const collect=$('casinoCollect');
  const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
  if(!sameHand)collect.replaceChildren();
@@ -102,14 +112,67 @@ function renderCasino(s,previous){
   collect.replaceChildren(pair);pair.addEventListener('animationend',()=>pair.remove(),{once:true});setTimeout(()=>pair.remove(),550);
  }
 }
+let diceVisualTimer=null;
+function showDiceResult(values,seat){
+ const panel=$('dicePanel'),faces=$('diceFaces');
+ const display=$('diceResultVisual')||(()=>{const el=document.createElement('div');el.id='diceResultVisual';el.setAttribute('aria-hidden','true');$('game').append(el);return el;})();
+ clearTimeout(diceVisualTimer);
+ display.replaceChildren(...[values[seat],values[1-seat]].map(v=>{const el=document.createElement('span');el.className='dice-face'+(v?' rolling':'');el.textContent=v?String.fromCodePoint(0x2680+v-1):'?';return el;}));
+ display.hidden=false;diceVisualTimer=setTimeout(()=>{display.hidden=true;},4000);
+ document.dispatchEvent(new CustomEvent('bisca:dice-roll'));
+}
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
+ const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent='Sorteio inicial';const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent='Lançar dado';b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
+ dicePanel.hidden=s.phase!=='dice';
+ if(previous?.id===s.id&&previous.phase==='dice'){
+  if(s.phase==='dice'&&s.dice_round!==previous.dice_round&&s.dice_previous)showDiceResult(s.dice_previous,s.seat);
+  else if(s.phase!=='dice'&&s.dice_previous)showDiceResult(s.dice_previous,s.seat);
+  else if(s.phase==='dice'&&s.dice.some((v,i)=>v&&v!==previous.dice?.[i]))document.dispatchEvent(new CustomEvent('bisca:dice-roll'));
+ }
  if(s.phase==='waiting'){announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
+ if(s.phase==='dice'){
+  $('board').hidden=true;
+  const own=s.dice[s.seat],other=s.dice[1-s.seat];
+  [own,other].forEach((v,i)=>{const f=$('diceFaces').children[i],face=v?String.fromCodePoint(0x2680+v-1):'?';if(f.textContent!==face){f.textContent=face;f.classList.remove('rolling');if(v){void f.offsetWidth;f.classList.add('rolling');}}});
+  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?'Empate: '+s.dice_previous[0]+' para ambos. Novo lançamento. ':'';
+  const message=tie+(own?'O teu dado: '+own+'. ':'')+(other?'Dado do adversário: '+other+'. ':'')+(s.can_roll?'Lança o teu dado.':'A aguardar o adversário.');
+  $('diceStatus').textContent=message;$('rollDice').disabled=!s.can_roll;announce(message);
+  if(s.can_roll&&previous?.phase!=='dice')$('rollDice').focus();
+  return;
+ }
+ if(previous?.phase==='dice'&&s.dice_previous){
+  const d=s.dice_previous;queueGameAnnouncement('O teu dado: '+d[s.seat]+'. Dado do adversário: '+d[1-s.seat]+'. '+(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'));
+ }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
  const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(s.phase==='play'&&s.turn===s.seat);
+ const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
+ const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
+ const sameTable=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
  renderCasino(s,previous);
- const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){tableSignature=sig;$('table').replaceChildren(...s.table.map(t=>{const d=document.createElement('div');d.className='tablecard';d.dataset.seat=t.seat===s.seat?'you':'opponent';if(previous&&previous.id===s.id&&previous.hand_no===s.hand_no&&!previous.table?.some(p=>p.card===t.card))d.classList.add('entering');const l=document.createElement('span');l.textContent=s.profiles?.[t.seat]?.name||tr(t.seat===s.seat?'Tu':'Adversário');d.append(l,cardNode(t.card,false,false));return d}));}
+ const sig=JSON.stringify([s.table,s.trick_winner]);if(sig!==tableSignature){
+  tableSignature=sig;
+  const incoming=[];
+  $('table').replaceChildren(...s.table.map(t=>{
+   const d=document.createElement('div');d.className='tablecard';d.dataset.seat=t.seat===s.seat?'you':'opponent';
+   if((sameTable||previous?.phase==='dice')&&!previous?.table?.some(p=>p.card===t.card))incoming.push({d,t});
+   const l=document.createElement('span');l.textContent=s.profiles?.[t.seat]?.name||tr(t.seat===s.seat?'Tu':'Adversário');d.append(l,cardNode(t.card,false,false));return d;
+  }));
+  if(!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   for(const {d,t} of incoming){
+    const from=t.seat===s.seat?flightOrigins.get(t.card):opponentOrigin;
+    const target=d.getBoundingClientRect();
+    const dx=from?from.left+from.width/2-target.left-target.width/2:0;
+    const dy=from?from.top+from.height/2-target.top-target.height/2:(t.seat===s.seat?100:-100);
+    if(d.animate)d.animate([
+     {translate:dx+'px '+dy+'px',scale:'.84',rotate:t.seat===s.seat?'9deg':'-9deg',opacity:.8},
+     {translate:'0px 0px',scale:'1',rotate:'0deg',opacity:1}
+    ],{duration:900,easing:'cubic-bezier(.15,.7,.25,1)',fill:'none'});
+    else d.classList.add('entering');
+   }
+  }
+ }
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':tr(', indisponível para jogar agora'));if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
  $('next').hidden=!['hand_end','match_end'].includes(s.phase)||s.acknowledged;$('next').textContent=tr(s.phase==='match_end'?'Nova partida':'Próxima mão');
  let notice='',result='';
@@ -132,13 +195,26 @@ function render(previous){
   }
  }
  if(completed){
+  if(document.getElementById('animalEffects')?.checked)animalQuietUntil=performance.now()+600;
+  document.dispatchEvent(new CustomEvent('bisca:animal',{detail:{won:s.last_trick.winner===s.seat}}));
   parts.push(s.last_trick.winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
   lastTrickEvent=s.last_trick.event;
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
   parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
  if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
- if(s.result){const p=s.result.points,g=s.result.gained;result=endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]>=5?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
+ if(s.result){const p=s.result.points,g=s.result.gained;const earlyEnd={
+  'pt-PT':'Fim antecipado: as cartas restantes não valem pontos. ',
+  en:'Hand ended early: the remaining cards are worth zero points. ',
+  es:'Fin anticipado: las cartas restantes no valen puntos. ',
+  fr:'Fin anticipée : les cartes restantes ne valent aucun point. ',
+  de:'Vorzeitiges Ende: Die verbleibenden Karten zählen keine Punkte. ',
+  ja:'残りのカードに得点がないため、ラウンドを早期終了しました。 ',
+  'zh-CN':'剩余牌均为零分，本局提前结束。 ',
+  ar:'انتهت الجولة مبكرًا لأن البطاقات المتبقية لا تساوي نقاطًا. ',
+  it:'Mano conclusa in anticipo: le carte rimanenti valgono zero punti. ',
+  pl:'Rozdanie zakończone wcześniej: pozostałe karty nie mają wartości punktowej. '
+ };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]===s.score[1-s.seat]?tr('A partida terminou empatada.'):s.score[s.seat]>s.score[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
  if(notice&&notice!==lastGameNotice){parts.push(notice);lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
@@ -339,8 +415,10 @@ selectBotDifficulty(botDifficulty);
 function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
 botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};
 botCancel.onclick=()=>{closeBotSetup();botLauncher.focus();};
-botStart.onclick=()=>api('create',{difficulty:botDifficulty});
-$('create').onclick=()=>api('create');$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
+$('matchMode').value=saved('bisca-match-mode')==='five'?'five':'points';
+$('matchMode').onchange=()=>save('bisca-match-mode',$('matchMode').value);
+botStart.onclick=()=>api('create',{difficulty:botDifficulty,match_mode:$('matchMode').value});
+$('create').onclick=()=>api('create',{match_mode:$('matchMode').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce(tr('Convite copiado.'),true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
@@ -372,3 +450,5 @@ try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.
 setInterval(()=>{if(session&&!busy&&Date.now()>=retryAt&&navigator.onLine!==false)api('state')},500);
 window.addEventListener('offline',()=>{if(session){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}});
 window.addEventListener('online',()=>{retryAt=0;if(session&&!busy)api('state')});
+
+

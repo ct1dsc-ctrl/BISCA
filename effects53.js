@@ -17,6 +17,31 @@ let vibrationEnabled=true;try{vibrationEnabled=localStorage.getItem('bisca-vibra
 vibrationCheck.checked=vibrationEnabled;
 vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localStorage.setItem('bisca-vibration',vibrationEnabled?'1':'0')}catch{}};
 function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
+
+ // Independent, original quiet instrumental loop, only during active play.
+ const musicLabel=document.createElement('label');musicLabel.className='check';
+ const musicCheck=document.createElement('input');musicCheck.type='checkbox';musicCheck.id='backgroundMusic';
+ musicLabel.append(musicCheck,document.createTextNode(' Música de fundo'));$('settingsMenu').append(musicLabel);
+ try{musicCheck.checked=localStorage.getItem('bisca-music')!=='0'}catch{musicCheck.checked=true}
+ let musicContext=null,musicGain=null,musicTimer=null,musicPlaying=false,musicStep=0;
+ const musicNotes=[261.63,329.63,392,329.63,220,261.63,329.63,261.63,174.61,261.63,349.23,261.63,196,293.66,392,293.66];
+ function stopMusic(){if(musicTimer!==null)clearInterval(musicTimer);musicTimer=null;if(musicGain&&musicContext)musicGain.gain.setTargetAtTime(0,musicContext.currentTime,.025);}
+ function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicCheck.checked||document.hidden)return;
+ const t=musicContext.currentTime,o=musicContext.createOscillator(),g=musicContext.createGain();
+ o.type='sine';o.frequency.value=musicNotes[musicStep++%musicNotes.length];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.018,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+1.25);o.connect(g);g.connect(musicGain);o.start(t);o.stop(t+1.3);}
+ function syncMusic(){if(!musicPlaying||!musicCheck.checked||document.hidden){stopMusic();return;}try{
+ if(!musicContext){musicContext=new (window.AudioContext||window.webkitAudioContext)();musicGain=musicContext.createGain();musicGain.gain.value=0;musicGain.connect(musicContext.destination);}
+ if(musicContext.state==='suspended')musicContext.resume().catch(()=>{});
+ musicGain.gain.setTargetAtTime(.55,musicContext.currentTime,.05);
+ if(musicTimer===null){musicTick();musicTimer=setInterval(musicTick,900);}
+ }catch{}}
+ musicCheck.onchange=()=>{try{localStorage.setItem('bisca-music',musicCheck.checked?'1':'0')}catch{}syncMusic();};
+ document.addEventListener('bisca:state',e=>{musicPlaying=e.detail.current?.phase==='play';syncMusic();});
+ document.addEventListener('bisca:return-home',()=>{musicPlaying=false;stopMusic();});
+ document.addEventListener('visibilitychange',syncMusic);
+ document.addEventListener('click',syncMusic,true);
+ document.addEventListener('keydown',syncMusic,true);
+
 let ctx=null;
 function effectVolume(){try{return Math.max(0,Math.min(1,Number(localStorage.getItem('bisca-effects-volume')??80)/100))}catch{return .8}}
 function audio(){if(!enabled||effectVolume()===0)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
@@ -52,15 +77,73 @@ function cardSlap(){
  src.connect(filter);filter.connect(gain);gain.connect(a.destination);
  src.start(now);src.stop(now+.14);
 }
+// Generated sounds use the same accessible, persistent effects-volume and mute settings.
+function ready(play){
+ const a=audio();if(!a)return;
+ if(a.state==='running'){play();return;}
+ const started=Date.now();
+ a.resume().then(()=>{if(enabled&&a.state==='running'&&Date.now()-started<1200)play();}).catch(()=>{});
+}
+function noiseImpact(start,duration,frequency,volume,kind='bandpass'){
+ const a=audio();if(!a||a.state!=='running')return;
+ const buffer=a.createBuffer(1,Math.ceil(a.sampleRate*duration),a.sampleRate),data=buffer.getChannelData(0);
+ for(let i=0;i<data.length;i++){const t=i/data.length;data[i]=(Math.random()*2-1)*Math.pow(1-t,2);}
+ const src=a.createBufferSource(),gain=a.createGain(),filter=a.createBiquadFilter(),now=a.currentTime+start;
+ src.buffer=buffer;filter.type=kind;filter.frequency.value=frequency;filter.Q.value=.75;
+ gain.gain.value=volume*effectVolume();src.connect(filter);filter.connect(gain);gain.connect(a.destination);src.start(now);
+}
+function diceRoll(){
+ // Several hard rattles growing closer together as the dice settle on the felt.
+ [0,.10,.19,.27,.34,.40,.45,.49,.52,.55].forEach((t,i)=>{
+  noiseImpact(t,.045,1500+(i%3)*400,.42-i*.021);
+  tone(155+i%3*65,t,.038,'triangle',.050);
+ });
+}
+function applause(){
+ for(let i=0;i<34;i++)noiseImpact(.055*i+(i%3)*.008,.12,1300+(i%5)*280,.31*(1-i/48));
+}
+function boo(){
+ // Layered, descending, rounded voices simulate a brief crowd boo.
+ [0,.065,.13].forEach((t,i)=>{
+  tone(160+i*13,t,1.62,'triangle',.065);
+  tone(320+i*26,t,1.56,'sine',.027);
+  tone(480+i*39,t,1.5,'sine',.014);
+ });
+}
 function cue(type){
  if(type==='card')vibrate(45);
  if(type==='win')vibrate([90,65,90,65,150]);
  if(type==='lose')vibrate([170,100,170]);
- if(type==='start'){[392,494,587].forEach((f,i)=>tone(f,i*.055,.35));}
- if(type==='card'){cardSlap();}
- if(type==='win'){for(let i=0;i<4;i++){tone(600+i*35,i*.11,.07,'triangle',.04);tone(820+i*40,i*.11+.025,.055,'triangle',.025);}}
- if(type==='lose'){tone(350,0,.19,'sawtooth',.025);tone(270,.16,.24,'sawtooth',.022);tone(190,.35,.18,'triangle',.025);}
+ ready(()=>{
+  if(type==='start'){
+   [392,494,587,659,587,784,659,523].forEach((f,i)=>{tone(f,i*.16,.23,'triangle',.083);tone(f/2,i*.16,.25,'sine',.035)});
+  }
+  if(type==='card'){cardSlap();noiseImpact(.005,.07,3600,.29,'highpass');tone(100,0,.065,'triangle',.07);}
+  if(type==='win')applause();
+  if(type==='lose')boo();
+  if(type==='draw'){tone(392,0,.25,'triangle',.05);tone(494,.19,.25,'triangle',.05);}
+  if(type==='dice')diceRoll();
+ });
 }
+document.addEventListener('bisca:dice-roll',()=>cue('dice'));
+const animalLabel=document.createElement('label');animalLabel.className='check';
+const animalCheck=document.createElement('input');animalCheck.type='checkbox';animalCheck.id='animalEffects';
+try{animalCheck.checked=localStorage.getItem('bisca-animals')!=='0'}catch{animalCheck.checked=true}
+animalLabel.append(animalCheck,document.createTextNode(' Animações do macaco e do leão'));$('settingsMenu').append(animalLabel);
+animalCheck.onchange=()=>{try{localStorage.setItem('bisca-animals',animalCheck.checked?'1':'0')}catch{}};
+document.addEventListener('bisca:animal',e=>{
+ if(!animalCheck.checked)return;
+ const won=e.detail.won;
+ const animal=document.createElement('span');animal.className='trick-animal-pair';animal.setAttribute('aria-hidden','true');
+ for(const isWinner of [!won,won]){const face=document.createElement('span');face.className='trick-animal '+(isWinner?'monkey':'lion');face.textContent=isWinner?'🐵😄':'🦁😠';animal.append(face);}
+ $('board').append(animal);
+ setTimeout(()=>animal.remove(),550);
+ ready(()=>{
+  if(won){[560,430,650,490,580].forEach((f,i)=>{tone(f,i*.09,.07,'triangle',.065);noiseImpact(i*.09,.075,1400,.09);});}
+  else{[110,88,68].forEach((f,i)=>{tone(f,i*.11,.19,'sawtooth',.060);noiseImpact(i*.11,.19,340,.16,'lowpass');});}
+ });
+});
+let sounded=new Set();
 let room=null,hand=null,finished=false,turnKey='',turnStart=0,turnTimer=null;
 function clearTurn(){if(turnTimer!==null)clearTimeout(turnTimer);turnTimer=null;turnKey='';}
 function turnCue(){
@@ -87,20 +170,25 @@ document.addEventListener('bisca:state',event=>{
  const roomKey=s.id,handKey=s.hand_no;
  const sameRoom=prev&&prev.id===roomKey;
  const newHand=sameRoom&&prev.hand_no!==handKey&&s.phase==='play';
- const firstHand=sameRoom&&prev.phase==='waiting'&&s.phase==='play';
- if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;if(newHand||firstHand||(!prev&&s.phase==='play'))cue('start');}
- // Only sound newly played cards in the same hand, not the initial
- // snapshot received on reconnect or cards already lying on the table.
- if(sameRoom&&prev.hand_no===handKey&&Array.isArray(prev.table)&&Array.isArray(s.table)){
-  const previousCards=new Set(prev.table.map(t=>t.seat+':'+t.card));
-  for(const t of s.table){if(!previousCards.has(t.seat+':'+t.card))cue('card');}
+ const firstHand=sameRoom&&['waiting','dice'].includes(prev.phase)&&s.phase==='play';
+ if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;sounded.clear();}
+ if(newHand||firstHand||(!prev&&s.phase==='play'))cue('start');
+ if(Array.isArray(s.table)){
+  const played=[...(s.last_trick?.cards||[]),...s.table];
+  let stagger=0;
+  for(const t of played){
+   const key=t.seat+':'+t.card;if(sounded.has(key))continue;sounded.add(key);
+   if(sameRoom&&(prev.hand_no===handKey||prev.phase==='dice')){const delay=stagger++*105;if(delay)setTimeout(()=>{if(room===roomKey&&hand===handKey)cue('card');},delay);else cue('card');}
+  }
  }
  if((s.phase==='hand_end'||s.phase==='match_end')&&!finished&&s.score&&typeof s.seat==='number'){
-  finished=true;const won=s.result&&Array.isArray(s.result.points)?s.result.points[s.seat]>s.result.points[1-s.seat]:s.score[s.seat]>s.score[1-s.seat];cue(won?'win':'lose');
+  finished=true;const points=s.result?.points||s.score;const won=points[s.seat]>points[1-s.seat];cue(points[s.seat]===points[1-s.seat]?'draw':won?'win':'lose');
   if(won&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const board=$('board');if(board){board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');}
   }
  }
 });
-document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;clearTurn();});
+document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;sounded.clear();clearTurn();});
 })();
+
+

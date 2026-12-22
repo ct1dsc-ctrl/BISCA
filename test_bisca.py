@@ -23,8 +23,10 @@ class TestBisca(unittest.TestCase):
                         seat=r['turn'];c=g.RNG.choice(g.legal(r,seat));self.assertNotIn(c,played);played.add(c);g.play(r,seat,c)
                     w=r['trick_winner'];deadline=r['trick_deadline'];self.assertEqual(len(g.view(r,0)['table']),2);self.assertFalse(g.collect_due(r,deadline-0.01));self.assertEqual(len(g.view(r,1)['table']),2);self.assertTrue(g.collect_due(r,deadline));self.assertFalse(g.collect_due(r,deadline));self.assertEqual(g.view(r,0)['last_trick']['winner'],w)
                     self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(g.view(r,1)['table'],[])
-                    if i<19:self.assertEqual(r['turn'],w)
-                self.assertEqual(len(played),40);self.assertEqual(sum(r['result']['points']),120)
+                    if r['phase'] in ('hand_end','match_end'):break
+                    self.assertEqual(r['turn'],w)
+                self.assertEqual(sum(map(g.points,played)),120);self.assertEqual(sum(r['result']['points']),120)
+                self.assertEqual(r['result']['early'],len(played)<40)
                 if r['phase']=='hand_end':g.next_hand(r,0);g.next_hand(r,1)
             self.assertGreaterEqual(max(r['score']),5)
     def test_bot_matches(self):
@@ -39,6 +41,7 @@ class TestBisca(unittest.TestCase):
                         self.assertEqual(r['phase'],'trick')
                         self.assertEqual(len(r['table']),2)
                         g.collect_due(r,r['trick_deadline']);g.advance_bot(r)
+                        if r['phase'] in ('hand_end','match_end'):break
                     self.assertEqual(sum(r['result']['points']),120)
                     self.assertNotIn('bot_seen',g.view(r,0))
                     self.assertNotIn('hands',g.view(r,0))
@@ -48,8 +51,61 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(r['phase'],'match_end')
                 g.next_hand(r,0);g.advance_bot(r)
                 self.assertEqual(r['score'],[0,0])
+                self.assertEqual(r['phase'],'dice')
+                while r['phase']=='dice':g.roll_dice(r,0)
+                g.advance_bot(r)
                 self.assertEqual(r['phase'],'play')
                 g.ROOMS.pop(r['id'],None)
+    def test_fixed_five_games(self):
+        for trial in range(3):
+            r,_=g.new_room(match_mode='five');g.begin_dice(r)
+            while r['phase']=='dice':
+                g.roll_dice(r,0);g.roll_dice(r,1)
+            first=r['turn']
+            for hand in range(5):
+                self.assertEqual(r['turn'],first if hand%2==0 else 1-first)
+                for _ in range(20):
+                    for _ in range(2):
+                        seat=r['turn'];g.play(r,seat,g.legal(r,seat)[0])
+                    g.collect_due(r,r['trick_deadline'])
+                    if r['phase'] in ('hand_end','match_end'):break
+                self.assertEqual(r['phase'],'match_end' if hand==4 else 'hand_end')
+                self.assertEqual(sum(r['result']['points']),120)
+                self.assertEqual(g.view(r,0)['match_mode'],'five')
+                if hand<4:g.next_hand(r,0);g.next_hand(r,1)
+    def test_early_hand_end_and_delay(self):
+        from unittest.mock import patch
+        self.assertEqual(g.TRICK_DELAY,4.0)
+        def scenario(points_before,stock,remaining):
+            r,_=g.new_room()
+            g.start(r)
+            r.update(stock=list(stock), hands=[['copas:7',remaining[0]],['copas:A',remaining[1]]],
+                     captured=list(points_before),table=[],trump='copas',turn=0)
+            with patch.object(g.time,'monotonic',return_value=100):
+                g.play(r,0,'copas:7');g.play(r,1,'copas:A')
+            self.assertEqual(r['trick_deadline'],104)
+            self.assertFalse(g.collect_due(r,103.999))
+            self.assertEqual(len(r['table']),2)
+            self.assertTrue(g.collect_due(r,104))
+            return r
+        for before,expected in [([99,0],[99,21]),([0,99],[0,120]),([60,39],[60,60])]:
+            r=scenario(before,[],['ouros:2','paus:3'])
+            self.assertEqual(r['phase'],'hand_end')
+            self.assertEqual(r['result'],{'points':expected,'gained':list(map(g.award,expected)),'early':True})
+            self.assertEqual(r['hands'],[[],[]])
+            for seat in (0,1):
+                public=g.view(r,seat)
+                self.assertEqual(public['hand'],[])
+                self.assertEqual(public['opponent_count'],0)
+                self.assertNotIn('hands',public)
+            self.assertFalse(g.collect_due(r,105))
+        # A positive-value remaining card must still be contested.
+        r=scenario([97,0],[],['ouros:D','paus:3'])
+        self.assertEqual(r['phase'],'play');self.assertIsNone(r['result'])
+        # Even if the remaining stock has only zero-point cards, play continues until empty.
+        r=scenario([99,0],['espadas:2','paus:4','espadas:3','paus:5'],['ouros:2','paus:3'])
+        self.assertEqual(r['phase'],'play');self.assertEqual(len(r['stock']),2)
+ 
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
         for level in ('hard','expert'):
@@ -120,10 +176,12 @@ class TestBisca(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):call(action='create',difficulty='invalid')
             a=call(action='create',difficulty='hard');rid=a['state']['id'];token=a['token']
             self.assertEqual(a['state']['difficulty'],'hard')
+            while a['state']['phase']=='dice':a=call(action='roll',room=rid,token=token)
             self.assertEqual(a['state']['turn'],0)
             with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
             for _ in range(20):
                 s=call(action='state',room=rid,token=token)['state']
+                if s['phase'] in ('hand_end','match_end'):break
                 self.assertEqual(s['turn'],0)
                 s=call(action='play',room=rid,token=token,card=s['legal'][0])['state']
                 self.assertEqual(s['phase'],'trick')
@@ -164,7 +222,11 @@ class TestBisca(unittest.TestCase):
             with urllib.request.urlopen(req) as res:return json.load(res)
         try:
             self.assertIn(b'Bisca de Nove',urllib.request.urlopen(url).read())
-            a=call(action='create');rid=a['state']['id'];b=call(action='join',room=rid); a=call(action='state',room=rid,token=a['token'])|{'token':a['token']}
+            a=call(action='create');rid=a['state']['id'];b=call(action='join',room=rid);ta,tb=a['token'],b['token']
+            while b['state']['phase']=='dice':
+                call(action='roll',room=rid,token=ta)
+                b=call(action='roll',room=rid,token=tb)
+            a=call(action='state',room=rid,token=ta)|{'token':ta};b=b|{'token':tb}
             self.assertEqual(len(a['state']['hand']),9);self.assertEqual(len(b['state']['hand']),9);self.assertFalse(set(a['state']['hand'])&set(b['state']['hand']))
             self.assertNotIn('captured',a['state']);self.assertNotIn('hands',b['state']);self.assertNotIn('tokens',b['state']);self.assertNotIn('stock',a['state'])
             with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
@@ -180,3 +242,5 @@ class TestBisca(unittest.TestCase):
         finally:http.shutdown();http.server_close()
 
 if __name__=='__main__':unittest.main()
+
+

@@ -1,0 +1,74 @@
+name: Bisca experimental regression
+on:
+  push:
+    branches: [melhorias-2026-12-21]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q server.py bot.py expert.py
+      - run: |
+          python - <<'PY'
+          from server import award
+          for n in range(121):
+              expected = 4 if n == 120 else 2 if n >= 91 else 1 if n >= 61 else 0
+              assert award(n) == expected, n
+          print('121 scoring checks passed')
+          PY
+
+      - run: |
+          python - <<'PY'
+          import server as s
+          import random
+          rng = random.Random(42)
+          for level in ('easy','medium','hard','expert'):
+              for trial in range(3):
+                  room,_ = s.new_room(level)
+                  s.begin_dice(room)
+                  while room['phase']=='dice': s.roll_dice(room,0)
+                  for hand in range(20):
+                      lead = room['turn']
+                      seen = set()
+                      while room['phase'] in ('play','trick'):
+                          if room['phase']=='trick':
+                              assert not s.collect_due(room,room['trick_deadline']-1)
+                              assert s.collect_due(room,room['trick_deadline'])
+                              continue
+                          seat = room['turn']
+                          before = set(room['hands'][seat])
+                          legal = set(s.legal(room,seat))
+                          if seat==1: s.advance_bot(room)
+                          else: s.play(room,0,rng.choice(sorted(legal)))
+                          removed = before-set(room['hands'][seat])
+                          assert len(removed)==1 and removed<=legal and not removed&seen
+                          seen |= removed
+                      assert len(seen)==40 and sum(room['captured'])==120 and sum(room['tricks'])==20
+                      assert room['result']['gained']==[s.award(n) for n in room['captured']]
+                      if room['phase']=='match_end': break
+                      s.next_hand(room,0)
+                      assert room['turn']==1-lead
+                  else: raise AssertionError('Match did not finish')
+                  print(level, trial+1, 'match passed', flush=True)
+          PY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m unittest -v test_bisca.py test_online55.py
+      - run: node test_preferences.js
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python server.py > /tmp/bisca-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          node test_experimental.js
+          node test_browser55.js
+
