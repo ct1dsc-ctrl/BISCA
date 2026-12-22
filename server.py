@@ -9,6 +9,7 @@ SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
 TRICK_DELAY = 4.0
+NEXT_HAND_DELAY = 10.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -109,7 +110,7 @@ def start(room):
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
     room.update(hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
-        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
+        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
 
 def new_room(difficulty=None,player=None,match_mode="points"):
     if match_mode not in ("points","five"): raise ValueError("Formato de partida inválido.")
@@ -157,10 +158,17 @@ def collect_due(room,now=None):
         room['result']={'points':[a,b],'gained':gained,'early':early}
         ended=room['hand_no']>=5 if room.get('match_mode')=='five' else max(room['score'])>=5
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
+        room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
+def advance_next_hand(room,now=None):
+    if now is None: now=time.monotonic()
+    if room['phase']=='hand_end' and room.get('next_deadline') is not None and now>=room['next_deadline']:
+        start(room)
+
 def next_hand(room,seat):
+    if room['phase']=='hand_end': return
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
     room['ack'][seat]=True; room['event']+=1
@@ -244,6 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                             room['updated']=now
                             self.send(200,result); return
                         collect_due(room)
+                        advance_next_hand(room)
                         advance_bot(room)
                         if action=='play': play(room,seat,data.get('card'))
                         elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
