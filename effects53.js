@@ -100,8 +100,9 @@ document.addEventListener('bisca:state',event=>{
  const roomKey=s.id,handKey=s.hand_no;
  const sameRoom=prev&&prev.id===roomKey;
  const newHand=sameRoom&&prev.hand_no!==handKey&&s.phase==='play';
- const firstHand=sameRoom&&prev.phase==='waiting'&&s.phase==='play';
- if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;if(newHand||firstHand||(!prev&&s.phase==='play'))cue('start');}
+ const firstHand=sameRoom&&['waiting','dice'].includes(prev.phase)&&s.phase==='play';
+ if(room!==roomKey||hand!==handKey){room=roomKey;hand=handKey;finished=false;}
+ if(newHand||firstHand||(!prev&&s.phase==='play'))cue('start');
  // Only sound newly played cards in the same hand, not the initial
  // snapshot received on reconnect or cards already lying on the table.
  if(sameRoom&&prev.hand_no===handKey&&Array.isArray(prev.table)&&Array.isArray(s.table)){
