@@ -1,0 +1,25 @@
+name: Bisca experimental regression
+on:
+  push:
+    branches: [melhorias-2026-12-21]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q server.py bot.py expert.py
+      - run: |
+          python - <<'PY'
+          from server import award
+          for n in range(121):
+              expected = 4 if n == 120 else 2 if n >= 91 else 1 if n >= 61 else 0
+              assert award(n) == expected, n
+          print('121 scoring checks passed')
+          PY
