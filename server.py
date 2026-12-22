@@ -224,6 +224,28 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=65536: raise ValueError('Pedido inválido.')
             data=json.loads(self.rfile.read(length)); action=data.get('action')
+            if action in ('feedback_submit','feedback_list'):
+                directory=os.environ.get('BISCA_FEEDBACK_DIR')
+                admin=os.environ.get('BISCA_FEEDBACK_ADMIN')
+                if action=='feedback_list':
+                    supplied=data.get('admin')
+                    if not admin or not isinstance(supplied,str) or not secrets.compare_digest(admin.encode(),supplied.encode()):
+                        self.send(403,{'error':'Acesso não autorizado.'}); return
+                if not directory or not admin:
+                    self.send(503,{'error':'Sugestões temporariamente indisponíveis.'}); return
+                import sqlite3
+                with LOCK:
+                    with sqlite3.connect(str(Path(directory)/'feedback.sqlite3')) as db:
+                        db.execute('CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, created INTEGER, message TEXT)')
+                        if action=='feedback_submit':
+                            message=data.get('message')
+                            if not isinstance(message,str) or not 1<=len(message.strip())<=3000:
+                                raise ValueError('Escreve uma sugestão até 3000 caracteres.')
+                            db.execute('INSERT INTO feedback(created,message) VALUES (?,?)',(int(time.time()),message.strip()))
+                            result={'ok':True}
+                        else:
+                            result={'items':[{'id':i,'created':t,'message':m} for i,t,m in db.execute('SELECT id,created,message FROM feedback ORDER BY id DESC LIMIT 500')]}
+                self.send(200,result); return
             with LOCK:
                 now=time.time()
                 for rid,r in list(ROOMS.items()):
