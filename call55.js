@@ -9,7 +9,7 @@ const remote=$('remoteVideo'),local=$('localVideo');
 const translationButton=document.createElement('button');translationButton.type='button';translationButton.hidden=true;translationButton.textContent=tr('Ativar tradução');
 const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
 $('callEnd').after(translationButton,translationNote);
-const status=t=>{const out=tr(t);if($('callStatus').textContent!==out)$('callStatus').textContent=out;};
+const status=t=>{const el=$('callStatus'),out=tr(t),incoming=t.startsWith('O adversário quer iniciar uma chamada.');el.classList.toggle('incoming-call',incoming);el.setAttribute('aria-live',incoming?'assertive':'polite');if(el.textContent!==out){el.textContent=out;if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}}}};
 const supported=()=>!!(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
 const translationSupported=()=>!!(window.Translator&&window.SpeechRecognition?.available&&window.SpeechRecognition?.install&&window.speechSynthesis);
 async function request(action,extra={},auth=session){
