@@ -29,6 +29,12 @@ const {chromium}=require('playwright');
   await pa.locator('#create').click();await pa.locator('#waiting').waitFor();
   const id=await pa.evaluate(()=>session.room);
   await pb.locator('#code').fill(id);await pb.locator('#joinForm button').click();
+  await Promise.all([pa.locator('#rollDice').waitFor(),pb.locator('#rollDice').waitFor()]);
+  for(let i=0;i<20;i++){
+   if(await pa.locator('#board').isVisible())break;
+   for(const p of [pa,pb])if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await p.locator('#rollDice').click();
+   await pa.waitForTimeout(1000);
+  }
   await Promise.all([pa.locator('#board').waitFor(),pb.locator('#board').waitFor()]);
   assert.equal(await pa.locator('#casinoOpponentName').textContent(),'Filho');
   await pb.locator('#opponentPhoto').waitFor({state:'visible'});
@@ -61,3 +67,4 @@ const {chromium}=require('playwright');
   console.log('Chromium: idiomas, perfil/foto, volumes, recuperação, chamada áudio/vídeo, microfone e câmara: OK.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
+

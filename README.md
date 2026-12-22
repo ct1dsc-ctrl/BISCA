@@ -57,3 +57,14 @@ Novo nível Especialista com Monte Carlo e procura minimax limitada no fim da m�
 - Tradução de voz experimental apenas quando o navegador oferece reconhecimento de voz **no dispositivo**, tradução local e síntese de voz para o idioma escolhido. Não existe chave de API, subscrição ou serviço de tradução pago obrigatório. Se um recurso ou idioma não estiver disponível, mantém-se a voz original; não se recorre automaticamente a serviços externos. Esta opção exige validação em equipamento real.
 
 O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e sinais privados, validação, opt-in, retomada e fim da chamada. `node test_browser55.js` é o ensaio opcional com dois navegadores e câmara/microfone simulados, mediante Playwright e Chromium instalados. Não equivale a uma validação Android/TalkBack em duas redes reais.
+
+
+
+### Experimental — revisão da mesa e do som (22/12/2026)
+
+- Mesa em relevo, sombras, mão própria dentro da mesa e cartas adversárias viradas para baixo. Monte e carta exposta de trunfo visíveis até se esgotarem.
+- Cartas deslocam-se da mão até à mesa; opção de redução de movimento preservada.
+- Sorteio com dados animados, incluindo o lançamento decisivo, e efeito sonoro próprio. Sons originais sintetizados: música inicial mais longa, impacto das cartas, aplausos e vaia no fim de cada mão, macaco e leão em cada vaza.
+- Opção de jogar exatamente cinco mãos ou manter a partida até cinco pontos. A primeira mão começa pelo sorteio e o início alterna nas seguintes. No formato fixo vence quem tiver mais pontos de jogo após cinco mãos, ou há empate.
+- O TalkBack mantém as cartas focáveis e os anúncios textuais; os efeitos decorativos não adicionam conteúdo à árvore de acessibilidade.
+- Tradução local, áudio e vídeo continuam sujeitos à compatibilidade do navegador. Os sons são gerados no navegador, não são gravações acústicas.

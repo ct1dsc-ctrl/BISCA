@@ -111,10 +111,11 @@ def start(room):
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
         ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
-def new_room(difficulty=None,player=None):
+def new_room(difficulty=None,player=None,match_mode="points"):
+    if match_mode not in ("points","five"): raise ValueError("Formato de partida inválido.")
     if difficulty is not None and difficulty not in bot.LEVELS: raise ValueError('Nível inválido.')
     rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
-    room=dict(id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set(),profiles=[profile(player),profile(None)],call={'mode':[None,None],'last':[0,0],'epoch':0,'seq':0,'messages':[[],[]]})
+    room=dict(match_mode=match_mode,id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set(),profiles=[profile(player),profile(None)],call={'mode':[None,None],'last':[0,0],'epoch':0,'seq':0,'messages':[[],[]]})
     ROOMS[rid]=room; return room,token
 
 def legal(room,seat):
@@ -149,7 +150,8 @@ def collect_due(room,now=None):
         a,b=room['captured']; assert a+b==120
         gained=[award(a),award(b)]; room['score']=[x+y for x,y in zip(room['score'],gained)]
         room['result']={'points':[a,b],'gained':gained}
-        room['phase']='match_end' if max(room['score'])>=5 else 'hand_end'; room['ack']=[False,False]
+        ended=room['hand_no']>=5 if room.get('match_mode')=='five' else max(room['score'])>=5
+        room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
@@ -175,7 +177,7 @@ def advance_bot(room):
         play(room,1,card)
 
 def view(room,seat):
-    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
+    data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['match_mode']=room.get('match_mode','points'); data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
     if room['phase']=='waiting': return data
     if room.get('dice_previous') is not None: data['dice_previous']=room['dice_previous']
     if room['phase']=='dice':
@@ -216,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action=='create':
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
                     difficulty=data.get('difficulty')
-                    room,token=new_room(difficulty,data.get('profile'))
+                    room,token=new_room(difficulty,data.get('profile'),data.get('match_mode','points'))
                     if difficulty: begin_dice(room)
                     result={'token':token,'state':view(room,0)}
                 else:
@@ -254,3 +256,4 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
     ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
+

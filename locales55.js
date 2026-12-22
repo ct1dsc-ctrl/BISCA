@@ -122,7 +122,7 @@ const localeMap=new Map(localeRows.map(row=>[row[0],row.slice(1)]));
 function tr(value,params={}){
  const lang=(typeof localStorage!=='undefined'&&(()=>{try{return localStorage.getItem('bisca-language')}catch{return null}})())||'pt-PT';
  const i=extraLocales.indexOf(lang),row=localeMap.get(value);
- return String(i>=0&&row?row[i]:value).replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(params,k)?params[k]:m);
+ return String(i>=0&&row?row[i]:(typeof experimentLabels!=='undefined'&&experimentLabels[lang]?.[value])||value).replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(params,k)?params[k]:m);
 }
 const extraSuits={
  ja:['ハート','ダイヤ','スペード','クラブ'], 'zh-CN':['红桃','方块','黑桃','梅花'], ar:['قلوب','ماس','بستوني','نوادي'], it:['cuori','quadri','picche','fiori'], pl:['kier','karo','pik','trefl']};
@@ -168,3 +168,20 @@ for(const row of [
 ['Selecionaste o nível {level}.','難易度を{level}に設定しました。','已选难度：{level}。','اخترت المستوى {level}.','Hai scelto il livello {level}.','Wybrano poziom {level}.'],
 ['Estás a jogar contra o computador, nível {level}.','コンピューター戦、難易度：{level}。','正在与电脑对战，难度：{level}。','تلعب ضد الكمبيوتر، المستوى {level}.','Giochi contro il computer, livello {level}.','Grasz z komputerem, poziom {level}.'],
 ])localeMap.set(row[0],row.slice(1));
+
+
+const matchLabels=[
+ ['Formato da partida','対戦形式','比赛形式','صيغة المباراة','Formato della partita','Format meczu'],
+ ['Até cinco pontos','5点先取','先到五分','حتى خمس نقاط','Fino a cinque punti','Do pięciu punktów'],
+ ['Cinco jogos completos','5ゲーム','五局','خمس جولات كاملة','Cinque mani complete','Pięć pełnych rozdań'],
+ ['Jogo {n} de 5. ','5ゲーム中第{n}ゲーム。','第{n}局，共5局。','الجولة {n} من 5. ','Mano {n} di 5. ','Rozdanie {n} z 5. '],
+ ['A partida terminou empatada.','引き分け。','比赛平局。','انتهت المباراة بالتعادل.','La partita è finita in pareggio.','Mecz zakończył się remisem.']
+];
+for(const row of matchLabels)localeMap.set(row[0],row.slice(1));
+
+const experimentLabels={
+ en:{'Formato da partida':'Match format','Até cinco pontos':'Until five points','Cinco jogos completos':'Five full hands','Jogo {n} de 5. ':'Hand {n} of 5. ','A partida terminou empatada.':'The match ended in a draw.'},
+ es:{'Formato da partida':'Formato de la partida','Até cinco pontos':'Hasta cinco puntos','Cinco jogos completos':'Cinco manos completas','Jogo {n} de 5. ':'Mano {n} de 5. ','A partida terminou empatada.':'La partida terminó en empate.'},
+ fr:{'Formato da partida':'Format de la partie','Até cinco pontos':'Jusqu’à cinq points','Cinco jogos completos':'Cinq manches complètes','Jogo {n} de 5. ':'Manche {n} sur 5. ','A partida terminou empatada.':'La partie est nulle.'},
+ de:{'Formato da partida':'Spielformat','Até cinco pontos':'Bis fünf Punkte','Cinco jogos completos':'Fünf vollständige Runden','Jogo {n} de 5. ':'Runde {n} von 5. ','A partida terminou empatada.':'Das Spiel endete unentschieden.'}
+};

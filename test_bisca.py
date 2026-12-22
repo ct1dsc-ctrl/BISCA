@@ -48,8 +48,27 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(r['phase'],'match_end')
                 g.next_hand(r,0);g.advance_bot(r)
                 self.assertEqual(r['score'],[0,0])
+                self.assertEqual(r['phase'],'dice')
+                while r['phase']=='dice':g.roll_dice(r,0)
+                g.advance_bot(r)
                 self.assertEqual(r['phase'],'play')
                 g.ROOMS.pop(r['id'],None)
+    def test_fixed_five_games(self):
+        for trial in range(3):
+            r,_=g.new_room(match_mode='five');g.begin_dice(r)
+            while r['phase']=='dice':
+                g.roll_dice(r,0);g.roll_dice(r,1)
+            first=r['turn']
+            for hand in range(5):
+                self.assertEqual(r['turn'],first if hand%2==0 else 1-first)
+                for _ in range(20):
+                    for _ in range(2):
+                        seat=r['turn'];g.play(r,seat,g.legal(r,seat)[0])
+                    g.collect_due(r,r['trick_deadline'])
+                self.assertEqual(r['phase'],'match_end' if hand==4 else 'hand_end')
+                self.assertEqual(sum(r['result']['points']),120)
+                self.assertEqual(g.view(r,0)['match_mode'],'five')
+                if hand<4:g.next_hand(r,0);g.next_hand(r,1)
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
         for level in ('hard','expert'):
@@ -120,6 +139,7 @@ class TestBisca(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):call(action='create',difficulty='invalid')
             a=call(action='create',difficulty='hard');rid=a['state']['id'];token=a['token']
             self.assertEqual(a['state']['difficulty'],'hard')
+            while a['state']['phase']=='dice':a=call(action='roll',room=rid,token=token)
             self.assertEqual(a['state']['turn'],0)
             with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
             for _ in range(20):
@@ -164,7 +184,11 @@ class TestBisca(unittest.TestCase):
             with urllib.request.urlopen(req) as res:return json.load(res)
         try:
             self.assertIn(b'Bisca de Nove',urllib.request.urlopen(url).read())
-            a=call(action='create');rid=a['state']['id'];b=call(action='join',room=rid); a=call(action='state',room=rid,token=a['token'])|{'token':a['token']}
+            a=call(action='create');rid=a['state']['id'];b=call(action='join',room=rid);ta,tb=a['token'],b['token']
+            while b['state']['phase']=='dice':
+                call(action='roll',room=rid,token=ta)
+                b=call(action='roll',room=rid,token=tb)
+            a=call(action='state',room=rid,token=ta)|{'token':ta};b=b|{'token':tb}
             self.assertEqual(len(a['state']['hand']),9);self.assertEqual(len(b['state']['hand']),9);self.assertFalse(set(a['state']['hand'])&set(b['state']['hand']))
             self.assertNotIn('captured',a['state']);self.assertNotIn('hands',b['state']);self.assertNotIn('tokens',b['state']);self.assertNotIn('stock',a['state'])
             with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
@@ -180,3 +204,4 @@ class TestBisca(unittest.TestCase):
         finally:http.shutdown();http.server_close()
 
 if __name__=='__main__':unittest.main()
+
