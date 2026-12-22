@@ -168,7 +168,7 @@ function render(previous){
     if(d.animate)d.animate([
      {translate:dx+'px '+dy+'px',scale:'.84',rotate:t.seat===s.seat?'9deg':'-9deg',opacity:.8},
      {translate:'0px 0px',scale:'1',rotate:'0deg',opacity:1}
-    ],{duration:480,easing:'cubic-bezier(.15,.7,.25,1)',fill:'none'});
+    ],{duration:900,easing:'cubic-bezier(.15,.7,.25,1)',fill:'none'});
     else d.classList.add('entering');
    }
   }
@@ -203,7 +203,18 @@ function render(previous){
   parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
  if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
- if(s.result){const p=s.result.points,g=s.result.gained;result=endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]===s.score[1-s.seat]?tr('A partida terminou empatada.'):s.score[s.seat]>s.score[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
+ if(s.result){const p=s.result.points,g=s.result.gained;const earlyEnd={
+  'pt-PT':'Fim antecipado: as cartas restantes não valem pontos. ',
+  en:'Hand ended early: the remaining cards are worth zero points. ',
+  es:'Fin anticipado: las cartas restantes no valen puntos. ',
+  fr:'Fin anticipée : les cartes restantes ne valent aucun point. ',
+  de:'Vorzeitiges Ende: Die verbleibenden Karten zählen keine Punkte. ',
+  ja:'残りのカードに得点がないため、ラウンドを早期終了しました。 ',
+  'zh-CN':'剩余牌均为零分，本局提前结束。 ',
+  ar:'انتهت الجولة مبكرًا لأن البطاقات المتبقية لا تساوي نقاطًا. ',
+  it:'Mano conclusa in anticipo: le carte rimanenti valgono zero punti. ',
+  pl:'Rozdanie zakończone wcześniej: pozostałe karty nie mają wartości punktowej. '
+ };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]===s.score[1-s.seat]?tr('A partida terminou empatada.'):s.score[s.seat]>s.score[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
  if(notice&&notice!==lastGameNotice){parts.push(notice);lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
@@ -439,4 +450,5 @@ try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.
 setInterval(()=>{if(session&&!busy&&Date.now()>=retryAt&&navigator.onLine!==false)api('state')},500);
 window.addEventListener('offline',()=>{if(session){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}});
 window.addEventListener('online',()=>{retryAt=0;if(session&&!busy)api('state')});
+
 

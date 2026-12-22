@@ -75,14 +75,14 @@ function diceRoll(){
  });
 }
 function applause(){
- for(let i=0;i<16;i++)noiseImpact(.055*i+(i%3)*.008,.12,1300+(i%5)*280,.31*(1-i/25));
+ for(let i=0;i<34;i++)noiseImpact(.055*i+(i%3)*.008,.12,1300+(i%5)*280,.31*(1-i/48));
 }
 function boo(){
  // Layered, descending, rounded voices simulate a brief crowd boo.
  [0,.065,.13].forEach((t,i)=>{
-  tone(160+i*13,t,.62,'triangle',.065);
-  tone(320+i*26,t,.56,'sine',.027);
-  tone(480+i*39,t,.5,'sine',.014);
+  tone(160+i*13,t,1.62,'triangle',.065);
+  tone(320+i*26,t,1.56,'sine',.027);
+  tone(480+i*39,t,1.5,'sine',.014);
  });
 }
 function cue(type){
@@ -165,4 +165,5 @@ document.addEventListener('bisca:state',event=>{
 });
 document.addEventListener('bisca:return-home',()=>{room=null;hand=null;finished=false;sounded.clear();clearTurn();});
 })();
+
 

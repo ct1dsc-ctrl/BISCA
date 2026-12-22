@@ -8,7 +8,7 @@ import bot
 SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
-TRICK_DELAY = 2.0
+TRICK_DELAY = 4.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -146,10 +146,15 @@ def collect_due(room,now=None):
     w=room['trick_winner']; room['table']=[]; room['trick_winner']=None; room['trick_deadline']=None
     if room['stock']:
         for p in (w,1-w): room['hands'][p]=sort_cards(room['hands'][p]+[room['stock'].pop()])
-    if not room['hands'][0] and not room['hands'][1]:
+    # All positive-value cards have been captured; the remaining cards
+    # are necessarily zero-point cards. Never finish while the stock remains.
+    early = not room['stock'] and bool(room['hands'][0] or room['hands'][1]) and sum(room['captured']) == 120
+    if early or (not room['hands'][0] and not room['hands'][1]):
         a,b=room['captured']; assert a+b==120
+        if early:
+            room['hands']=[[],[]]  # discard unplayed cards without revealing them
         gained=[award(a),award(b)]; room['score']=[x+y for x,y in zip(room['score'],gained)]
-        room['result']={'points':[a,b],'gained':gained}
+        room['result']={'points':[a,b],'gained':gained,'early':early}
         ended=room['hand_no']>=5 if room.get('match_mode')=='five' else max(room['score'])>=5
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
@@ -256,4 +261,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
     ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
+
 

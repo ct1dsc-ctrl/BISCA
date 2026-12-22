@@ -23,8 +23,10 @@ class TestBisca(unittest.TestCase):
                         seat=r['turn'];c=g.RNG.choice(g.legal(r,seat));self.assertNotIn(c,played);played.add(c);g.play(r,seat,c)
                     w=r['trick_winner'];deadline=r['trick_deadline'];self.assertEqual(len(g.view(r,0)['table']),2);self.assertFalse(g.collect_due(r,deadline-0.01));self.assertEqual(len(g.view(r,1)['table']),2);self.assertTrue(g.collect_due(r,deadline));self.assertFalse(g.collect_due(r,deadline));self.assertEqual(g.view(r,0)['last_trick']['winner'],w)
                     self.assertEqual(g.view(r,0)['table'],[]);self.assertEqual(g.view(r,1)['table'],[])
-                    if i<19:self.assertEqual(r['turn'],w)
-                self.assertEqual(len(played),40);self.assertEqual(sum(r['result']['points']),120)
+                    if r['phase'] in ('hand_end','match_end'):break
+                    self.assertEqual(r['turn'],w)
+                self.assertEqual(sum(map(g.points,played)),120);self.assertEqual(sum(r['result']['points']),120)
+                self.assertEqual(r['result']['early'],len(played)<40)
                 if r['phase']=='hand_end':g.next_hand(r,0);g.next_hand(r,1)
             self.assertGreaterEqual(max(r['score']),5)
     def test_bot_matches(self):
@@ -39,6 +41,7 @@ class TestBisca(unittest.TestCase):
                         self.assertEqual(r['phase'],'trick')
                         self.assertEqual(len(r['table']),2)
                         g.collect_due(r,r['trick_deadline']);g.advance_bot(r)
+                        if r['phase'] in ('hand_end','match_end'):break
                     self.assertEqual(sum(r['result']['points']),120)
                     self.assertNotIn('bot_seen',g.view(r,0))
                     self.assertNotIn('hands',g.view(r,0))
@@ -65,10 +68,44 @@ class TestBisca(unittest.TestCase):
                     for _ in range(2):
                         seat=r['turn'];g.play(r,seat,g.legal(r,seat)[0])
                     g.collect_due(r,r['trick_deadline'])
+                    if r['phase'] in ('hand_end','match_end'):break
                 self.assertEqual(r['phase'],'match_end' if hand==4 else 'hand_end')
                 self.assertEqual(sum(r['result']['points']),120)
                 self.assertEqual(g.view(r,0)['match_mode'],'five')
                 if hand<4:g.next_hand(r,0);g.next_hand(r,1)
+    def test_early_hand_end_and_delay(self):
+        from unittest.mock import patch
+        self.assertEqual(g.TRICK_DELAY,4.0)
+        def scenario(points_before,stock,remaining):
+            r,_=g.new_room()
+            g.start(r)
+            r.update(stock=list(stock), hands=[['copas:7',remaining[0]],['copas:A',remaining[1]]],
+                     captured=list(points_before),table=[],trump='copas',turn=0)
+            with patch.object(g.time,'monotonic',return_value=100):
+                g.play(r,0,'copas:7');g.play(r,1,'copas:A')
+            self.assertEqual(r['trick_deadline'],104)
+            self.assertFalse(g.collect_due(r,103.999))
+            self.assertEqual(len(r['table']),2)
+            self.assertTrue(g.collect_due(r,104))
+            return r
+        for before,expected in [([99,0],[99,21]),([0,99],[0,120]),([60,39],[60,60])]:
+            r=scenario(before,[],['ouros:2','paus:3'])
+            self.assertEqual(r['phase'],'hand_end')
+            self.assertEqual(r['result'],{'points':expected,'gained':list(map(g.award,expected)),'early':True})
+            self.assertEqual(r['hands'],[[],[]])
+            for seat in (0,1):
+                public=g.view(r,seat)
+                self.assertEqual(public['hand'],[])
+                self.assertEqual(public['opponent_count'],0)
+                self.assertNotIn('hands',public)
+            self.assertFalse(g.collect_due(r,105))
+        # A positive-value remaining card must still be contested.
+        r=scenario([97,0],[],['ouros:D','paus:3'])
+        self.assertEqual(r['phase'],'play');self.assertIsNone(r['result'])
+        # Even if the remaining stock has only zero-point cards, play continues until empty.
+        r=scenario([99,0],['espadas:2','paus:4','espadas:3','paus:5'],['ouros:2','paus:3'])
+        self.assertEqual(r['phase'],'play');self.assertEqual(len(r['stock']),2)
+ 
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
         for level in ('hard','expert'):
@@ -144,6 +181,7 @@ class TestBisca(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):call(action='join',room=rid)
             for _ in range(20):
                 s=call(action='state',room=rid,token=token)['state']
+                if s['phase'] in ('hand_end','match_end'):break
                 self.assertEqual(s['turn'],0)
                 s=call(action='play',room=rid,token=token,card=s['legal'][0])['state']
                 self.assertEqual(s['phase'],'trick')
@@ -204,4 +242,5 @@ class TestBisca(unittest.TestCase):
         finally:http.shutdown();http.server_close()
 
 if __name__=='__main__':unittest.main()
+
 
