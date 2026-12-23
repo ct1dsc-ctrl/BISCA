@@ -182,6 +182,7 @@ function render(previous){
  if(!sameHand&&s.difficulty)parts.push(tr('Estás a jogar contra o computador, nível {level}.',{level:tr(difficultyNames[s.difficulty])}));
  // The last completed trick can have disappeared between two polls.
  // Cards are unique within each hand; do not announce a card again on the next poll.
+ replayTrickButton.disabled=!s.last_trick?.cards?.length;
  const completed=s.last_trick&&s.last_trick.event!==lastTrickEvent;
  const candidates=[...(completed?(s.last_trick.cards||[]):[]),...s.table];
  for(const t of candidates){
@@ -262,6 +263,7 @@ function normalizeVoiceCommand(raw){
 function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say(tr('Diz sim para confirmar ou não para cancelar.'));return}
+ if(/^(?:(?:repetir|ouvir|ler) )?ultima (?:vaza|baza)$/.test(t)){replayLastTrick();return}
  if(/\b(recolher|recolhe)\b/.test(t)){read(tr('As vazas são recolhidas automaticamente.'));return}
  if(/\b(proxima mao|nova partida)\b/.test(t)&&['hand_end','match_end'].includes(state.phase)){api('next');return}
  if(/\b(pontuacao|resultado)\b/.test(t)){read(scoreText());return}
@@ -293,7 +295,15 @@ lastOpponentLine.textContent=tr('O adversário ainda não jogou.');
 const lastOpponentButton=document.createElement('button');
 lastOpponentButton.type='button';lastOpponentButton.textContent=tr('Ouvir última carta do adversário');lastOpponentButton.disabled=true;
 lastOpponentButton.onclick=()=>{if(lastOpponentCard)read(phrase('opponentPlayed','O teu adversário jogou ')+label(lastOpponentCard)+'.');};
-$('casinoSurface').after(lastOpponentLine,lastOpponentButton);
+const replayTrickButton=document.createElement('button');
+replayTrickButton.type='button';replayTrickButton.textContent=tr('Ouvir última vaza');replayTrickButton.disabled=true;
+function replayLastTrick(){
+ const trick=state?.last_trick;
+ if(!trick?.cards?.length){read(tr('Ainda não há uma vaza concluída.'));return;}
+ read(tr('Última vaza: ')+trick.cards.map(played).join(' ')+' '+(trick.winner===state.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.')));
+}
+replayTrickButton.onclick=replayLastTrick;
+$('casinoSurface').after(lastOpponentLine,lastOpponentButton,replayTrickButton);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 // Explicit opt-in, scoped to the foreground table. Never steal focus in automatic mode.
 let recognitionMode=null,nextAutoAt=0,autoErrors=0,autoBlocked=false;
@@ -320,6 +330,7 @@ function autoEligible(){
 function autoCommandAllowed(t){
  // Never interpret TalkBack reading a bare card as a request to play.
  if(pendingCard)return /^(sim|confirmo|confirmar|nao|cancelar|cancela)$/.test(t);
+ if(/^(?:repetir|ouvir|ler) ultima (?:vaza|baza)$/.test(t))return true;
  if(/^(as minhas cartas|minhas cartas|ler cartas|ouvir cartas|trunfo|pontuacao|resultado|monte|vez|mesa|proxima mao|nova partida)$/.test(t))return true;
  return /^(?:jogar|joga)(?: o| a)? (?:as|rei|valete|dama|sete|seis|cinco|quatro|tres|dois|[2-7]) de (?:copas|ouros|espadas|paus)$/.test(t);
 }
