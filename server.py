@@ -221,35 +221,44 @@ def tally_form_id():
     match=re.fullmatch(r'https://tally\.so/r/([A-Za-z0-9]+)',os.environ.get('BISCA_FEEDBACK_FORM_URL','').strip())
     return match.group(1) if match else None
 
-def tally_admin_ready():
-    return bool(tally_form_id() and os.environ.get('BISCA_TALLY_API_KEY') and
-        re.fullmatch(r'[0-9]{4}',os.environ.get('BISCA_ADMIN_PIN','')) and
-        len(os.environ.get('BISCA_ADMIN_ENROLLMENT',''))>=24 and
+def admin_ready():
+    return (len(os.environ.get('BISCA_ADMIN_ENROLLMENT',''))>=24 and
         len(os.environ.get('BISCA_ADMIN_COOKIE_SECRET',''))>=32)
 
-def signing_key():
-    # A PIN change or rotation of either secret revokes every existing credential.
-    return hmac.digest(os.environ['BISCA_ADMIN_COOKIE_SECRET'].encode(),
-        ('bisca-admin-v1:'+os.environ['BISCA_ADMIN_ENROLLMENT']+':'+os.environ['BISCA_ADMIN_PIN']).encode(),'sha256')
+def tally_admin_ready():
+    return bool(admin_ready() and tally_form_id() and os.environ.get('BISCA_TALLY_API_KEY'))
 
-def make_admin_token(kind,device_id,ttl):
-    payload='.'.join((kind,device_id,str(int(time.time())+ttl),secrets.token_urlsafe(24)))
+def signing_key():
+    # Rotation of either secret revokes every existing credential.
+    return hmac.digest(os.environ['BISCA_ADMIN_COOKIE_SECRET'].encode(),
+        ('bisca-admin-v2:'+os.environ['BISCA_ADMIN_ENROLLMENT']).encode(),'sha256')
+
+def pin_verifier(device_id,pin):
+    # The verifier is keyed by a secret held only by the server, and bound
+    # to the random device ID. A stolen device cookie alone cannot reveal PINs
+    # through offline enumeration. The signature authenticates the verifier.
+    return hmac.new(signing_key(),('pin-v2:'+device_id+':'+pin).encode(),hashlib.sha256).hexdigest()
+
+def make_admin_token(kind,device_id,ttl,verifier=''):
+    payload='.'.join((kind,device_id,str(int(time.time())+ttl),secrets.token_urlsafe(24),verifier))
     return payload+'.'+hmac.new(signing_key(),payload.encode(),hashlib.sha256).hexdigest()
 
 def verify_admin_token(value,kind):
-    if not tally_admin_ready() or not isinstance(value,str) or len(value)>280: return None
+    if not admin_ready() or not isinstance(value,str) or len(value)>400: return None
     parts=value.split('.')
-    if len(parts)!=5: return None
-    token_kind,device,expiry,nonce,signature=parts
+    if len(parts)!=6: return None
+    token_kind,device,expiry,nonce,verifier,signature=parts
     if token_kind!=kind or not re.fullmatch(r'[A-Za-z0-9_-]{20,50}',device) or not re.fullmatch(r'[A-Za-z0-9_-]{20,50}',nonce) or not re.fullmatch(r'[0-9]{1,12}',expiry): return None
-    if int(expiry)<=time.time(): return None
-    expected=hmac.new(signing_key(),'.'.join(parts[:4]).encode(),hashlib.sha256).hexdigest()
+    if kind=='device' and not re.fullmatch(r'[0-9a-f]{64}',verifier): return None
+    if kind=='session' and verifier: return None
+    if not re.fullmatch(r'[0-9a-f]{64}',signature) or int(expiry)<=time.time(): return None
+    expected=hmac.new(signing_key(),'.'.join(parts[:5]).encode(),hashlib.sha256).hexdigest()
     if not secrets.compare_digest(expected,signature): return None
     with ADMIN_LOCK:
         for key,until in list(ADMIN_REVOKED.items()):
             if until<=time.time(): del ADMIN_REVOKED[key]
         if nonce in ADMIN_REVOKED: return None
-    return (device,int(expiry),nonce)
+    return (device,int(expiry),nonce,verifier)
 
 def admin_cookie(name,value,ttl):
     return f'{name}={value}; Path=/; Max-Age={ttl}; Secure; HttpOnly; SameSite=Strict'
@@ -262,7 +271,7 @@ def reserve_enroll_attempt():
         ADMIN_ENROLL_ATTEMPTS.append(now)
         return True
 
-def check_admin_pin(device,supplied):
+def check_admin_pin(device,supplied,verifier):
     now=time.monotonic()
     with ADMIN_LOCK:
         for key,record in list(ADMIN_FAILURES.items()):
@@ -270,7 +279,7 @@ def check_admin_pin(device,supplied):
         count,until,_=ADMIN_FAILURES.get(device,(0,0,now))
         if now<until: return 429,'Aguarda '+str(max(1,int(until-now+0.999)))+' segundos antes de tentar novamente.'
         if count>=20: count=0
-        if isinstance(supplied,str) and re.fullmatch(r'[0-9]{4}',supplied) and secrets.compare_digest(os.environ['BISCA_ADMIN_PIN'],supplied):
+        if isinstance(supplied,str) and re.fullmatch(r'[0-9]{4}',supplied) and secrets.compare_digest(verifier,pin_verifier(device,supplied)):
             ADMIN_FAILURES.pop(device,None)
             return 200,''
         count+=1
@@ -331,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200,{'url':url if re.fullmatch(r'https://tally\.so/r/[A-Za-z0-9]+',url) else None})
         elif path=='/private-feedback-config':
             device,session=self.credentials()
-            self.send(200,{'ready':tally_admin_ready(),'enrolled':bool(device),'authorized':bool(session),'dashboard':'https://tally.so/forms/'+tally_form_id() if tally_form_id() else None})
+            self.send(200,{'ready':admin_ready(),'messagesReady':tally_admin_ready(),'enrolled':bool(device),'authorized':bool(session),'dashboard':'https://tally.so/forms/'+tally_form_id() if tally_form_id() else None})
         elif path=='/health': self.send(200,{'ok':True})
         else: self.send(404,{'error':'Página não encontrada.'})
     def do_POST(self):
@@ -343,8 +352,8 @@ class Handler(BaseHTTPRequestHandler):
             if action in ('admin_enroll','admin_login','admin_logout','admin_forget','tally_feedback_list'):
                 if self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
                     self.send(415,{'error':'Pedido inválido.'}); return
-                if not tally_admin_ready():
-                    self.send(503,{'error':'A consulta integrada aguarda configuração privada.'}); return
+                if not admin_ready():
+                    self.send(503,{'error':'A autorização privada aguarda configuração.'}); return
                 device,session=self.credentials()
                 if action=='admin_enroll':
                     if not reserve_enroll_attempt():
@@ -352,12 +361,18 @@ class Handler(BaseHTTPRequestHandler):
                     supplied=data.get('enrollment')
                     if not isinstance(supplied,str) or len(supplied)>512 or not secrets.compare_digest(supplied.encode(),os.environ['BISCA_ADMIN_ENROLLMENT'].encode()):
                         self.send(403,{'error':'Código de autorização incorreto.'}); return
-                    token=make_admin_token('device',secrets.token_urlsafe(24),ADMIN_DEVICE_TTL)
+                    if device:
+                        self.send(409,{'error':'Este navegador já está autorizado. Retira primeiro a autorização para definir outro PIN.'}); return
+                    pin=data.get('pin')
+                    if not isinstance(pin,str) or not re.fullmatch(r'[0-9]{4}',pin) or pin!=data.get('confirmation'):
+                        self.send(400,{'error':'Escolhe um PIN de quatro algarismos e confirma-o.'}); return
+                    device_id=secrets.token_urlsafe(24)
+                    token=make_admin_token('device',device_id,ADMIN_DEVICE_TTL,pin_verifier(device_id,pin))
                     self.send(200,{'ok':True},cookies=(admin_cookie(ADMIN_DEVICE_COOKIE,token,ADMIN_DEVICE_TTL),admin_cookie(ADMIN_SESSION_COOKIE,'',0))); return
                 if not device:
                     self.send(403,{'error':'Este navegador não está autorizado.'}); return
                 if action=='admin_login':
-                    code,error=check_admin_pin(device[0],data.get('pin'))
+                    code,error=check_admin_pin(device[0],data.get('pin'),device[3])
                     if code!=200: self.send(code,{'error':error}); return
                     token=make_admin_token('session',device[0],ADMIN_SESSION_TTL)
                     self.send(200,{'ok':True},cookies=(admin_cookie(ADMIN_SESSION_COOKIE,token,ADMIN_SESSION_TTL),)); return
@@ -371,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200,{'ok':True},cookies=cookies); return
                 if not session:
                     self.send(403,{'error':'A sessão privada terminou. Introduz o PIN.'}); return
+                if not tally_admin_ready():
+                    self.send(503,{'error':'A conta Tally ainda não está ligada à Bisca.'}); return
                 page=data.get('page',1)
                 if type(page) is not int or not 1<=page<=10000:
                     self.send(400,{'error':'Página inválida.'}); return
@@ -446,5 +463,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
     ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
+
 
 
