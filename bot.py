@@ -2,8 +2,8 @@
 from math import comb
 import expert
 
-LEVELS = ('easy', 'medium', 'hard', 'expert')
-LEVEL_NAMES = {'easy': 'Fácil', 'medium': 'Médio', 'hard': 'Difícil', 'expert': 'Especialista'}
+LEVELS = ('learning', 'easy', 'medium', 'hard', 'expert')
+LEVEL_NAMES = {'learning': 'Aprendizagem', 'easy': 'Fácil', 'medium': 'Médio', 'hard': 'Difícil', 'expert': 'Especialista'}
 
 def choose(legal, table, trump, hand, seen, exposed, stock_count, opponent_count, level, rng, suits, ranks, points):
     """Não recebe o estado da mesa, a mão rival ou as cartas do monte.
@@ -11,7 +11,7 @@ def choose(legal, table, trump, hand, seen, exposed, stock_count, opponent_count
     """
     if not legal:
         raise ValueError('Sem jogada legal.')
-    if level == 'easy':
+    if level in ('easy', 'learning'):
         return rng.choice(legal)
     def split(c):
         s, r = c.split(':')
