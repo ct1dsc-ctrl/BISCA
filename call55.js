@@ -10,6 +10,20 @@ const translationButton=document.createElement('button');translationButton.type=
 const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
 $('callEnd').after(translationButton,translationNote);
 const status=t=>{const el=$('callStatus'),out=tr(t),incoming=t.startsWith('O adversário quer iniciar uma chamada.');el.classList.toggle('incoming-call',incoming);el.setAttribute('aria-live',incoming?'assertive':'polite');if(el.textContent!==out){el.textContent=out;if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}}};
+let incomingKey=null;
+const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#fff;color:#111;padding:24px;border:3px solid #333;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
+const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
+const accept=document.createElement('button');accept.type='button';
+incomingBox.append(incomingIcon,accept);document.body.append(incomingBox);
+function showIncoming(which,key){
+ if(!which){incomingBox.hidden=true;incomingKey=null;return;}
+ if(incomingKey===key)return;
+ incomingKey=key;incomingIcon.textContent=which==='video'?'🎥':'☎';
+ accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
+ accept.onclick=()=>{showIncoming(null);start(which);};
+ incomingBox.hidden=false;
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)incomingIcon.animate([{opacity:1},{opacity:0},{opacity:1},{opacity:0},{opacity:1}],{duration:1200,iterations:1});
+}
 const supported=()=>!!(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
 const translationSupported=()=>!!(window.Translator&&window.SpeechRecognition?.available&&window.SpeechRecognition?.install&&window.speechSynthesis);
 async function request(action,extra={},auth=session){
@@ -47,7 +61,7 @@ function stopTranslation(){
  translationButton.textContent=tr('Ativar tradução');translationNote.hidden=true;
 }
 function release(){
- gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
+ showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
  if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
  local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
 }
@@ -109,7 +123,9 @@ async function process(data){
  if(!data||!session||!state)return;
  const modes=data.modes,g=gen;
  if(!mode){
-  status(modes[1-state.seat]?'O adversário quer iniciar uma chamada. Escolhe voz ou vídeo para aceitar.':'Sem chamada');
+  const incoming=modes[1-state.seat];
+  showIncoming(incoming,incoming?session.room+':'+data.epoch+':'+incoming:null);
+  status(incoming?'O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Usa o botão Aceitar.':'Sem chamada');
   return;
  }
  if(data.epoch!==epoch){closePeer();epoch=data.epoch;ack=0;failed=false;}
@@ -144,6 +160,9 @@ async function poll(){
  catch{if(mode&&g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}}
  finally{busyPoll=false}
 }
+$('callAudio').textContent='☎';$('callAudio').setAttribute('aria-label',tr('Iniciar chamada de voz'));
+$('callVideo').textContent='🎥';$('callVideo').setAttribute('aria-label',tr('Iniciar videochamada'));
+const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
 $('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
 $('callListen').onclick=()=>{remote.muted=!remote.muted;remote.play().catch(()=>{});updateButtons();};

@@ -182,6 +182,8 @@ function render(previous){
  if(!sameHand&&s.difficulty)parts.push(tr('Estás a jogar contra o computador, nível {level}.',{level:tr(difficultyNames[s.difficulty])}));
  // The last completed trick can have disappeared between two polls.
  // Cards are unique within each hand; do not announce a card again on the next poll.
+ replayTrickButton.disabled=!s.last_trick?.cards?.length;
+ adviceButton.hidden=s.difficulty!=='learning';adviceButton.disabled=!s.legal?.length;
  const completed=s.last_trick&&s.last_trick.event!==lastTrickEvent;
  const candidates=[...(completed?(s.last_trick.cards||[]):[]),...s.table];
  for(const t of candidates){
@@ -262,6 +264,8 @@ function normalizeVoiceCommand(raw){
 function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
  if(automatic&&!autoCommandAllowed(t))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say(tr('Diz sim para confirmar ou não para cancelar.'));return}
+ if(t==='pedir conselho'&&state.difficulty==='learning'){askAdvice();return;}
+ if(/^(?:(?:repetir|ouvir|ler) )?ultima (?:vaza|baza)$/.test(t)){replayLastTrick();return}
  if(/\b(recolher|recolhe)\b/.test(t)){read(tr('As vazas são recolhidas automaticamente.'));return}
  if(/\b(proxima mao|nova partida)\b/.test(t)&&['hand_end','match_end'].includes(state.phase)){api('next');return}
  if(/\b(pontuacao|resultado)\b/.test(t)){read(scoreText());return}
@@ -293,7 +297,26 @@ lastOpponentLine.textContent=tr('O adversário ainda não jogou.');
 const lastOpponentButton=document.createElement('button');
 lastOpponentButton.type='button';lastOpponentButton.textContent=tr('Ouvir última carta do adversário');lastOpponentButton.disabled=true;
 lastOpponentButton.onclick=()=>{if(lastOpponentCard)read(phrase('opponentPlayed','O teu adversário jogou ')+label(lastOpponentCard)+'.');};
-$('casinoSurface').after(lastOpponentLine,lastOpponentButton);
+const replayTrickButton=document.createElement('button');
+replayTrickButton.type='button';replayTrickButton.textContent=tr('Ouvir última vaza');replayTrickButton.disabled=true;
+function replayLastTrick(){
+ const trick=state?.last_trick;
+ if(!trick?.cards?.length){read(tr('Ainda não há uma vaza concluída.'));return;}
+ read(tr('Última vaza: ')+trick.cards.map(played).join(' ')+' '+(trick.winner===state.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.')));
+}
+replayTrickButton.onclick=replayLastTrick;
+const adviceButton=document.createElement('button');adviceButton.type='button';adviceButton.hidden=true;adviceButton.textContent=tr('Pedir conselho');adviceButton.onclick=askAdvice;
+function askAdvice(){
+ if(state?.difficulty!=='learning'||!state.legal?.length)return;
+ const ranks=['2','3','4','5','6','D','V','R','7','A'],points=[0,0,0,0,0,2,3,4,10,11];
+ const split=c=>c.split(':'),rank=c=>ranks.indexOf(split(c)[1]),value=c=>points[rank(c)],cost=c=>value(c)+.18*rank(c)+(split(c)[0]===state.trump?5:0);
+ const lead=state.table?.[0]?.card;
+ const wins=lead?state.legal.filter(c=>split(c)[0]===split(lead)[0]?rank(c)>rank(lead):split(c)[0]===state.trump):[];
+ const pool=wins.length?wins:state.legal;
+ const card=[...pool].sort((a,b)=>cost(a)-cost(b))[0];
+ read(tr('Sugestão: ')+label(card)+'. '+tr(state.legal.length===1?'É a única carta permitida.':wins.length?'Permite ganhar a vaza com menor custo.':'Poupa cartas de maior valor e trunfos quando possível.'));
+}
+$('casinoSurface').after(lastOpponentLine,lastOpponentButton,replayTrickButton,adviceButton);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 // Explicit opt-in, scoped to the foreground table. Never steal focus in automatic mode.
 let recognitionMode=null,nextAutoAt=0,autoErrors=0,autoBlocked=false;
@@ -318,8 +341,10 @@ function autoEligible(){
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
+ if(t==='pedir conselho'&&state?.difficulty==='learning')return true;
  // Never interpret TalkBack reading a bare card as a request to play.
  if(pendingCard)return /^(sim|confirmo|confirmar|nao|cancelar|cancela)$/.test(t);
+ if(/^(?:repetir|ouvir|ler) ultima (?:vaza|baza)$/.test(t))return true;
  if(/^(as minhas cartas|minhas cartas|ler cartas|ouvir cartas|trunfo|pontuacao|resultado|monte|vez|mesa|proxima mao|nova partida)$/.test(t))return true;
  return /^(?:jogar|joga)(?: o| a)? (?:as|rei|valete|dama|sete|seis|cinco|quatro|tres|dois|[2-7]) de (?:copas|ouros|espadas|paus)$/.test(t);
 }
@@ -388,13 +413,13 @@ $('voice').onclick=()=>startVoice(false);$('voiceConfirm').onclick=()=>startVoic
 $('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{clearVoiceConfirmation();stopVoice();});
 // Keep the difficulty selection in the lobby, with native, individually focusable buttons.
 const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
-const difficultyNames={easy:'fácil',medium:'médio',hard:'difícil',expert:'especialista'};
+const difficultyNames={learning:'aprendizagem',easy:'fácil',medium:'médio',hard:'difícil',expert:'especialista'};
 const storedDifficulty=saved('bisca-bot-difficulty');
 let botDifficulty=Object.hasOwn(difficultyNames,storedDifficulty)?storedDifficulty:'medium';
-const botPanel=document.createElement('fieldset');botPanel.hidden=true;
+const botPanel=document.createElement('fieldset');botPanel.id='botSetup';botPanel.hidden=true;
 const botLegend=document.createElement('legend');botLegend.textContent=tr('Escolhe a dificuldade do jogador virtual');
 botPanel.append(botLegend);
-const botChoices=document.createElement('div');botChoices.className='toolbar';botPanel.append(botChoices);
+const botChoices=document.createElement('div');botChoices.className='toolbar bot-difficulty-choices';botPanel.append(botChoices);
 const botButtons={};
 function selectBotDifficulty(level,notify=false){
  botDifficulty=level;
@@ -405,12 +430,12 @@ for(const [level,name] of Object.entries(difficultyNames)){
  const button=document.createElement('button');button.type='button';button.textContent=tr('Nível ')+tr(name);
  button.onclick=()=>selectBotDifficulty(level,true);botButtons[level]=button;botChoices.append(button);
 }
-const botActions=document.createElement('div');botActions.className='toolbar';botActions.style.marginTop='.5rem';botPanel.append(botActions);
-const botStart=document.createElement('button');botStart.type='button';botStart.textContent=tr('Iniciar partida contra o computador');
-const botCancel=document.createElement('button');botCancel.type='button';botCancel.textContent=tr('Cancelar escolha de dificuldade');
+const botActions=document.createElement('div');botActions.className='bot-start-actions';botPanel.append(botActions);
+const botStart=document.createElement('button');botStart.type='button';botStart.id='botStart';botStart.textContent=tr('Iniciar partida contra o computador');
+const botCancel=document.createElement('button');botCancel.type='button';botCancel.id='botCancel';botCancel.textContent=tr('Cancelar escolha de dificuldade');
 botActions.append(botStart,botCancel);
 legacyDifficulty.hidden=true;document.querySelector('label[for="difficulty"]').hidden=true;
-botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');
+botLauncher.after(botPanel);botLauncher.setAttribute('aria-expanded','false');botLauncher.setAttribute('aria-controls',botPanel.id);
 selectBotDifficulty(botDifficulty);
 function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
 botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};

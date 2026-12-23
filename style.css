@@ -210,3 +210,14 @@ header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;mar
 #startGame,#create,#createBot,#next{background:#17603d;color:#fff}#openMenu,#openHelp,#rememberDevice{background:#76520b;color:#fff}#callAudio,#callVideo{background:#174b86;color:#fff}
 #callMedia:not([hidden]){position:fixed;right:.5rem;bottom:.5rem;z-index:20;width:min(29vw,180px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
 #callStatus.incoming-call{background:#ffe08a;color:#302000;font-size:1.2rem;font-weight:800;padding:.8rem;border:3px solid #805000;border-radius:.5rem}
+
+/* 5.8: clear, high-contrast primary action immediately after difficulty choices. */
+#botSetup{border:2px solid #c5a85c;border-radius:.8rem;padding:1rem;margin:.75rem 0;background:#f8f6ec;min-width:0;color:#12251b}
+#botSetup legend{font-weight:750;color:#123d2c;padding:0 .4rem}
+#botSetup .bot-difficulty-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+#botSetup .bot-difficulty-choices button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:52px;background:#fff;color:#123d2c;border:2px solid #17603d}
+#botSetup .bot-difficulty-choices button[aria-pressed=true]{background:#17603d;color:white;border:3px solid #123d2c;font-weight:800;box-shadow:0 0 0 2px #d5b77b}
+#botSetup .bot-start-actions{display:grid;gap:.65rem;margin-top:1rem}
+#botStart{display:block;width:100%;min-height:64px;padding:.9rem 1rem;background:#efcf74;color:#162a20;border:3px solid #164d37;border-radius:.65rem;font-size:1.12rem;font-weight:850;box-shadow:0 3px 0 #164d37;white-space:normal;overflow-wrap:anywhere}
+#botStart:focus-visible,#botCancel:focus-visible,#botSetup .bot-difficulty-choices button:focus-visible{outline:3px solid #b54a00;outline-offset:3px}
+#botCancel{justify-self:start;background:#fff;color:#164d37;border:2px solid #164d37;font-weight:600}

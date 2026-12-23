@@ -19,31 +19,50 @@ vibrationCheck.onchange=()=>{vibrationEnabled=vibrationCheck.checked;try{localSt
 function vibrate(pattern){if(vibrationEnabled&&navigator.vibrate)try{navigator.vibrate(pattern)}catch{}}
 
  // Independent, original quiet instrumental loop, only during active play.
- const musicLabel=document.createElement('label');musicLabel.className='check';
- const musicCheck=document.createElement('input');musicCheck.type='checkbox';musicCheck.id='backgroundMusic';
- musicLabel.append(musicCheck,document.createTextNode(' Música de fundo'));$('settingsMenu').append(musicLabel);
- try{musicCheck.checked=localStorage.getItem('bisca-music')!=='0'}catch{musicCheck.checked=true}
+ const musicButtons=[$('backgroundMusicMenu'),$('backgroundMusicGame')];
+ let musicEnabled=true;try{musicEnabled=localStorage.getItem('bisca-music')!=='0'}catch{}
+ const musicLabels={'pt-PT':['Música de fundo','ligada','desligada'],en:['Background music','on','off'],es:['Música de fondo','activada','desactivada'],fr:['Musique de fond','activée','désactivée'],de:['Hintergrundmusik','an','aus'],ja:['BGM','オン','オフ'],'zh-CN':['背景音乐','开启','关闭'],ar:['موسيقى الخلفية','مفعّلة','متوقفة'],it:['Musica di sottofondo','attiva','disattivata'],pl:['Muzyka w tle','włączona','wyłączona']};
+ function renderMusicButtons(){const [label,on,off]=musicLabels[document.documentElement.lang]||musicLabels['pt-PT'];musicButtons.forEach(b=>{b.textContent=label+': '+(musicEnabled?on:off);b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(musicEnabled));});}
+ renderMusicButtons();document.addEventListener('bisca:language',renderMusicButtons);
  let musicContext=null,musicGain=null,musicTimer=null,musicPlaying=false,musicStep=0;
  const musicNotes=[261.63,329.63,392,329.63,220,261.63,329.63,261.63,174.61,261.63,349.23,261.63,196,293.66,392,293.66];
  function stopMusic(){if(musicTimer!==null)clearInterval(musicTimer);musicTimer=null;if(musicGain&&musicContext)musicGain.gain.setTargetAtTime(0,musicContext.currentTime,.025);}
- function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicCheck.checked||document.hidden)return;
+ function musicTick(){if(!musicContext||musicContext.state!=='running'||!musicPlaying||!musicEnabled||document.hidden)return;
  const t=musicContext.currentTime,o=musicContext.createOscillator(),g=musicContext.createGain();
  o.type='sine';o.frequency.value=musicNotes[musicStep++%musicNotes.length];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.018,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+1.25);o.connect(g);g.connect(musicGain);o.start(t);o.stop(t+1.3);}
- function syncMusic(){if(!musicPlaying||!musicCheck.checked||document.hidden){stopMusic();return;}try{
+ function syncMusic(){if(!musicPlaying||!musicEnabled||document.hidden){stopMusic();return;}try{
  if(!musicContext){musicContext=new (window.AudioContext||window.webkitAudioContext)();musicGain=musicContext.createGain();musicGain.gain.value=0;musicGain.connect(musicContext.destination);}
  if(musicContext.state==='suspended')musicContext.resume().catch(()=>{});
  musicGain.gain.setTargetAtTime(.55,musicContext.currentTime,.05);
  if(musicTimer===null){musicTick();musicTimer=setInterval(musicTick,900);}
  }catch{}}
- musicCheck.onchange=()=>{try{localStorage.setItem('bisca-music',musicCheck.checked?'1':'0')}catch{}syncMusic();};
+ musicButtons.forEach(button=>button.addEventListener('click',()=>{musicEnabled=!musicEnabled;try{localStorage.setItem('bisca-music',musicEnabled?'1':'0')}catch{}renderMusicButtons();syncMusic();}));
  document.addEventListener('bisca:state',e=>{musicPlaying=e.detail.current?.phase==='play';syncMusic();});
  document.addEventListener('bisca:return-home',()=>{musicPlaying=false;stopMusic();});
  document.addEventListener('visibilitychange',syncMusic);
  document.addEventListener('click',syncMusic,true);
  document.addEventListener('keydown',syncMusic,true);
 
+const profileLabel=document.createElement('label');
+const profileSelect=document.createElement('select');
+profileSelect.id='soundProfile';
+profileLabel.htmlFor=profileSelect.id;
+const profileNames={'pt-PT':['Perfil sonoro','Completo','Discreto','Essencial'],en:['Sound profile','Full','Quiet','Essential'],es:['Perfil sonoro','Completo','Discreto','Esencial'],fr:['Profil sonore','Complet','Discret','Essentiel'],de:['Klangprofil','Vollständig','Leise','Wesentlich'],it:['Profilo sonoro','Completo','Discreto','Essenziale'],pl:['Profil dźwięku','Pełny','Cichy','Podstawowy'],ja:['サウンド設定','すべて','控えめ','必要のみ'],'zh-CN':['声音模式','完整','安静','必要'],ar:['نمط الصوت','كامل','هادئ','أساسي']};
+let soundProfile='full';
+try{const saved=localStorage.getItem('bisca-sound-profile');if(['full','quiet','essential'].includes(saved))soundProfile=saved;}catch{}
+function renderProfile(){
+ const names=profileNames[document.documentElement.lang]||profileNames['pt-PT'];
+ profileLabel.textContent=names[0];
+ profileSelect.replaceChildren();
+ ['full','quiet','essential'].forEach((value,i)=>{const option=document.createElement('option');option.value=value;option.textContent=names[i+1];profileSelect.append(option);});
+ profileSelect.value=soundProfile;
+}
+$('settingsMenu').append(profileLabel,profileSelect);
+renderProfile();
+document.addEventListener('bisca:language',renderProfile);
+profileSelect.addEventListener('change',()=>{soundProfile=profileSelect.value;try{localStorage.setItem('bisca-sound-profile',soundProfile)}catch{}});
 let ctx=null;
-function effectVolume(){try{return Math.max(0,Math.min(1,Number(localStorage.getItem('bisca-effects-volume')??80)/100))}catch{return .8}}
+function effectVolume(){try{return Math.max(0,Math.min(1,Number(localStorage.getItem('bisca-effects-volume')??80)/100*(soundProfile==='quiet'?.5:1)))}catch{return .8}}
 function audio(){if(!enabled||effectVolume()===0)return null;try{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}catch{return null}}
 document.addEventListener('pointerdown',()=>{if(enabled)audio()},{once:true});
 document.addEventListener('keydown',()=>{if(enabled)audio()},{once:true});
@@ -114,6 +133,7 @@ function cue(type){
  if(type==='card')vibrate(45);
  if(type==='win')vibrate([90,65,90,65,150]);
  if(type==='lose')vibrate([170,100,170]);
+ if(soundProfile==='essential'&&['start','dice','win','lose','draw'].includes(type))return;
  ready(()=>{
   if(type==='start'){
    [392,494,587,659,587,784,659,523].forEach((f,i)=>{tone(f,i*.16,.23,'triangle',.083);tone(f/2,i*.16,.25,'sine',.035)});
@@ -138,6 +158,7 @@ document.addEventListener('bisca:animal',e=>{
  for(const isWinner of [!won,won]){const face=document.createElement('span');face.className='trick-animal '+(isWinner?'monkey':'lion');face.textContent=isWinner?'🐵😄':'🦁😠';animal.append(face);}
  $('board').append(animal);
  setTimeout(()=>animal.remove(),550);
+ if(soundProfile==='essential')return;
  ready(()=>{
   if(won){[560,430,650,490,580].forEach((f,i)=>{tone(f,i*.09,.07,'triangle',.065);noiseImpact(i*.09,.075,1400,.09);});}
   else{[110,88,68].forEach((f,i)=>{tone(f,i*.11,.19,'sawtooth',.060);noiseImpact(i*.11,.19,340,.16,'lowpass');});}
