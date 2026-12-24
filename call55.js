@@ -11,7 +11,7 @@ const translationNote=document.createElement('p');translationNote.setAttribute('
 $('callEnd').after(translationButton,translationNote);
 const status=t=>{const el=$('callStatus'),out=tr(t),incoming=t.startsWith('O adversário quer iniciar uma chamada.');el.classList.toggle('incoming-call',incoming);el.setAttribute('aria-live',incoming?'assertive':'polite');if(el.textContent!==out){el.textContent=out;if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}}};
 let incomingKey=null,ending=false,finalStatus='Sem chamada';
-const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#fff;color:#111;padding:24px;border:3px solid #333;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
+const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#173c4c;color:#fff4ce;padding:24px;border:3px solid #d5b77b;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
 incomingBox.append(incomingIcon,accept);document.body.append(incomingBox);
@@ -22,6 +22,7 @@ function showIncoming(which,key){
  accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
  accept.onclick=()=>{showIncoming(null);start(which,Number(key.split(':')[1]));};
  incomingBox.hidden=false;
+ incomingBox.setAttribute('role','region');incomingBox.setAttribute('aria-label',accept.textContent);
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)incomingIcon.animate([{opacity:1},{opacity:0},{opacity:1},{opacity:0},{opacity:1}],{duration:1200,iterations:1});
 }
 const supported=()=>!!(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
