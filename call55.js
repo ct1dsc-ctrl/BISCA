@@ -10,7 +10,7 @@ const translationButton=document.createElement('button');translationButton.type=
 const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
 $('callEnd').after(translationButton,translationNote);
 const status=t=>{const el=$('callStatus'),out=tr(t),incoming=t.startsWith('O adversário quer iniciar uma chamada.');el.classList.toggle('incoming-call',incoming);el.setAttribute('aria-live',incoming?'assertive':'polite');if(el.textContent!==out){el.textContent=out;if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}}};
-let incomingKey=null;
+let incomingKey=null,ending=false,finalStatus='Sem chamada';
 const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#fff;color:#111;padding:24px;border:3px solid #333;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
@@ -20,7 +20,7 @@ function showIncoming(which,key){
  if(incomingKey===key)return;
  incomingKey=key;incomingIcon.textContent=which==='video'?'🎥':'☎';
  accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
- accept.onclick=()=>{showIncoming(null);start(which);};
+ accept.onclick=()=>{showIncoming(null);start(which,Number(key.split(':')[1]));};
  incomingBox.hidden=false;
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)incomingIcon.animate([{opacity:1},{opacity:0},{opacity:1},{opacity:0},{opacity:1}],{duration:1200,iterations:1});
 }
@@ -40,6 +40,7 @@ function closePeer(){
  pending=[];cameraSender=null;offered=false;remote.srcObject=null;remote.muted=false;stopTranslation();
 }
 function updateButtons(){
+ $('callAudio').disabled=$('callVideo').disabled=ending||joining;
  $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
  $('callEnd').hidden=!mode&&!joining;
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
@@ -66,19 +67,19 @@ function release(){
  local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
 }
 async function end(silent=false){
- const auth=callSession||session;release();if(!silent)status('Sem chamada');
- if(auth)try{await request('call_leave',{},auth)}catch{}
+ const auth=callSession||session;ending=true;release();finalStatus='Chamada terminada.';if(!silent)status(finalStatus);
+ try{if(auth)await request('call_leave',{},auth)}catch{status('Não foi possível confirmar o fim da chamada.')}finally{ending=false;updateButtons()}
 }
-async function start(which){
- if(mode||joining||!session||state?.difficulty||!supported())return;
- joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
+async function start(which,accept_epoch=null){
+ if(mode||joining||ending||!session||state?.difficulty||!supported())return;
+ finalStatus='Sem chamada';joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
  try{
   // Only an explicit click starts the microphone/camera.
   const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
   stream=media;mode=which;window.biscaCallActive=true;stopVoice();local.srcObject=media;local.play().catch(()=>{});
   status('À espera de aceitação do adversário.');
-  const result=await request('call_join',{mode},auth);
+  const result=await request('call_join',{mode,accept_epoch},auth);
   if(g!==gen)return;
   joining=false;await process(result);updateButtons();
  }catch{if(g===gen){release();status('Não foi possível ligar a chamada. Podes continuar a jogar.');try{await request('call_leave',{},auth)}catch{}}}
@@ -125,13 +126,18 @@ async function process(data){
  if(!mode){
   const incoming=modes[1-state.seat];
   showIncoming(incoming,incoming?session.room+':'+data.epoch+':'+incoming:null);
-  status(incoming?'O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Usa o botão Aceitar.':'Sem chamada');
+  status(incoming?'O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Usa o botão Aceitar.':finalStatus);
   return;
  }
  if(data.epoch!==epoch){closePeer();epoch=data.epoch;ack=0;failed=false;}
  if(modes[state.seat]!==mode){
   // If the server expired our heartbeat, do not silently reopen the microphone or call.
-  release();status('Não foi possível ligar a chamada. Podes continuar a jogar.');return;
+  const restore=$('callPanel').contains(document.activeElement);
+  release();finalStatus=data.ended_by===1-state.seat?'Chamada terminada pelo adversário.':'A chamada terminou.';
+  status(finalStatus);
+  if(restore)$('callAudio').focus({preventScroll:true});
+  if(modes[1-state.seat])showIncoming(modes[1-state.seat],session.room+':'+data.epoch+':'+modes[1-state.seat]);
+  return;
  }
  if(!modes[1-state.seat]){status('À espera de aceitação do adversário.');return;}
  setupPeer();const pc=peer;
@@ -154,7 +160,7 @@ async function process(data){
  }
 }
 async function poll(){
- if(busyPoll||joining||!session||!state||state.difficulty||state.phase==='waiting'||$('callPanel').hidden)return;
+ if(busyPoll||ending||joining||!session||!state||state.difficulty||state.phase==='waiting'||$('callPanel').hidden)return;
  busyPoll=true;const g=gen,auth={...session};
  try{const data=await request('call_poll',{epoch,ack},auth);if(g===gen&&session?.room===auth.room)await process(data);}
  catch{if(mode&&g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}}
@@ -220,7 +226,7 @@ translationButton.onclick=async()=>{
 };
 document.addEventListener('bisca:state',e=>{
  const s=e.detail.current;if(!s)return;
- if(roomKey!==s.id){release();roomKey=s.id;}
+ if(roomKey!==s.id){release();finalStatus='Sem chamada';status(finalStatus);roomKey=s.id;}
  $('callPanel').hidden=!!s.difficulty||s.phase==='waiting'||!supported();
 });
 document.addEventListener('bisca:return-home',()=>{release();roomKey=null;$('callPanel').hidden=true;});

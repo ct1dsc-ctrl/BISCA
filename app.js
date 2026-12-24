@@ -78,16 +78,18 @@ async function api(action,extra={}){
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?tr(', indisponível para jogar agora'):''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();requestCardPlay(c);}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
-function scoreText(){return (state.match_mode==='five'?tr('Jogo {n} de 5. ',{n:state.hand_no}):'')+phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
+function scoreText(){
+ if(state.match_mode.startsWith('best'))return tr('À melhor de {n}',{n:state.match_mode.slice(-1)})+'. '+tr('Vitórias')+': '+tr('Tu')+' '+state.wins[state.seat]+', '+tr('Adversário')+' '+state.wins[1-state.seat]+'.';
+ return (state.match_mode==='five'?tr('Jogo {n} de 5. ',{n:state.hand_no}):'')+phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
 function trumpText(){return phrase('trump','Trunfo: ')+ (extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(state.trump)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[state.trump]||state.trump)+'.'+(state.exposed?phrase('exposed',' Carta exposta: ')+label(state.exposed)+'.':'')}
 function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
-function stockWarning(count){return count===4?phrase('lastTrick','Penúltima baza.'):count===2?phrase('finalTrick','Última baza.'):'';}
+function stockWarning(count){return count===4?tr('Penúltima vaza antes de esgotar o monte.'):count===2?tr('Última vaza antes de esgotar o monte.'):'';}
 // Visual-only opponent representation; the server exposes the count, never the hidden cards.
 function renderCasino(s,previous){
  const opponent=$('casinoOpponent'),backs=$('casinoOpponentCards'),player=$('casinoPlayer');
  $('casinoOpponentName').textContent=s.difficulty?tr('Adversário virtual'):s.profiles?.[1-s.seat]?.name||tr('Adversário');
- opponent.dataset.turn=String(s.phase==='play'&&s.turn!==s.seat);
- player.dataset.turn=String(s.phase==='play'&&s.turn===s.seat);
+ opponent.dataset.turn=String(!s.paused&&s.phase==='play'&&s.turn!==s.seat);
+ player.dataset.turn=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const count=Number.isInteger(s.opponent_count)?Math.max(0,Math.min(9,s.opponent_count)):0;
  if(backs.childElementCount!==count){
   backs.replaceChildren(...Array.from({length:count},()=>{const back=document.createElement('span');back.className='casino-card-back';return back;}));
@@ -124,7 +126,11 @@ function showDiceResult(values,seat){
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
- const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent='Sorteio inicial';const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent='Lançar dado';b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
+ const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent=tr('Sorteio inicial');const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent=tr('Lançar dado');b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
+ if(s.phase==='dice'){
+  dicePanel.querySelector('h2').textContent=tr('Sorteio inicial');
+  if($('rollDice').textContent!==tr('Lançar dado'))$('rollDice').textContent=tr('Lançar dado');
+ }
  dicePanel.hidden=s.phase!=='dice';
  if(previous?.id===s.id&&previous.phase==='dice'){
   if(s.phase==='dice'&&s.dice_round!==previous.dice_round&&s.dice_previous)showDiceResult(s.dice_previous,s.seat);
@@ -136,17 +142,27 @@ function render(previous){
   $('board').hidden=true;
   const own=s.dice[s.seat],other=s.dice[1-s.seat];
   [own,other].forEach((v,i)=>{const f=$('diceFaces').children[i],face=v?String.fromCodePoint(0x2680+v-1):'?';if(f.textContent!==face){f.textContent=face;f.classList.remove('rolling');if(v){void f.offsetWidth;f.classList.add('rolling');}}});
-  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?'Empate: '+s.dice_previous[0]+' para ambos. Novo lançamento. ':'';
-  const message=tie+(own?'O teu dado: '+own+'. ':'')+(other?'Dado do adversário: '+other+'. ':'')+(s.can_roll?'Lança o teu dado.':'A aguardar o adversário.');
-  $('diceStatus').textContent=message;$('rollDice').disabled=!s.can_roll;announce(message);
-  if(s.can_roll&&previous?.phase!=='dice')$('rollDice').focus();
+  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?tr('Empate. Novo lançamento.')+' ':'';
+  const rival=s.profiles[1-s.seat]?.name||tr('Adversário');
+  const prompt=(s.can_roll?tr('Lança o teu dado.')+' ':'')+(!other?tr('Falta lançar o dado: {name}.',{name:rival}):'');
+  dicePanel.dataset.ready=String(s.can_roll);
+  const message=tie+prompt+(own?' '+tr('O teu dado')+': '+own+'.':'')+(other?' '+rival+': '+other+'.':'');
+  const roll=$('rollDice');
+  roll.setAttribute('aria-describedby','diceStatus');
+  roll.disabled=!s.can_roll;
+  if($('diceStatus').textContent!==message) $('diceStatus').textContent=message;
+  if(previous?.phase!=='dice'||previous.dice_round!==s.dice_round||String(previous.dice)!==String(s.dice)){
+   if(s.can_roll && (!previous?.can_roll||previous.dice_round!==s.dice_round))roll.focus();
+   announce(message,true);
+  }
+
   return;
  }
  if(previous?.phase==='dice'&&s.dice_previous){
-  const d=s.dice_previous;queueGameAnnouncement('O teu dado: '+d[s.seat]+'. Dado do adversário: '+d[1-s.seat]+'. '+(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'));
+  const d=s.dice_previous;queueGameAnnouncement(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'));
  }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
- const turn=s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(s.phase==='play'&&s.turn===s.seat);
+ const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
  const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
  const sameTable=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
@@ -189,7 +205,7 @@ function render(previous){
  for(const t of candidates){
   if(seenCards.has(t.card))continue;
   seenCards.add(t.card);
-  parts.push(played(t));
+  if(t.seat!==s.seat||saved('bisca-detail')!=='brief')parts.push(played(t));
   if(t.seat!==s.seat){
    lastOpponentCard=t.card;
    lastOpponentLine.textContent=tr('Última carta do adversário: ')+label(t.card)+'.';
@@ -204,7 +220,7 @@ function render(previous){
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
   parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
- if(s.phase==='play'&&(!sameHand||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
+ if(!s.paused&&s.phase==='play'&&(!sameHand||previous.paused||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
  if(s.result){const p=s.result.points,g=s.result.gained;const earlyEnd={
   'pt-PT':'Fim antecipado: as cartas restantes não valem pontos. ',
   en:'Hand ended early: the remaining cards are worth zero points. ',
@@ -216,7 +232,7 @@ function render(previous){
   ar:'انتهت الجولة مبكرًا لأن البطاقات المتبقية لا تساوي نقاطًا. ',
   it:'Mano conclusa in anticipo: le carte rimanenti valgono zero punti. ',
   pl:'Rozdanie zakończone wcześniej: pozostałe karty nie mają wartości punktowej. '
- };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();if(s.phase==='match_end')result+=' '+(s.score[s.seat]===s.score[1-s.seat]?tr('A partida terminou empatada.'):s.score[s.seat]>s.score[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
+ };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();const tally=s.match_mode.startsWith('best')?s.wins:s.score;if(s.phase==='match_end')result+=' '+(tally[s.seat]===tally[1-s.seat]?tr('A partida terminou empatada.'):tally[s.seat]>tally[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
  if(notice&&notice!==lastGameNotice){parts.push(notice);if(s.phase==='hand_end'&&gameLanguage()==='pt-PT')parts.push('O próximo jogo começa automaticamente.');lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
@@ -226,6 +242,9 @@ function render(previous){
  const drawn=sameHand&&previous.stock_count>s.stock_count?s.hand.filter(c=>!previous.hand.includes(c)):[];
  const privateText=drawn.map(c=>phrase('received','Recebeste ')+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
+ if(saved('bisca-detail')==='full'&&s.phase==='play'&&!s.paused&&s.turn===s.seat&&(!sameHand||previous.turn!==s.turn||previous.phase!=='play')){
+  parts.push(trumpText()+' '+tr('Monte: {n} cartas.',{n:s.stock_count})+' '+tr('Cartas jogáveis: {n}.',{n:s.legal.length}));
+ }
  // Announce each event separately so TalkBack does not skip the opponent's card.
  for(let i=0;i<parts.length;i++)queueGameAnnouncement(parts[i],i===parts.length-1?privateText:'');
  if(!parts.length&&privateText)queueGameAnnouncement('',privateText);
@@ -262,7 +281,8 @@ function normalizeVoiceCommand(raw){
  return t;
 }
 function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
- if(automatic&&!autoCommandAllowed(t))return;
+ if(!state.hand||automatic&&!autoCommandAllowed(t))return;
+ if(!pendingCard&&window.tableQuery?.(t,true))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say(tr('Diz sim para confirmar ou não para cancelar.'));return}
  if(t==='pedir conselho'&&state.difficulty==='learning'){askAdvice();return;}
  if(/^(?:(?:repetir|ouvir|ler) )?ultima (?:vaza|baza)$/.test(t)){replayLastTrick();return}
@@ -344,6 +364,7 @@ function autoCommandAllowed(t){
  if(t==='pedir conselho'&&state?.difficulty==='learning')return true;
  // Never interpret TalkBack reading a bare card as a request to play.
  if(pendingCard)return /^(sim|confirmo|confirmar|nao|cancelar|cancela)$/.test(t);
+ if(window.tableQuery?.(t,false))return true;
  if(/^(?:repetir|ouvir|ler) ultima (?:vaza|baza)$/.test(t))return true;
  if(/^(as minhas cartas|minhas cartas|ler cartas|ouvir cartas|trunfo|pontuacao|resultado|monte|vez|mesa|proxima mao|nova partida)$/.test(t))return true;
  return /^(?:jogar|joga)(?: o| a)? (?:as|rei|valete|dama|sete|seis|cinco|quatro|tres|dois|[2-7]) de (?:copas|ouros|espadas|paus)$/.test(t);
@@ -440,7 +461,7 @@ selectBotDifficulty(botDifficulty);
 function closeBotSetup(){botPanel.hidden=true;botLauncher.setAttribute('aria-expanded','false');}
 botLauncher.onclick=()=>{botPanel.hidden=false;botLauncher.setAttribute('aria-expanded','true');botButtons[botDifficulty].focus();};
 botCancel.onclick=()=>{closeBotSetup();botLauncher.focus();};
-$('matchMode').value=saved('bisca-match-mode')==='five'?'five':'points';
+$('matchMode').value=['five','best3','best5','best7'].includes(saved('bisca-match-mode'))?saved('bisca-match-mode'):'points';
 $('matchMode').onchange=()=>save('bisca-match-mode',$('matchMode').value);
 botStart.onclick=()=>api('create',{difficulty:botDifficulty,match_mode:$('matchMode').value});
 $('create').onclick=()=>api('create',{match_mode:$('matchMode').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');

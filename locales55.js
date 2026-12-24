@@ -134,11 +134,11 @@ function extraCard(card,lang){
  return lang==='ja'?suit+'の'+rank:lang==='zh-CN'?suit+rank:lang==='it'?rank+' di '+suit:rank+' '+suit;
 }
 const extraHelp={
- ja:['ビーシュカのルール','2人で遊びます。山札がある間は自由にカードを選び、山札がなくなったら可能な限り同じスートを出します。切り札は他のスートに勝ちます。切り札の交換はありません。エース11、7は10、キング4、ジャック3、クイーン2、他は0点です。61–90点で1、91–119点で2、120点で4ゲーム点。5点以上で勝利です。','遊び方','非公開テーブルを作り招待を共有するか、コンピューターと対戦します。カードは自動回収されます。','アクセシビリティ','スクリーンリーダーでボタンとカードを操作できます。音声コマンドはブラウザーと言語に依存します。通話は任意です。'],
- 'zh-CN':['游戏规则','两人游戏。有牌堆时可自由出牌，牌堆耗尽后须尽可能跟花色。王牌压过其他花色，不交换王牌。A 为11分，7为10分，K为4分，J为3分，Q为2分，其余0分。61–90分得1游戏分，91–119得2分，120得4分。先到5分获胜。','玩法','创建私人牌桌并分享邀请，或与电脑对战。每墩自动收牌。','无障碍','使用屏幕阅读器操作按钮和手牌。语音指令取决于浏览器和语言。通话为可选功能。'],
- ar:['قواعد اللعبة','لاعبان. الاختيار حر ما دامت الرزمة موجودة، وبعد نفادها يجب اتباع النوع إن أمكن. النوع الرابح يغلب الأنواع الأخرى ولا يُبدّل. الآس 11، السبعة 10، الملك 4، الولد 3، الملكة 2 والباقي صفر. 61–90 نقطة تمنح نقطة مباراة، 91–119 نقطتين، 120 أربع نقاط. الفوز عند 5 نقاط أو أكثر.','طريقة اللعب','أنشئ طاولة خاصة وشارك الدعوة، أو العب ضد الكمبيوتر. تُجمع البطاقات تلقائيًا.','إمكانية الوصول','استخدم قارئ الشاشة للتنقل. تعتمد الأوامر الصوتية على المتصفح واللغة. المكالمة اختيارية.'],
- it:['Regole','Due giocatori. Finché c’è il mazzo la scelta è libera; dopo, segui il seme se possibile. La briscola batte gli altri semi e non si cambia. Asso 11, sette 10, re 4, fante 3, donna 2, altre 0. 61–90 vale 1 punto, 91–119 vale 2, 120 vale 4. Vince chi raggiunge 5 punti.','Come giocare','Crea un tavolo privato e condividi l’invito, o gioca contro il computer. Le prese si raccolgono automaticamente.','Accessibilità','Usa il lettore di schermo per carte e pulsanti. I comandi vocali dipendono da browser e lingua. La chiamata è facoltativa.'],
- pl:['Zasady','Dwóch graczy. Dopóki jest stos, wybór jest dowolny; po jego wyczerpaniu należy dokładać do koloru, jeśli to możliwe. Atut bije pozostałe kolory i nie podlega wymianie. As 11, siódemka 10, król 4, walet 3, dama 2, inne 0. Za 61–90 punktów 1 punkt gry, za 91–119 dwa, za 120 cztery. Wygrywa gracz z co najmniej 5 punktami.','Jak grać','Utwórz prywatny stół i udostępnij zaproszenie lub graj z komputerem. Lewy są zbierane automatycznie.','Dostępność','Użyj czytnika ekranu do obsługi kart i przycisków. Polecenia głosowe zależą od przeglądarki i języka. Rozmowa jest opcjonalna.']
+ ja:['ビーシュカのルール','2人で遊びます。山札がある間は自由にカードを選び、山札がなくなったら可能な限り同じスートを出します。切り札は他のスートに勝ちます。切り札の交換はありません。エース11、7は10、キング4、ジャック3、クイーン2、他は0点です。61–90点で1、91–119点で2、120点で4ゲーム点。','遊び方','非公開テーブルを作り招待を共有するか、コンピューターと対戦します。カードは自動回収されます。','アクセシビリティ','スクリーンリーダーでボタンとカードを操作できます。音声コマンドはブラウザーと言語に依存します。通話は任意です。'],
+ 'zh-CN':['游戏规则','两人游戏。有牌堆时可自由出牌，牌堆耗尽后须尽可能跟花色。王牌压过其他花色，不交换王牌。A 为11分，7为10分，K为4分，J为3分，Q为2分，其余0分。61–90分得1游戏分，91–119得2分，120得4分。','玩法','创建私人牌桌并分享邀请，或与电脑对战。每墩自动收牌。','无障碍','使用屏幕阅读器操作按钮和手牌。语音指令取决于浏览器和语言。通话为可选功能。'],
+ ar:['قواعد اللعبة','لاعبان. الاختيار حر ما دامت الرزمة موجودة، وبعد نفادها يجب اتباع النوع إن أمكن. النوع الرابح يغلب الأنواع الأخرى ولا يُبدّل. الآس 11، السبعة 10، الملك 4، الولد 3، الملكة 2 والباقي صفر. 61–90 نقطة تمنح نقطة مباراة، 91–119 نقطتين، 120 أربع نقاط.','طريقة اللعب','أنشئ طاولة خاصة وشارك الدعوة، أو العب ضد الكمبيوتر. تُجمع البطاقات تلقائيًا.','إمكانية الوصول','استخدم قارئ الشاشة للتنقل. تعتمد الأوامر الصوتية على المتصفح واللغة. المكالمة اختيارية.'],
+ it:['Regole','Due giocatori. Finché c’è il mazzo la scelta è libera; dopo, segui il seme se possibile. La briscola batte gli altri semi e non si cambia. Asso 11, sette 10, re 4, fante 3, donna 2, altre 0. 61–90 vale 1 punto, 91–119 vale 2, 120 vale 4.','Come giocare','Crea un tavolo privato e condividi l’invito, o gioca contro il computer. Le prese si raccolgono automaticamente.','Accessibilità','Usa il lettore di schermo per carte e pulsanti. I comandi vocali dipendono da browser e lingua. La chiamata è facoltativa.'],
+ pl:['Zasady','Dwóch graczy. Dopóki jest stos, wybór jest dowolny; po jego wyczerpaniu należy dokładać do koloru, jeśli to możliwe. Atut bije pozostałe kolory i nie podlega wymianie. As 11, siódemka 10, król 4, walet 3, dama 2, inne 0. Za 61–90 punktów 1 punkt gry, za 91–119 dwa, za 120 cztery.','Jak grać','Utwórz prywatny stół i udostępnij zaproszenie lub graj z komputerem. Lewy są zbierane automatycznie.','Dostępność','Użyj czytnika ekranu do obsługi kart i przycisków. Polecenia głosowe zależą od przeglądarki i języka. Rozmowa jest opcjonalna.']
 };
 for(const row of [
 ['Se usas TalkBack, os anúncios da página já são acessíveis. Podes ativar a voz adicional se preferires.','TalkBackでページの案内を聞けます。追加音声は任意です。','页面播报已支持 TalkBack。你可以选择额外语音。','إعلانات الصفحة متاحة مع TalkBack. يمكنك تفعيل صوت إضافي.','Gli annunci della pagina sono accessibili con TalkBack. Puoi attivare la voce aggiuntiva.','Komunikaty strony są dostępne w TalkBack. Możesz włączyć dodatkowy głos.'],
@@ -185,3 +185,160 @@ const experimentLabels={
  fr:{'Formato da partida':'Format de la partie','Até cinco pontos':'Jusqu’à cinq points','Cinco jogos completos':'Cinq manches complètes','Jogo {n} de 5. ':'Manche {n} sur 5. ','A partida terminou empatada.':'La partie est nulle.'},
  de:{'Formato da partida':'Spielformat','Até cinco pontos':'Bis fünf Punkte','Cinco jogos completos':'Fünf vollständige Runden','Jogo {n} de 5. ':'Runde {n} von 5. ','A partida terminou empatada.':'Das Spiel endete unentschieden.'}
 };
+
+const guide58={
+ "pt-PT": [
+  "Sorteio e formatos",
+  "Cada jogador lança um dado. O número mais alto começa. Em caso de empate, repetem o lançamento. Depois, alternam quem começa.",
+  "Escolhe entre chegar aos 5 pontos de jogo, somar mais pontos em 5 mãos ou jogar à melhor de 3, 5 ou 7. Neste último formato, vence quem ganhar 2, 3 ou 4 mãos, respetivamente. Os empates não contam.",
+  "Pausa e chamadas",
+  "Para fazer uma pausa ou retomar, o outro jogador tem de aceitar. Contra o computador é imediato. Qualquer jogador pode terminar a chamada de voz ou vídeo para ambos sem sair da mesa.",
+  "No Menu podes mudar o feltro, aumentar os símbolos das cartas, ativar o alto contraste e escolher o detalhe dos anúncios. As estatísticas ficam neste navegador. Depois de cada mão podes rever as vazas.",
+  "Usa os botões ou, se o navegador permitir, diz «Resumo da mesa», «Que cartas posso jogar?» ou «Que copas tenho?»."
+ ],
+ "en": [
+  "Dice and match formats",
+  "Each player rolls a die. The higher roll goes first. Roll again on a tie. Players then alternate the lead between hands.",
+  "Play to 5 game points, score the most points over 5 hands or choose best of 3, 5 or 7. In a series, win 2, 3 or 4 hands respectively. Ties do not count.",
+  "Pause and calls",
+  "The other player must agree to pause or resume. Against the computer both are immediate. Either player can end a voice or video call for both without leaving the table.",
+  "Use Menu to change the felt, enlarge card symbols, enable high contrast or adjust announcement detail. Statistics stay in this browser. Review tricks after each hand.",
+  "Use the buttons or, if your browser supports voice input, say “Table summary”, “What cards can I play?” or “Hearts”."
+ ],
+ "es": [
+  "Dados y formatos",
+  "Cada jugador tira un dado. Empieza quien saque más. Si hay empate, se repite la tirada. Después se alternan las salidas.",
+  "Juega hasta 5 puntos, suma más puntos en 5 manos o elige al mejor de 3, 5 o 7. En una serie hay que ganar 2, 3 o 4 manos, respectivamente. Los empates no cuentan.",
+  "Pausas y llamadas",
+  "El rival debe aceptar la pausa y la reanudación. Contra el ordenador son inmediatas. Cualquiera puede finalizar la llamada de voz o vídeo para ambos sin salir de la mesa.",
+  "En el menú puedes cambiar el tapete, ampliar los símbolos, activar el alto contraste y ajustar los avisos. Las estadísticas se guardan en este navegador. Revisa las bazas al final de cada mano.",
+  "Usa los botones o, si el navegador lo permite, di «Resumen de la mesa», «¿Qué cartas puedo jugar?» o «Copas»."
+ ],
+ "fr": [
+  "Dés et formats",
+  "Chaque joueur lance un dé. Le plus grand nombre commence. En cas d’égalité, relancez les dés. Ensuite, chacun commence à tour de rôle.",
+  "Jouez jusqu’à 5 points, marquez le plus de points en 5 manches ou jouez au meilleur des 3, 5 ou 7 manches. Il faut alors gagner 2, 3 ou 4 manches. Les égalités ne comptent pas.",
+  "Pause et appels",
+  "Il faut l’accord de l’adversaire pour suspendre ou reprendre la partie. Contre l’ordinateur, c’est immédiat. Chacun peut mettre fin à l’appel audio ou vidéo pour les deux sans quitter la table.",
+  "Dans le menu, changez le tapis, agrandissez les symboles, activez le contraste élevé ou réglez les annonces. Les statistiques restent dans ce navigateur. Consultez les plis après chaque manche.",
+  "Utilisez les boutons ou, si le navigateur le permet, dites « Résumé de la table », « Quelles cartes puis-je jouer ? » ou « Cœurs »."
+ ],
+ "de": [
+  "Würfel und Spielarten",
+  "Beide würfeln. Die höhere Zahl beginnt. Bei Gleichstand erneut würfeln. Danach wechselt das Ausspiel von Runde zu Runde.",
+  "Spielt bis 5 Punkte, um die meisten Punkte in 5 Runden oder im Modus Best of 3, 5 oder 7. Dafür sind 2, 3 oder 4 Rundensiege nötig. Unentschieden zählen dabei nicht.",
+  "Pausen und Anrufe",
+  "Beide müssen der Pause und der Fortsetzung zustimmen. Gegen den Computer geht das sofort. Beide können den Sprach- oder Videoanruf für beide beenden, ohne den Tisch zu verlassen.",
+  "Im Menü kannst du die Tischfarbe ändern, Symbole vergrößern, hohen Kontrast aktivieren und Ansagen anpassen. Statistiken bleiben in diesem Browser. Nach jeder Runde kannst du die Stiche prüfen.",
+  "Nutze die Tasten oder sage bei unterstützter Spracherkennung „Tischübersicht“, „Welche Karten kann ich spielen?“ oder „Herz“."
+ ],
+ "ja": [
+  "サイコロと対戦形式",
+  "各自がサイコロを振り、大きい目の人が先攻です。同じ目なら振り直します。次のゲームからは交互に先攻になります。",
+  "5点先取、5ゲームの合計点、または3・5・7番勝負から選びます。番勝負ではそれぞれ2・3・4勝で勝利です。引き分けは勝数に含みません。",
+  "一時停止と通話",
+  "一時停止と再開には相手の同意が必要です。対コンピューターではすぐに切り替わります。どちらかが通話を終了すると、両者の音声・ビデオ通話が終了し、対戦は続きます。",
+  "メニューでテーブルの色、カードの大きな記号、高コントラスト、読み上げの詳しさを設定できます。統計はこのブラウザーに保存されます。各ゲームの後にトリックを確認できます。",
+  "ボタンを使うか、音声入力に対応していれば「テーブルの概要」「出せるカード」「ハート」と言ってください。"
+ ],
+ "zh-CN": [
+  "掷骰子与赛制",
+  "双方各掷一次骰子，点数大的一方先出牌。点数相同则重掷。此后每局轮流先出牌。",
+  "可选先得5分、5局总分最高，或三局两胜、五局三胜、七局四胜。按胜局数比赛时，平局不计。",
+  "暂停和通话",
+  "暂停和继续都需对方同意。与电脑对战时立即生效。任一方都能结束双方的语音或视频通话，牌局继续。",
+  "可在菜单中更换桌布、放大牌面符号、开启高对比度及调整播报详略。统计保存在此浏览器中。每局结束后可以回顾各墩。",
+  "使用按钮，或在浏览器支持语音时说“牌桌概况”、“可出的牌”或“红桃”。"
+ ],
+ "ar": [
+  "النرد وأنماط اللعب",
+  "يرمي كل لاعب نردًا ويبدأ صاحب الرقم الأعلى. عند التعادل تُعاد الرمية. بعد ذلك يتناوب اللاعبان على البدء.",
+  "اختر الوصول إلى 5 نقاط أو جمع أكبر عدد من النقاط في 5 جولات أو الفوز بأغلبية 3 أو 5 أو 7 جولات. تحتاج في هذه الحالة إلى فوزين أو 3 أو 4 انتصارات على الترتيب. لا يُحسب التعادل.",
+  "الإيقاف والمكالمات",
+  "يتطلب إيقاف اللعب واستئنافه موافقة الخصم. أمام الكمبيوتر يحدث ذلك فورًا. يمكن لأي لاعب إنهاء المكالمة الصوتية أو المرئية للطرفين دون مغادرة الطاولة.",
+  "من القائمة يمكنك تغيير لون الطاولة وتكبير رموز الأوراق وتفعيل التباين العالي وضبط تفاصيل الإعلانات. تُحفظ الإحصاءات في هذا المتصفح. يمكنك مراجعة اللمات بعد كل جولة.",
+  "استخدم الأزرار أو قل «ملخص الطاولة» أو «ما الأوراق التي يمكنني لعبها؟» أو «قلوب» إذا كان المتصفح يدعم الأوامر الصوتية."
+ ],
+ "it": [
+  "Dadi e formati",
+  "Ogni giocatore lancia un dado. Inizia chi ottiene il numero più alto. In caso di parità si ripete il lancio. Poi si inizia a turno.",
+  "Gioca fino a 5 punti, totalizza più punti in 5 mani o scegli al meglio di 3, 5 o 7. In questo caso servono 2, 3 o 4 vittorie. Le mani pari non contano.",
+  "Pausa e chiamate",
+  "Per la pausa e la ripresa serve il consenso dell’altro giocatore. Contro il computer sono immediate. Entrambi possono terminare la chiamata audio o video per tutti e due senza lasciare il tavolo.",
+  "Nel menu puoi cambiare il panno, ingrandire i simboli, attivare il contrasto elevato e regolare gli annunci. Le statistiche restano in questo browser. Rivedi le prese dopo ogni mano.",
+  "Usa i pulsanti o, se il browser lo consente, pronuncia «Riepilogo del tavolo», «Quali carte posso giocare?» o «Cuori»."
+ ],
+ "pl": [
+  "Kostka i tryby gry",
+  "Każdy rzuca kostką. Zaczyna osoba z wyższym wynikiem. W razie remisu rzut należy powtórzyć. Kolejne rozdania gracze zaczynają na zmianę.",
+  "Graj do 5 punktów, zbierz najwięcej punktów w 5 rozdaniach lub wybierz serię 3, 5 albo 7 rozdań. W serii potrzeba odpowiednio 2, 3 albo 4 zwycięstw. Remisy się nie liczą.",
+  "Przerwy i połączenia",
+  "Obaj gracze muszą zaakceptować przerwę i wznowienie. W grze z komputerem następuje to od razu. Każdy może zakończyć rozmowę głosową lub wideo dla obu stron bez opuszczania stołu.",
+  "W menu możesz zmienić kolor stołu, powiększyć symbole, włączyć wysoki kontrast i dostosować komunikaty. Statystyki pozostają w tej przeglądarce. Po rozdaniu można przejrzeć lewy.",
+  "Użyj przycisków lub, jeśli przeglądarka na to pozwala, powiedz „Podsumowanie stołu”, „Które karty mogę zagrać?” lub „Kier”."
+ ]
+};
+const translations58=[
+["Mesa e acessibilidade", "Table and accessibility", "Mesa y accesibilidad", "Table et accessibilité", "Tisch und Barrierefreiheit", "テーブルとアクセシビリティ", "牌桌与无障碍", "الطاولة وإمكانية الوصول", "Tavolo e accessibilità", "Stół i dostępność"],
+["Cor da mesa", "Table colour", "Color de la mesa", "Couleur du tapis", "Tischfarbe", "テーブルの色", "桌布颜色", "لون الطاولة", "Colore del tavolo", "Kolor stołu"],
+["Verde", "Green", "Verde", "Vert", "Grün", "緑", "绿色", "أخضر", "Verde", "Zielony"],
+["Azul", "Blue", "Azul", "Bleu", "Blau", "青", "蓝色", "أزرق", "Blu", "Niebieski"],
+["Bordô", "Burgundy", "Burdeos", "Bordeaux", "Bordeauxrot", "ワインレッド", "酒红色", "خمري", "Bordeaux", "Bordowy"],
+["Baralho", "Deck", "Baraja", "Jeu de cartes", "Kartensatz", "カード", "牌面", "الأوراق", "Mazzo", "Talia"],
+["Clássico", "Classic", "Clásica", "Classique", "Klassisch", "標準", "经典", "تقليدي", "Classico", "Klasyczna"],
+["Números e naipes grandes", "Large ranks and suits", "Números y palos grandes", "Grands chiffres et symboles", "Große Werte und Symbole", "大きい数字と記号", "大号数字和花色", "أرقام ورموز كبيرة", "Numeri e semi grandi", "Duże cyfry i symbole"],
+["Contraste", "Contrast", "Contraste", "Contraste", "Kontrast", "コントラスト", "对比度", "التباين", "Contrasto", "Kontrast"],
+["Alto contraste", "High contrast", "Alto contraste", "Contraste élevé", "Hoher Kontrast", "高コントラスト", "高对比度", "تباين عالٍ", "Contrasto elevato", "Wysoki kontrast"],
+["Anúncios do jogo", "Game announcements", "Anuncios de juego", "Annonces du jeu", "Spielansagen", "読み上げ", "游戏播报", "إعلانات اللعب", "Annunci di gioco", "Komunikaty"],
+["Breves", "Brief", "Breves", "Brèves", "Kurz", "簡潔", "简短", "موجزة", "Brevi", "Krótkie"],
+["Normais", "Standard", "Normales", "Normales", "Normal", "標準", "标准", "عادية", "Normali", "Standardowe"],
+["Normal", "Normal", "Normal", "Normal", "Normal", "標準", "标准", "عادي", "Normale", "Normalny"],
+["Detalhados", "Detailed", "Detallados", "Détaillées", "Ausführlich", "詳細", "详细", "مفصّلة", "Dettagliati", "Szczegółowe"],
+["Estatísticas neste navegador", "Statistics in this browser", "Estadísticas en este navegador", "Statistiques de ce navigateur", "Statistik in diesem Browser", "このブラウザーの統計", "此浏览器中的统计", "إحصاءات هذا المتصفح", "Statistiche in questo browser", "Statystyki w tej przeglądarce"],
+["Ainda não há mãos terminadas neste navegador.", "No completed hands yet.", "Todavía no hay manos completadas.", "Aucune manche terminée.", "Noch keine abgeschlossenen Runden.", "完了したゲームはありません。", "暂无已完成的牌局。", "لا توجد جولات مكتملة.", "Nessuna mano completata.", "Brak ukończonych rozdań."],
+["Mãos", "Hands", "Manos", "Manches", "Runden", "ゲーム数", "局数", "الجولات", "Mani", "Rozdania"],
+["Vitórias", "Wins", "Victorias", "Victoires", "Siege", "勝ち", "胜", "الفوز", "Vittorie", "Wygrane"],
+["Derrotas", "Losses", "Derrotas", "Défaites", "Niederlagen", "負け", "负", "الخسائر", "Sconfitte", "Przegrane"],
+["Empates", "Draws", "Empates", "Égalités", "Unentschieden", "引き分け", "平局", "التعادل", "Pareggi", "Remisy"],
+["Recorde", "Best score", "Récord", "Record", "Rekord", "最高得点", "最高分", "أعلى نتيجة", "Record", "Rekord"],
+["À melhor de {n}", "Best of {n}", "Al mejor de {n}", "Au meilleur des {n} manches", "Best of {n}", "{n}番勝負", "{n}局制", "الأفضل من {n}", "Al meglio di {n}", "Seria {n} rozdań"],
+["Vitórias necessárias: {n}. Os empates não contam.", "Wins needed: {n}. Draws do not count.", "Victorias necesarias: {n}. No cuentan los empates.", "Victoires requises : {n}. Égalités exclues.", "Nötige Siege: {n}. Unentschieden zählen nicht.", "先に{n}勝。引き分けは数えません。", "先胜{n}局，平局不计。", "الفوز المطلوب: {n}. لا يُحسب التعادل.", "Vittorie richieste: {n}. I pareggi non contano.", "Wymagane zwycięstwa: {n}. Remisy się nie liczą."],
+["Resumo da mesa", "Table summary", "Resumen de la mesa", "Résumé de la table", "Tischübersicht", "テーブルの概要", "牌桌概况", "ملخص الطاولة", "Riepilogo del tavolo", "Podsumowanie stołu"],
+["Que cartas posso jogar?", "What cards can I play?", "¿Qué cartas puedo jugar?", "Quelles cartes puis-je jouer ?", "Welche Karten kann ich spielen?", "出せるカード", "可出的牌", "ما الأوراق التي يمكنني لعبها؟", "Quali carte posso giocare?", "Które karty mogę zagrać?"],
+["Consultar a mão por naipe", "Hand by suit", "Mano por palo", "Main par couleur", "Blatt nach Farbe", "スート別の手札", "按花色查看手牌", "الأوراق حسب النوع", "Mano per seme", "Karty według koloru"],
+["Mesa sem cartas.", "No cards on the table.", "Mesa sin cartas.", "Aucune carte sur la table.", "Keine Karten auf dem Tisch.", "場にカードはありません。", "桌上无牌。", "لا أوراق على الطاولة.", "Nessuna carta sul tavolo.", "Brak kart na stole."],
+["Nenhuma carta.", "No cards.", "Ninguna carta.", "Aucune carte.", "Keine Karten.", "カードなし。", "没有牌。", "لا أوراق.", "Nessuna carta.", "Brak kart."],
+["Jogo em pausa.", "Game paused.", "Juego en pausa.", "Partie en pause.", "Spiel pausiert.", "一時停止中。", "已暂停。", "اللعب متوقف.", "Gioco in pausa.", "Gra wstrzymana."],
+["Pedir pausa", "Request pause", "Pedir pausa", "Demander une pause", "Pause anfragen", "一時停止を依頼", "请求暂停", "طلب إيقاف مؤقت", "Chiedi pausa", "Poproś o przerwę"],
+["Pausa", "Pause", "Pausa", "Pause", "Pause", "一時停止", "暂停", "إيقاف مؤقت", "Pausa", "Przerwa"],
+["Retomar", "Resume", "Reanudar", "Reprendre", "Fortsetzen", "再開", "继续", "استئناف", "Riprendi", "Wznów"],
+["Pedir para retomar", "Request to resume", "Solicitar reanudación", "Demander la reprise", "Fortsetzung anfragen", "再開を依頼", "请求继续", "طلب استئناف", "Chiedi di riprendere", "Poproś o wznowienie"],
+["Aceitar pausa", "Accept pause", "Aceptar pausa", "Accepter la pause", "Pause bestätigen", "一時停止に同意", "同意暂停", "قبول التوقف", "Accetta pausa", "Zgódź się na przerwę"],
+["Aceitar retoma", "Agree to resume", "Aceptar reanudación", "Accepter la reprise", "Fortsetzung bestätigen", "再開に同意", "同意继续", "قبول الاستئناف", "Accetta ripresa", "Zgódź się na wznowienie"],
+["Cancelar pedido", "Cancel request", "Cancelar solicitud", "Annuler la demande", "Anfrage zurückziehen", "依頼を取り消す", "取消请求", "إلغاء الطلب", "Annulla richiesta", "Anuluj prośbę"],
+["Recusar", "Decline", "Rechazar", "Refuser", "Ablehnen", "拒否", "拒绝", "رفض", "Rifiuta", "Odrzuć"],
+["À espera de resposta.", "Waiting for a reply.", "Esperando respuesta.", "En attente de réponse.", "Warte auf Antwort.", "返事を待っています。", "等待回复。", "بانتظار الرد.", "In attesa di risposta.", "Oczekiwanie na odpowiedź."],
+["O adversário pede uma pausa.", "Your opponent requests a pause.", "Tu rival pide una pausa.", "Votre adversaire demande une pause.", "Dein Gegenüber bittet um Pause.", "相手が一時停止を希望しています。", "对方请求暂停。", "الخصم يطلب التوقف.", "L’avversario chiede una pausa.", "Przeciwnik prosi o przerwę."],
+["O adversário quer retomar.", "Your opponent wants to resume.", "Tu rival quiere reanudar.", "Votre adversaire veut reprendre.", "Dein Gegenüber möchte weiterspielen.", "相手が再開を希望しています。", "对方请求继续。", "الخصم يريد الاستئناف.", "L’avversario vuole riprendere.", "Przeciwnik chce wznowić grę."],
+["Vazas da mão {n}", "Tricks in hand {n}", "Bazas de la mano {n}", "Plis de la manche {n}", "Stiche in Runde {n}", "第{n}ゲームのトリック", "第{n}局的牌墩", "لمات الجولة {n}", "Prese della mano {n}", "Lewy rozdania {n}"],
+["120 pontos · 4 pontos de jogo", "120 points · 4 game points", "120 puntos · 4 puntos de partida", "120 points · 4 points de partie", "120 Kartenpunkte · 4 Spielpunkte", "120点・4ゲーム点", "120分 · 4比赛分", "120 نقطة · 4 نقاط مباراة", "120 punti · 4 punti partita", "120 punktów · 4 punkty meczowe"],
+["Sorteio inicial", "Opening roll", "Sorteo inicial", "Tirage initial", "Startwurf", "先攻決め", "掷骰决定先手", "القرعة الأولى", "Sorteggio iniziale", "Losowanie"],
+["Lançar dado", "Roll die", "Tirar dado", "Lancer le dé", "Würfeln", "サイコロを振る", "掷骰子", "ارم النرد", "Lancia il dado", "Rzuć kostką"],
+["Lança o teu dado.", "Roll your die.", "Tira el dado.", "Lancez le dé.", "Würfle jetzt.", "サイコロを振ってください。", "请掷骰子。", "ارم نردك.", "Lancia il dado.", "Rzuć kostką."],
+["Falta lançar o dado: {name}.", "Still to roll: {name}.", "Falta por tirar: {name}.", "Doit encore lancer le dé : {name}.", "Noch am Zug: {name}.", "まだ振っていない人：{name}。", "等待掷骰：{name}。", "بانتظار رمية {name}.", "Deve ancora tirare: {name}.", "Na rzut czeka: {name}."],
+["Empate. Novo lançamento.", "Tie. Roll again.", "Empate. Repite la tirada.", "Égalité. Relancez.", "Gleichstand. Noch einmal würfeln.", "同点。振り直し。", "平局，请重掷。", "تعادل. أعد الرمية.", "Parità. Rilancia.", "Remis. Rzuć ponownie."],
+["O teu dado", "Your roll", "Tu dado", "Votre dé", "Dein Wurf", "あなたの目", "你的点数", "رميتك", "Il tuo dado", "Twój rzut"],
+["Começas tu.", "You go first.", "Empiezas tú.", "Vous commencez.", "Du beginnst.", "あなたが先攻です。", "你先出牌。", "أنت تبدأ.", "Inizi tu.", "Zaczynasz."],
+["Começa o adversário.", "Your opponent goes first.", "Empieza tu rival.", "Votre adversaire commence.", "Dein Gegenüber beginnt.", "相手が先攻です。", "对方先出牌。", "يبدأ الخصم.", "Inizia l’avversario.", "Zaczyna przeciwnik."],
+["Adversário", "Opponent", "Rival", "Adversaire", "Gegner", "相手", "对方", "الخصم", "Avversario", "Przeciwnik"],
+["Tu", "You", "Tú", "Vous", "Du", "あなた", "你", "أنت", "Tu", "Ty"],
+["Chamada terminada pelo adversário.", "Your opponent ended the call.", "Tu rival ha terminado la llamada.", "Votre adversaire a raccroché.", "Dein Gegenüber hat aufgelegt.", "相手が通話を終了しました。", "对方已挂断。", "أنهى الخصم المكالمة.", "L’avversario ha chiuso la chiamata.", "Przeciwnik zakończył rozmowę."],
+["Chamada terminada.", "Call ended.", "Llamada finalizada.", "Appel terminé.", "Anruf beendet.", "通話終了。", "通话已结束。", "انتهت المكالمة.", "Chiamata terminata.", "Rozmowa zakończona."],
+["Última vaza antes de esgotar o monte.", "Last trick before the stock runs out.", "Última baza antes de que se agote el mazo.", "Dernier pli avant la fin de la pioche.", "Letzter Stich vor Ende des Stapels.", "山札がなくなる前の最後のトリックです。", "牌堆耗尽前最后一墩。", "آخر لمة قبل نفاد الرزمة.", "Ultima presa prima che finisca il mazzo.", "Ostatnia lewa przed wyczerpaniem stosu."],
+["Penúltima vaza antes de esgotar o monte.", "Two tricks before the stock runs out.", "Quedan dos bazas antes de agotar el mazo.", "Deux plis avant la fin de la pioche.", "Noch zwei Stiche bis zum Ende des Stapels.", "山札がなくなるまであと2トリックです。", "再过两墩牌堆耗尽。", "بقيت لمتان قبل نفاد الرزمة.", "Due prese prima che finisca il mazzo.", "Dwie lewy do wyczerpania stosu."],
+["Monte: {n} cartas.", "Stock: {n} cards.", "Mazo: {n} cartas.", "Pioche : {n} cartes.", "Stapel: {n} Karten.", "山札：{n}枚。", "牌堆：{n}张。", "الرزمة: {n} أوراق.", "Mazzo: {n} carte.", "Stos: {n} kart."],
+["Cartas jogáveis: {n}.", "Playable cards: {n}.", "Cartas jugables: {n}.", "Cartes jouables : {n}.", "Spielbare Karten: {n}.", "出せるカード：{n}枚。", "可出的牌：{n}张。", "أوراق متاحة: {n}.", "Carte giocabili: {n}.", "Dostępne karty: {n}."]];
+for(const [pt,en,es,fr,de,...other] of translations58){
+ localeMap.set(pt,other);
+ for(const [lang,text] of Object.entries({en,es,fr,de}))experimentLabels[lang][pt]=text;
+}

@@ -221,3 +221,64 @@ header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;mar
 #botStart{display:block;width:100%;min-height:64px;padding:.9rem 1rem;background:#efcf74;color:#162a20;border:3px solid #164d37;border-radius:.65rem;font-size:1.12rem;font-weight:850;box-shadow:0 3px 0 #164d37;white-space:normal;overflow-wrap:anywhere}
 #botStart:focus-visible,#botCancel:focus-visible,#botSetup .bot-difficulty-choices button:focus-visible{outline:3px solid #b54a00;outline-offset:3px}
 #botCancel{justify-self:start;background:#fff;color:#164d37;border:2px solid #164d37;font-weight:600}
+
+/* 5.8 experimental · Mesa e acessibilidade */
+body{--felt:#186948;--edge:#063326;--glow:#348557;--gold:#ffcf56;--ink:#11263d}
+body[data-felt=blue]{--felt:#145b88;--edge:#092844;--glow:#257caa}
+body[data-felt=wine]{--felt:#82284a;--edge:#391329;--glow:#a33f60}
+body{background:linear-gradient(160deg,#e1f4ec,#f7f3e8 70%);min-height:100vh}
+header{background:linear-gradient(112deg,var(--edge),var(--felt));border-bottom:4px solid #d59b3e;padding:1.35rem}
+header h1{font-size:clamp(1.45rem,5vw,2.4rem);line-height:1.16}
+#home,#lobby:not([hidden]),#settingsMenu:not([hidden]){margin-top:1rem}
+#home,#lobby,#appearance{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+#home{grid-template-columns:2fr 1fr}
+#settingsMenu,#lobby,#appearance,#myStats,#feedbackSection,#privateFeedback,#profileSettings{padding:1rem;border-radius:1rem;min-width:0}
+#settingsMenu,#lobby{background:#e2eefb;border:1px solid #a8c8db}
+#settingsMenu>button,#settingsMenu>label,#lobby label{margin-block:.35rem}
+#appearance,#profileSettings{margin:.85rem 0;background:#d3f3ea;border:1px solid #78b9ac}
+#myStats,#feedbackSection,#privateFeedback{background:#ffebbe;margin:.65rem 0;color:#422c0d}
+#settingsMenu summary,#board summary,#lobby summary{cursor:pointer;font-weight:700;line-height:1.4;padding:.65rem .15rem}
+select{max-width:100%;font:inherit;min-height:46px;color:#0b3250;border:1px solid #276582;border-radius:.55rem;background:#f3faff;padding:.4rem}
+#settingsMenu input[type=range]{accent-color:#036c63;max-width:100%}
+#home button,#lobby button:not([aria-pressed]),#game button:not(.card),#settingsMenu button{border-radius:.7rem;font-weight:700;max-width:100%;overflow-wrap:anywhere}
+#startGame,#lobby #create,#botSetup #botStart,#dicePanel #rollDice,#board #next,#board #voice{background:var(--gold);color:#322300;border:2px solid #845301;box-shadow:0 3px 0 #80500f}
+#startGame,#openMenu{min-height:62px;font-size:1.12rem}
+#openMenu,#openHelp,#lobby #createBot,#callPanel #callVideo,#settingsMenu #backgroundMusicMenu,#backgroundMusicGame{background:#5338b3;color:#fff}
+#lobby #botCancel,#callPanel #callAudio,#share,#settingsMenu #rememberDevice,#board #offerBreak{background:#075cae;color:white}
+#lobby #botSetup{background:#fef0ca}
+#botSetup .bot-difficulty-choices button{background:#cfebff;color:#12396b;border-color:#427fb8}
+#botSetup .bot-difficulty-choices button[aria-pressed=true]{background:#005748;color:white;border:3px solid #07392e}
+#botSetup button[aria-pressed=true]::before{content:'✓ '}
+#game #leave,#game #callEnd,#game #confirmLeave,#board #cancelBreak{background:#ae213a;color:white;border:2px solid #ffb6b4}
+#board,#dicePanel{background:linear-gradient(145deg,var(--edge),var(--felt) 50%,var(--edge))}
+#casinoSurface{background:repeating-linear-gradient(45deg,transparent 0 2px,#ffffff06 2px 3px),radial-gradient(ellipse at 50% 35%,var(--glow),var(--felt) 60%,var(--edge))}
+#score,#diceStatus,#perfectHand{background:#081f30;color:#fff4ce;font-weight:760;border-inline-start:5px solid var(--gold);border-radius:.6rem;padding:.85rem;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#dicePanel[data-ready=true] #diceStatus,#perfectHand{background:var(--gold);color:#322300;border-color:#fff1b7}
+#dicePanel #rollDice:disabled{background:#223849;color:#fff;border-color:#a1b6c8;box-shadow:none}
+#casinoOpponent[data-turn=true] .casino-seat,#casinoPlayer[data-turn=true]{border:2px solid #ffde72;box-shadow:0 0 0 3px #201703,0 0 15px 4px #ffcd5185}
+#board button:not(.card){background:#a7e8fb;color:#072e45;border:2px solid #defaff}
+#board #readLegal,#board #readHand,#board #bySuit button{background:#92edca;color:#062e24}
+#board button:disabled{opacity:1;border-style:dashed;background:#d1dada;color:#414b51}
+#breakControls,#tableQueries,#bySuit,#trickHistory{margin-block:.65rem}
+#breakControls{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+#breakStatus:not(:empty){font-weight:700;color:#fff4af;flex-basis:100%}
+#breakStatus:empty{display:none}
+#trickHistory,#bySuit{background:#071d2c80;border:1px solid #fff6;padding:.25rem .75rem;border-radius:.65rem}
+#trickHistory li{margin-block:.6rem}
+#hand .card[aria-disabled=true].red{color:#8e1735}
+body[data-deck=large] #hand .card{min-height:116px;min-width:70px}
+body[data-deck=large] :is(#hand,#table) .card-rank{font-size:1.5rem}
+body[data-deck=large] :is(#hand,#table) .card-suit{font-size:2.55rem}
+body[data-deck=large] :is(#hand,#table) .card small{font-size:.77rem}
+body[data-contrast=high]{--felt:#000;--glow:#000;--edge:#000;--gold:#ffef00;background:#000;color:#fff}
+body[data-contrast=high] :is(#home,#lobby,#appearance,#settingsMenu,#board,#dicePanel,#casinoSurface,#botSetup,#profileSettings,#help,#score,#notice,#callPanel,#error,#board #turn,#seriesHelp){color:white!important;background:black!important;border-color:white}
+body[data-contrast=high] :is(legend,label,summary,#lobby h2,#handHint,#voiceHelp,#preferencesNotice){color:inherit!important}
+body[data-contrast=high] button:not(.card){background:#ffef00!important;color:#000!important;border:2px solid white!important}
+body[data-contrast=high] button:is([aria-pressed=true],:disabled):not(.card){background:#000!important;color:#fff!important}
+body[data-contrast=high] #hand .card{background:white;color:black}
+body[data-contrast=high] #hand .card.red{color:#94001a}
+body[data-contrast=high] #hand .card[aria-disabled=true]{background:#ccc;border:3px dashed #111}
+body :is(button,input,select,summary):focus-visible,#board button:focus-visible,#hand button.card:focus-visible{outline:3px solid #ffdf51;outline-offset:3px;box-shadow:0 0 0 7px #061828}
+@keyframes perfect-hand{from{transform:scale(.94);opacity:.75}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:no-preference){body:not(.bisca-no-motion) #perfectHand:not([hidden]){animation:perfect-hand .6s ease-out 3 alternate}}
+@media(max-width:480px){main{padding:.65rem}#settingsMenu,#lobby{padding:.75rem}#home{grid-template-columns:minmax(0,1fr)}#board #tableQueries button{flex:1 1 8rem}}
