@@ -215,7 +215,7 @@ header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;mar
 #botSetup{border:2px solid #c5a85c;border-radius:.8rem;padding:1rem;margin:.75rem 0;background:#f8f6ec;min-width:0;color:#12251b}
 #botSetup legend{font-weight:750;color:#123d2c;padding:0 .4rem}
 #botSetup .bot-difficulty-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-#botSetup .bot-difficulty-choices button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:52px;background:#fff;color:#123d2c;border:2px solid #17603d}
+#botSetup .bot-difficulty-choices button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:52px;background:#173c4c;color:#fff4ce;border:2px solid #d5b77b}
 #botSetup .bot-difficulty-choices button[aria-pressed=true]{background:#17603d;color:white;border:3px solid #123d2c;font-weight:800;box-shadow:0 0 0 2px #d5b77b}
 #botSetup .bot-start-actions{display:grid;gap:.65rem;margin-top:1rem}
 #botStart{display:block;width:100%;min-height:64px;padding:.9rem 1rem;background:#efcf74;color:#162a20;border:3px solid #164d37;border-radius:.65rem;font-size:1.12rem;font-weight:850;box-shadow:0 3px 0 #164d37;white-space:normal;overflow-wrap:anywhere}
@@ -282,3 +282,7 @@ body :is(button,input,select,summary):focus-visible,#board button:focus-visible,
 @keyframes perfect-hand{from{transform:scale(.94);opacity:.75}to{transform:scale(1);opacity:1}}
 @media(prefers-reduced-motion:no-preference){body:not(.bisca-no-motion) #perfectHand:not([hidden]){animation:perfect-hand .6s ease-out 3 alternate}}
 @media(max-width:480px){main{padding:.65rem}#settingsMenu,#lobby{padding:.75rem}#home{grid-template-columns:minmax(0,1fr)}#board #tableQueries button{flex:1 1 8rem}}
+
+/* Experimental casino controls; high contrast rules remain authoritative. */
+#botSetup #botCancel{background:#173c4c;color:#fff4ce;border:2px solid #d5b77b}
+#callPanel #callEnd{min-height:52px;font-weight:750}
