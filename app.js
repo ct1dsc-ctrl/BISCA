@@ -120,7 +120,7 @@ function showDiceResult(values,seat){
  const display=$('diceResultVisual')||(()=>{const el=document.createElement('div');el.id='diceResultVisual';el.setAttribute('aria-hidden','true');$('game').append(el);return el;})();
  clearTimeout(diceVisualTimer);
  display.replaceChildren(...[values[seat],values[1-seat]].map(v=>{const el=document.createElement('span');el.className='dice-face'+(v?' rolling':'');el.textContent=v?String.fromCodePoint(0x2680+v-1):'?';return el;}));
- display.hidden=false;diceVisualTimer=setTimeout(()=>{display.hidden=true;},4000);
+ display.hidden=false;diceVisualTimer=setTimeout(()=>{display.hidden=true;},8000);
  document.dispatchEvent(new CustomEvent('bisca:dice-roll'));
 }
 function render(previous){
