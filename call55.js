@@ -67,8 +67,9 @@ function release(){
  local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
 }
 async function end(silent=false){
- const auth=callSession||session;ending=true;release();finalStatus='Chamada terminada.';if(!silent)status(finalStatus);
- try{if(auth)await request('call_leave',{},auth)}catch{status('Não foi possível confirmar o fim da chamada.')}finally{ending=false;updateButtons()}
+ if(ending)return;
+ const auth=callSession||session,restore=$('callPanel').contains(document.activeElement);ending=true;release();finalStatus='Chamada terminada.';if(!silent)status(finalStatus);
+ try{if(auth)await request('call_leave',{},auth)}catch{finalStatus='Não foi possível confirmar o fim da chamada.';if(!silent)status(finalStatus);}finally{ending=false;updateButtons();if(restore&&!$('callPanel').hidden&&(!document.activeElement||document.activeElement===document.body||$('callPanel').contains(document.activeElement)))$('callAudio').focus({preventScroll:true});}
 }
 async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
