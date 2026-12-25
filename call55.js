@@ -168,8 +168,19 @@ async function poll(){
  catch{if(mode&&g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}}
  finally{busyPoll=false}
 }
-$('callAudio').textContent='☎';$('callAudio').setAttribute('aria-label',tr('Iniciar chamada de voz'));
-$('callVideo').textContent='🎥';$('callVideo').setAttribute('aria-label',tr('Iniciar videochamada'));
+function refreshCallLabels(){
+ $('callAudio').textContent='☎';$('callAudio').setAttribute('aria-label',tr('Iniciar chamada de voz'));
+ $('callVideo').textContent='🎥';$('callVideo').setAttribute('aria-label',tr('Iniciar videochamada'));
+ if(incomingKey&&!incomingBox.hidden){
+  accept.textContent=tr(incomingIcon.textContent==='🎥'?'Aceitar videochamada':'Aceitar chamada de voz');
+  incomingBox.setAttribute('aria-label',accept.textContent);
+ }
+ updateButtons();
+ translationButton.textContent=tr(translationActive?'Desativar tradução':'Ativar tradução');
+}
+$('callAudio').removeAttribute('data-t');$('callVideo').removeAttribute('data-t');
+document.addEventListener('bisca:language',refreshCallLabels);
+refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
 $('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
