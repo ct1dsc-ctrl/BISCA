@@ -50,6 +50,9 @@ def call_signal(room,seat,data,now):
         if call['mode'][seat]!=mode:
             call['ended_by']=None;call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
         call['last'][seat]=now
+    elif action=='call_decline':
+        if data.get('epoch')==call['epoch'] and not call['mode'][seat] and call['mode'][1-seat]:
+            disconnect(seat)
     elif action=='call_leave':
         if call['mode'][seat] is not None:
             disconnect(seat)
@@ -474,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
                         if action=='leave':
                             del ROOMS[room['id']]
                             self.send(200,{'left':True}); return
-                        if action in ('call_join','call_leave','call_signal','call_poll'):
+                        if action in ('call_join','call_leave','call_decline','call_signal','call_poll'):
                             result=call_signal(room,seat,data,now)
                             room['updated']=now
                             self.send(200,result); return
