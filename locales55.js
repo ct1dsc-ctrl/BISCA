@@ -289,6 +289,10 @@ const guide58={
  ]
 };
 const translations58=[
+["Iniciar chamada de voz","Start voice call","Iniciar llamada de voz","Démarrer un appel vocal","Sprachanruf starten","音声通話を開始","发起语音通话","بدء مكالمة صوتية","Avvia chiamata vocale","Rozpocznij rozmowę głosową"],
+["Iniciar videochamada","Start video call","Iniciar videollamada","Démarrer un appel vidéo","Videoanruf starten","ビデオ通話を開始","发起视频通话","بدء مكالمة فيديو","Avvia videochiamata","Rozpocznij wideorozmowę"],
+["Aceitar chamada de voz","Accept voice call","Aceptar llamada de voz","Accepter l’appel vocal","Sprachanruf annehmen","音声通話に応答","接听语音通话","قبول مكالمة صوتية","Accetta chiamata vocale","Odbierz rozmowę głosową"],
+["Aceitar videochamada","Accept video call","Aceptar videollamada","Accepter l’appel vidéo","Videoanruf annehmen","ビデオ通話に応答","接听视频通话","قبول مكالمة فيديو","Accetta videochiamata","Odbierz wideorozmowę"],
 ["Mesa e acessibilidade", "Table and accessibility", "Mesa y accesibilidad", "Table et accessibilité", "Tisch und Barrierefreiheit", "テーブルとアクセシビリティ", "牌桌与无障碍", "الطاولة وإمكانية الوصول", "Tavolo e accessibilità", "Stół i dostępność"],
 ["Cor da mesa", "Table colour", "Color de la mesa", "Couleur du tapis", "Tischfarbe", "テーブルの色", "桌布颜色", "لون الطاولة", "Colore del tavolo", "Kolor stołu"],
 ["Verde", "Green", "Verde", "Vert", "Grün", "緑", "绿色", "أخضر", "Verde", "Zielony"],
