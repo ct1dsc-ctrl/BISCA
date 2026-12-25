@@ -490,17 +490,21 @@ class Handler(BaseHTTPRequestHandler):
                             result=call_signal(room,seat,data,now)
                             room['updated']=now
                             self.send(200,result); return
-                        collect_due(room)
-                        advance_next_hand(room)
-                        advance_bot(room)
-                        if action=='pause': pause_action(room,seat,data.get('choice'))
-                        elif action=='play': play(room,seat,data.get('card'))
-                        elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
-                        elif action=='next': next_hand(room,seat)
-                        elif action=='roll': roll_dice(room,seat)
-                        elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
-                        elif action!='state': raise ValueError('Ação desconhecida.')
-                        advance_bot(room)
+                        try:
+                            collect_due(room)
+                            advance_next_hand(room)
+                            advance_bot(room)
+                            if action=='pause': pause_action(room,seat,data.get('choice'))
+                            elif action=='play': play(room,seat,data.get('card'))
+                            elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
+                            elif action=='next': next_hand(room,seat)
+                            elif action=='roll': roll_dice(room,seat)
+                            elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
+                            elif action!='state': raise ValueError('Ação desconhecida.')
+                            advance_bot(room)
+                        except (ValueError,TypeError,KeyError,AttributeError):
+                            ROOMS[room['id']]=before
+                            raise
                         result={'state':view(room,seat)}
                     room['updated']=now
                 if recovery.enabled() and (before is None or recovery.encode(before) != recovery.encode(room) and (before['event'] != room['event'] or action != 'state')):
