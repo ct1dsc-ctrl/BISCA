@@ -14,7 +14,8 @@ let incomingKey=null,ending=false,finalStatus='Sem chamada';
 const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#173c4c;color:#fff4ce;padding:24px;border:3px solid #d5b77b;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
-incomingBox.append(incomingIcon,accept);document.body.append(incomingBox);
+const decline=document.createElement('button');decline.type='button';decline.style.cssText='background:#a51d2d;color:white;margin:8px';accept.style.cssText='background:#176b36;color:white;margin:8px';
+incomingBox.append(incomingIcon,accept,decline);document.body.append(incomingBox);
 function restoreTableFocus(){
  const board=$('board'),turn=$('turn');
  if(!board||board.hidden||$('game').hidden||!turn||!$('leavePanel').hidden||document.querySelector('dialog[open]'))return;
@@ -25,6 +26,8 @@ function showIncoming(which,key){
  if(incomingKey===key)return;
  incomingKey=key;incomingIcon.textContent=which==='video'?'🎥':'☎';
  accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
+ decline.textContent=tr('Recusar');
+ decline.onclick=async()=>{if(incomingKey!==key||ending||joining)return;const auth={...session},g=++gen;ending=true;accept.disabled=decline.disabled=true;try{const data=await request('call_decline',{epoch:Number(key.split(':')[1])},auth);if(g===gen&&session?.room===auth.room){finalStatus='Chamada terminada.';showIncoming(null);restoreTableFocus();await process(data);}}catch{if(g===gen)status('Não foi possível confirmar o fim da chamada.');}finally{ending=false;accept.disabled=decline.disabled=false;updateButtons();}};
  accept.onclick=()=>{showIncoming(null);start(which,Number(key.split(':')[1]));};
  incomingBox.hidden=false;
  incomingBox.setAttribute('role','region');incomingBox.setAttribute('aria-label',accept.textContent);
@@ -179,6 +182,7 @@ function refreshCallLabels(){
  $('callVideo').textContent='🎥';$('callVideo').setAttribute('aria-label',tr('Iniciar videochamada'));
  if(incomingKey&&!incomingBox.hidden){
   accept.textContent=tr(incomingIcon.textContent==='🎥'?'Aceitar videochamada':'Aceitar chamada de voz');
+  decline.textContent=tr('Recusar');
   incomingBox.setAttribute('aria-label',accept.textContent);
  }
  updateButtons();
