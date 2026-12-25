@@ -36,7 +36,7 @@ def call_signal(room,seat,data,now):
     if room.get('difficulty') or not room['tokens'][1]: raise ValueError('Chamada indisponível.')
     call=room['call']
     def disconnect(by):
-        call.update(mode=[None,None], messages=[[],[]], epoch=call['epoch']+1, ended_by=by)
+        call.update(mode=[None,None], messages=[[],[]], epoch=call['epoch']+1, ended_by=by, declined=False)
     # Ephemeral per-room signaling, never store the audio or video.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
@@ -48,16 +48,17 @@ def call_signal(room,seat,data,now):
         mode=data.get('mode')
         if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
         if call['mode'][seat]!=mode:
-            call['ended_by']=None;call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
+            call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
         call['last'][seat]=now
     elif action=='call_decline':
         if data.get('epoch')==call['epoch'] and not call['mode'][seat] and call['mode'][1-seat]:
             disconnect(seat)
+            call['declined']=True
     elif action=='call_leave':
         if call['mode'][seat] is not None:
             disconnect(seat)
     elif action=='call_signal':
-        if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'modes':call['mode'],'messages':[]}}
+        if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':[]}}
         msg=data.get('message')
         if not isinstance(msg,dict) or msg.get('type') not in ('offer','answer','candidate') or len(json.dumps(msg))>16000: raise ValueError('Sinal inválido.')
         if msg['type'] in ('offer','answer'):
@@ -73,7 +74,7 @@ def call_signal(room,seat,data,now):
     if type(ack) is not int or ack<0: raise ValueError('Sinal inválido.')
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
-    return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
+    return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
 
 RNG = secrets.SystemRandom()
 
