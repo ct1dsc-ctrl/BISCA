@@ -194,7 +194,8 @@ const guide58={
   "Pausa e chamadas",
   "Para fazer uma pausa ou retomar, o outro jogador tem de aceitar. Contra o computador é imediato. Qualquer jogador pode terminar a chamada de voz ou vídeo para ambos sem sair da mesa.",
   "No Menu podes mudar o feltro, aumentar os símbolos das cartas, ativar o alto contraste e escolher o detalhe dos anúncios. As estatísticas ficam neste navegador. Depois de cada mão podes rever as vazas.",
-  "Usa os botões ou, se o navegador permitir, diz «Resumo da mesa», «Que cartas posso jogar?» ou «Que copas tenho?»."
+  "Usa os botões ou, se o navegador permitir, diz «Resumo da mesa», «Que cartas posso jogar?» ou «Que copas tenho?».",
+  "Entre mãos da mesma partida, a próxima começa automaticamente após 10 segundos; a pausa suspende a contagem. No fim da partida, ambos os jogadores têm de confirmar para jogar novamente. Contra o computador, basta a tua confirmação."
  ],
  "en": [
   "Dice and match formats",
@@ -203,7 +204,8 @@ const guide58={
   "Pause and calls",
   "The other player must agree to pause or resume. Against the computer both are immediate. Either player can end a voice or video call for both without leaving the table.",
   "Use Menu to change the felt, enlarge card symbols, enable high contrast or adjust announcement detail. Statistics stay in this browser. Review tricks after each hand.",
-  "Use the buttons or, if your browser supports voice input, say “Table summary”, “What cards can I play?” or “Hearts”."
+  "Use the buttons or, if your browser supports voice input, say “Table summary”, “What cards can I play?” or “Hearts”.",
+  "Between hands of the same match, the next hand starts automatically after 10 seconds; pausing suspends the countdown. At the end of the match, both players must confirm to play again. Against the computer, only your confirmation is needed."
  ],
  "es": [
   "Dados y formatos",
@@ -212,7 +214,8 @@ const guide58={
   "Pausas y llamadas",
   "El rival debe aceptar la pausa y la reanudación. Contra el ordenador son inmediatas. Cualquiera puede finalizar la llamada de voz o vídeo para ambos sin salir de la mesa.",
   "En el menú puedes cambiar el tapete, ampliar los símbolos, activar el alto contraste y ajustar los avisos. Las estadísticas se guardan en este navegador. Revisa las bazas al final de cada mano.",
-  "Usa los botones o, si el navegador lo permite, di «Resumen de la mesa», «¿Qué cartas puedo jugar?» o «Copas»."
+  "Usa los botones o, si el navegador lo permite, di «Resumen de la mesa», «¿Qué cartas puedo jugar?» o «Copas».",
+  "Entre manos de la misma partida, la siguiente empieza automáticamente tras 10 segundos; la pausa detiene la cuenta atrás. Al final de la partida, ambos jugadores deben confirmar para volver a jugar. Contra el ordenador basta tu confirmación."
  ],
  "fr": [
   "Dés et formats",
@@ -221,7 +224,8 @@ const guide58={
   "Pause et appels",
   "Il faut l’accord de l’adversaire pour suspendre ou reprendre la partie. Contre l’ordinateur, c’est immédiat. Chacun peut mettre fin à l’appel audio ou vidéo pour les deux sans quitter la table.",
   "Dans le menu, changez le tapis, agrandissez les symboles, activez le contraste élevé ou réglez les annonces. Les statistiques restent dans ce navigateur. Consultez les plis après chaque manche.",
-  "Utilisez les boutons ou, si le navigateur le permet, dites « Résumé de la table », « Quelles cartes puis-je jouer ? » ou « Cœurs »."
+  "Utilisez les boutons ou, si le navigateur le permet, dites « Résumé de la table », « Quelles cartes puis-je jouer ? » ou « Cœurs ».",
+  "Entre les manches d’une même partie, la suivante commence automatiquement après 10 secondes ; la pause suspend le compte à rebours. En fin de partie, les deux joueurs doivent confirmer pour rejouer. Contre l’ordinateur, votre confirmation suffit."
  ],
  "de": [
   "Würfel und Spielarten",
@@ -230,7 +234,8 @@ const guide58={
   "Pausen und Anrufe",
   "Beide müssen der Pause und der Fortsetzung zustimmen. Gegen den Computer geht das sofort. Beide können den Sprach- oder Videoanruf für beide beenden, ohne den Tisch zu verlassen.",
   "Im Menü kannst du die Tischfarbe ändern, Symbole vergrößern, hohen Kontrast aktivieren und Ansagen anpassen. Statistiken bleiben in diesem Browser. Nach jeder Runde kannst du die Stiche prüfen.",
-  "Nutze die Tasten oder sage bei unterstützter Spracherkennung „Tischübersicht“, „Welche Karten kann ich spielen?“ oder „Herz“."
+  "Nutze die Tasten oder sage bei unterstützter Spracherkennung „Tischübersicht“, „Welche Karten kann ich spielen?“ oder „Herz“.",
+  "Zwischen Runden desselben Spiels beginnt die nächste Runde automatisch nach 10 Sekunden; eine Pause hält den Countdown an. Am Spielende müssen beide erneut bestätigen. Gegen den Computer genügt deine Bestätigung."
  ],
  "ja": [
   "サイコロと対戦形式",
@@ -239,7 +244,8 @@ const guide58={
   "一時停止と通話",
   "一時停止と再開には相手の同意が必要です。対コンピューターではすぐに切り替わります。どちらかが通話を終了すると、両者の音声・ビデオ通話が終了し、対戦は続きます。",
   "メニューでテーブルの色、カードの大きな記号、高コントラスト、読み上げの詳しさを設定できます。統計はこのブラウザーに保存されます。各ゲームの後にトリックを確認できます。",
-  "ボタンを使うか、音声入力に対応していれば「テーブルの概要」「出せるカード」「ハート」と言ってください。"
+  "ボタンを使うか、音声入力に対応していれば「テーブルの概要」「出せるカード」「ハート」と言ってください。",
+  "同じ対戦の次のゲームは10秒後に自動で始まります。一時停止中はカウントダウンも止まります。対戦終了後に再戦するには両者の確認が必要です。対コンピューターでは自分の確認だけで十分です。"
  ],
  "zh-CN": [
   "掷骰子与赛制",
@@ -248,7 +254,8 @@ const guide58={
   "暂停和通话",
   "暂停和继续都需对方同意。与电脑对战时立即生效。任一方都能结束双方的语音或视频通话，牌局继续。",
   "可在菜单中更换桌布、放大牌面符号、开启高对比度及调整播报详略。统计保存在此浏览器中。每局结束后可以回顾各墩。",
-  "使用按钮，或在浏览器支持语音时说“牌桌概况”、“可出的牌”或“红桃”。"
+  "使用按钮，或在浏览器支持语音时说“牌桌概况”、“可出的牌”或“红桃”。",
+  "同一场比赛的下一局将在10秒后自动开始；暂停时倒计时停止。整场比赛结束后，双方均须确认才能再赛。与电脑对战时只需你确认。"
  ],
  "ar": [
   "النرد وأنماط اللعب",
@@ -257,7 +264,8 @@ const guide58={
   "الإيقاف والمكالمات",
   "يتطلب إيقاف اللعب واستئنافه موافقة الخصم. أمام الكمبيوتر يحدث ذلك فورًا. يمكن لأي لاعب إنهاء المكالمة الصوتية أو المرئية للطرفين دون مغادرة الطاولة.",
   "من القائمة يمكنك تغيير لون الطاولة وتكبير رموز الأوراق وتفعيل التباين العالي وضبط تفاصيل الإعلانات. تُحفظ الإحصاءات في هذا المتصفح. يمكنك مراجعة اللمات بعد كل جولة.",
-  "استخدم الأزرار أو قل «ملخص الطاولة» أو «ما الأوراق التي يمكنني لعبها؟» أو «قلوب» إذا كان المتصفح يدعم الأوامر الصوتية."
+  "استخدم الأزرار أو قل «ملخص الطاولة» أو «ما الأوراق التي يمكنني لعبها؟» أو «قلوب» إذا كان المتصفح يدعم الأوامر الصوتية.",
+  "تبدأ الجولة التالية من المباراة نفسها تلقائيًا بعد 10 ثوانٍ، ويتوقف العد التنازلي أثناء الإيقاف المؤقت. عند انتهاء المباراة يجب أن يؤكد اللاعبان الرغبة في اللعب مجددًا. أمام الكمبيوتر يكفي تأكيدك."
  ],
  "it": [
   "Dadi e formati",
@@ -266,7 +274,8 @@ const guide58={
   "Pausa e chiamate",
   "Per la pausa e la ripresa serve il consenso dell’altro giocatore. Contro il computer sono immediate. Entrambi possono terminare la chiamata audio o video per tutti e due senza lasciare il tavolo.",
   "Nel menu puoi cambiare il panno, ingrandire i simboli, attivare il contrasto elevato e regolare gli annunci. Le statistiche restano in questo browser. Rivedi le prese dopo ogni mano.",
-  "Usa i pulsanti o, se il browser lo consente, pronuncia «Riepilogo del tavolo», «Quali carte posso giocare?» o «Cuori»."
+  "Usa i pulsanti o, se il browser lo consente, pronuncia «Riepilogo del tavolo», «Quali carte posso giocare?» o «Cuori».",
+  "Tra le mani della stessa partita, la successiva inizia automaticamente dopo 10 secondi; la pausa sospende il conto alla rovescia. A fine partita entrambi devono confermare per giocare ancora. Contro il computer basta la tua conferma."
  ],
  "pl": [
   "Kostka i tryby gry",
@@ -275,7 +284,8 @@ const guide58={
   "Przerwy i połączenia",
   "Obaj gracze muszą zaakceptować przerwę i wznowienie. W grze z komputerem następuje to od razu. Każdy może zakończyć rozmowę głosową lub wideo dla obu stron bez opuszczania stołu.",
   "W menu możesz zmienić kolor stołu, powiększyć symbole, włączyć wysoki kontrast i dostosować komunikaty. Statystyki pozostają w tej przeglądarce. Po rozdaniu można przejrzeć lewy.",
-  "Użyj przycisków lub, jeśli przeglądarka na to pozwala, powiedz „Podsumowanie stołu”, „Które karty mogę zagrać?” lub „Kier”."
+  "Użyj przycisków lub, jeśli przeglądarka na to pozwala, powiedz „Podsumowanie stołu”, „Które karty mogę zagrać?” lub „Kier”.",
+  "Między rozdaniami tego samego meczu następne zaczyna się automatycznie po 10 sekundach; przerwa wstrzymuje odliczanie. Po zakończeniu meczu obaj gracze muszą potwierdzić ponowną grę. Z komputerem wystarczy twoje potwierdzenie."
  ]
 };
 const translations58=[
