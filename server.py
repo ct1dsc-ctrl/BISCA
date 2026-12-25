@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 import bot
+import recovery
+import copy
 
 SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
@@ -459,6 +461,7 @@ class Handler(BaseHTTPRequestHandler):
                 now=time.time()
                 for rid,r in list(ROOMS.items()):
                     if now-r['updated']>86400: del ROOMS[rid]
+                before=None
                 if action=='create':
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
                     difficulty=data.get('difficulty')
@@ -467,7 +470,11 @@ class Handler(BaseHTTPRequestHandler):
                     result={'token':token,'state':view(room,0)}
                 else:
                     room=ROOMS.get(data.get('room'))
+                    if room is None and recovery.enabled() and isinstance(data.get('room'),str) and re.fullmatch(r'[A-Za-z0-9_-]{16}',data['room']):
+                        room=recovery.load(data['room'])
+                        if room is not None: ROOMS[room['id']]=room
                     if not room: raise ValueError('Mesa inexistente ou expirada.')
+                    before=copy.deepcopy(room)
                     if action=='join':
                         if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
                         token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; begin_dice(room)
@@ -476,6 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
                         if action=='leave':
+                            if recovery.enabled(): recovery.delete(room['id'])
                             del ROOMS[room['id']]
                             self.send(200,{'left':True}); return
                         if action in ('call_join','call_leave','call_decline','call_signal','call_poll'):
@@ -495,7 +503,14 @@ class Handler(BaseHTTPRequestHandler):
                         advance_bot(room)
                         result={'state':view(room,seat)}
                     room['updated']=now
+                if recovery.enabled() and (before is None or recovery.encode(before) != recovery.encode(room) and (before['event'] != room['event'] or action != 'state')):
+                    try: recovery.save(room)
+                    except recovery.StorageError:
+                        if before is None: ROOMS.pop(room['id'],None)
+                        else: ROOMS[room['id']]=before
+                        raise
             self.send(200,result)
+        except recovery.StorageError: self.send(503,{'error':'Armazenamento temporariamente indisponível. Tenta novamente.'})
         except (ValueError,TypeError,KeyError,AttributeError) as e: self.send(400,{'error':str(e)})
         except Exception: self.send(500,{'error':'Erro interno do servidor.'})
 
