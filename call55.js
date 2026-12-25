@@ -144,7 +144,7 @@ async function process(data){
  if(modes[state.seat]!==mode){
   // If the server expired our heartbeat, do not silently reopen the microphone or call.
   const restore=$('callPanel').contains(document.activeElement);
-  release();finalStatus=data.ended_by===1-state.seat?'Chamada terminada pelo adversário.':'A chamada terminou.';
+  release();finalStatus=data.ended_by===1-state.seat?(data.declined?'Chamada recusada pelo adversário.':'Chamada terminada pelo adversário.'):'A chamada terminou.';
   status(finalStatus);
   if(restore)restoreTableFocus();
   if(modes[1-state.seat])showIncoming(modes[1-state.seat],session.room+':'+data.epoch+':'+modes[1-state.seat]);
