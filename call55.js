@@ -15,6 +15,11 @@ const incomingBox=document.createElement('div');incomingBox.hidden=true;incoming
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
 incomingBox.append(incomingIcon,accept);document.body.append(incomingBox);
+function restoreTableFocus(){
+ const board=$('board'),turn=$('turn');
+ if(!board||board.hidden||$('game').hidden||!turn||!$('leavePanel').hidden||document.querySelector('dialog[open]'))return;
+ turn.setAttribute('tabindex','-1');turn.focus({preventScroll:true});
+}
 function showIncoming(which,key){
  if(!which){incomingBox.hidden=true;incomingKey=null;return;}
  if(incomingKey===key)return;
@@ -23,6 +28,7 @@ function showIncoming(which,key){
  accept.onclick=()=>{showIncoming(null);start(which,Number(key.split(':')[1]));};
  incomingBox.hidden=false;
  incomingBox.setAttribute('role','region');incomingBox.setAttribute('aria-label',accept.textContent);
+ requestAnimationFrame(()=>{if(incomingKey===key&&!incomingBox.hidden)accept.focus({preventScroll:true});});
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)incomingIcon.animate([{opacity:1},{opacity:0},{opacity:1},{opacity:0},{opacity:1}],{duration:1200,iterations:1});
 }
 const supported=()=>!!(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
@@ -70,7 +76,7 @@ function release(){
 async function end(silent=false){
  if(ending)return;
  const auth=callSession||session,restore=$('callPanel').contains(document.activeElement);ending=true;release();finalStatus='Chamada terminada.';if(!silent)status(finalStatus);
- try{if(auth)await request('call_leave',{},auth)}catch{finalStatus='Não foi possível confirmar o fim da chamada.';if(!silent)status(finalStatus);}finally{ending=false;updateButtons();if(restore&&!$('callPanel').hidden&&(!document.activeElement||document.activeElement===document.body||$('callPanel').contains(document.activeElement)))$('callAudio').focus({preventScroll:true});}
+ try{if(auth)await request('call_leave',{},auth)}catch{finalStatus='Não foi possível confirmar o fim da chamada.';if(!silent)status(finalStatus);}finally{ending=false;updateButtons();if(restore&&!$('callPanel').hidden&&(!document.activeElement||document.activeElement===document.body||$('callPanel').contains(document.activeElement)))restoreTableFocus();}
 }
 async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
@@ -137,7 +143,7 @@ async function process(data){
   const restore=$('callPanel').contains(document.activeElement);
   release();finalStatus=data.ended_by===1-state.seat?'Chamada terminada pelo adversário.':'A chamada terminou.';
   status(finalStatus);
-  if(restore)$('callAudio').focus({preventScroll:true});
+  if(restore)restoreTableFocus();
   if(modes[1-state.seat])showIncoming(modes[1-state.seat],session.room+':'+data.epoch+':'+modes[1-state.seat]);
   return;
  }
