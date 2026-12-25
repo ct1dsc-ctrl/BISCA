@@ -137,7 +137,7 @@ async function process(data){
  if(!mode){
   const incoming=modes[1-state.seat];
   showIncoming(incoming,incoming?session.room+':'+data.epoch+':'+incoming:null);
-  status(incoming?'O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Usa o botão Aceitar.':finalStatus);
+  status(incoming?'O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Escolhe Aceitar ou Recusar.':finalStatus);
   return;
  }
  if(data.epoch!==epoch){closePeer();epoch=data.epoch;ack=0;failed=false;}
