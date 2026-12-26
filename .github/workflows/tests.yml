@@ -1,7 +1,7 @@
 name: Testes Bisca
 on:
   push:
-    branches: [adversario-virtual, main, 'develop/5.3', 'develop/5.5']
+    branches: [adversario-virtual, main, 'develop/5.3', 'develop/5.5', 'traducao-acessivel-2026-12-26']
   pull_request:
     branches: [main]
 permissions:
