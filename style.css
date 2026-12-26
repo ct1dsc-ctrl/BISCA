@@ -208,7 +208,7 @@ button{touch-action:manipulation}
 /* 5.7: hierarchy and compact call window */
 header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;margin:.35rem 0 0;color:#fff}
 #startGame,#create,#createBot,#next{background:#17603d;color:#fff}#openMenu,#openHelp,#rememberDevice{background:#76520b;color:#fff}#callAudio,#callVideo{background:#174b86;color:#fff}
-#callMedia:not([hidden]){position:fixed;right:.5rem;bottom:.5rem;z-index:20;width:min(29vw,180px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
+#callMedia:not([hidden]){position:fixed;right:.5rem;top:4rem;bottom:auto;z-index:20;width:min(32vw,220px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
 #callStatus.incoming-call{background:#ffe08a;color:#302000;font-size:1.2rem;font-weight:800;padding:.8rem;border:3px solid #805000;border-radius:.5rem}
 
 /* 5.8: clear, high-contrast primary action immediately after difficulty choices. */
@@ -286,3 +286,5 @@ body :is(button,input,select,summary):focus-visible,#board button:focus-visible,
 /* Experimental casino controls; high contrast rules remain authoritative. */
 #botSetup #botCancel{background:#173c4c;color:#fff4ce;border:2px solid #d5b77b}
 #callPanel #callEnd{min-height:52px;font-weight:750}
+
+#confirm #yes{background:#176b36;color:white;min-height:48px}#confirm #no{background:#a51d2d;color:white;min-height:48px}#confirm button{margin:.3rem}#confirm{max-width:min(90vw,420px)}
