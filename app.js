@@ -28,7 +28,7 @@ function endPhrase(key,fallback){return endPhrases[gameLanguage().slice(0,2)]?.[
 function phrase(key,fallback){return gamePhrases[gameLanguage().slice(0,2)]?.[key]||tr(fallback)}
 function played(t){return phrase(t.seat===state.seat?'youPlayed':'opponentPlayed',t.seat===state.seat?'Jogaste ':'O teu adversário jogou ')+label(t.card)+'.'}
 function say(t,queue=false){if(!('speechSynthesis' in window))return;if(recognition&&recognitionMode==='auto')stopVoice();if(!queue)window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=gameLanguage();u.volume=Math.max(0,Math.min(1,Number(saved('bisca-voice-volume')??100)/100));window.speechSynthesis.speak(u)}
-function announce(t,force=false,queue=false,privateText=''){
+function announce(t,force=false,queue=false,privateText='',synthesize=true){
  const spoken=[t,privateText].filter(Boolean).join(' ');
  if(!force&&lastNotice===spoken)return;
  lastNotice=spoken;
@@ -40,7 +40,7 @@ function announce(t,force=false,queue=false,privateText=''){
   span.textContent=' '+privateText;nodes.push(span);
  }
  $('notice').replaceChildren(...nodes);
- if($('audio').checked)say(spoken,queue);
+ if(synthesize&&$('audio').checked)say(spoken,queue);
 }
 // Keep successive game events in the same live region long enough to be read.
 const gameQueue=[];let gameTimer=null,seenCards=new Set(),lastOpponentCard=null;
@@ -159,7 +159,7 @@ function render(previous){
   return;
  }
  if(previous?.phase==='dice'&&s.dice_previous){
-  const d=s.dice_previous;queueGameAnnouncement(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'));
+  const d=s.dice_previous;announce(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'),true,false,'',false);
  }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
  const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
