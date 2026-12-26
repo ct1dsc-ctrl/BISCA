@@ -14,7 +14,7 @@ class TestBisca(unittest.TestCase):
         r['table'][0]['card']='ouros:A'; self.assertEqual(g.legal(r,1),r['hands'][1]);r['stock']=['espadas:A'];r['table'][0]['card']='copas:R';self.assertEqual(g.legal(r,1),r['hands'][1])
     def test_matches(self):
         for _ in range(100):
-            r,t=g.new_room();g.start(r);lead=r['turn'];hand_count=0
+            r,t=g.new_room();g.begin_dice(r);g.start(r);lead=r['turn'];hand_count=0
             while r['phase']!='match_end':
                 self.assertLess(hand_count,30);self.assertEqual(r['turn'],lead if hand_count%2==0 else 1-lead)
                 self.assertEqual(len(r['stock']),22);self.assertEqual([len(h) for h in r['hands']],[9,9]);played=set();hand_count+=1
@@ -27,12 +27,12 @@ class TestBisca(unittest.TestCase):
                     self.assertEqual(r['turn'],w)
                 self.assertEqual(sum(map(g.points,played)),120);self.assertEqual(sum(r['result']['points']),120)
                 self.assertEqual(r['result']['early'],len(played)<40)
-                if r['phase']=='hand_end':g.next_hand(r,0);g.next_hand(r,1)
+                if r['phase']=='hand_end':g.advance_next_hand(r,r['next_deadline'])
             self.assertGreaterEqual(max(r['score']),5)
     def test_bot_matches(self):
         for level in g.bot.LEVELS:
             for _ in range(3 if level=='expert' else 10):
-                r,_=g.new_room(level); g.start(r); g.advance_bot(r)
+                r,_=g.new_room(level); g.begin_dice(r);g.start(r); g.advance_bot(r)
                 for hand in range(40):
                     for i in range(20):
                         if r['phase']=='play':
@@ -46,7 +46,7 @@ class TestBisca(unittest.TestCase):
                     self.assertNotIn('bot_seen',g.view(r,0))
                     self.assertNotIn('hands',g.view(r,0))
                     if r['phase']=='match_end': break
-                    g.next_hand(r,0);g.advance_bot(r)
+                    g.advance_next_hand(r,r['next_deadline']);g.advance_bot(r)
                     self.assertEqual(r['phase'],'play')
                 self.assertEqual(r['phase'],'match_end')
                 g.next_hand(r,0);g.advance_bot(r)
@@ -72,13 +72,13 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(r['phase'],'match_end' if hand==4 else 'hand_end')
                 self.assertEqual(sum(r['result']['points']),120)
                 self.assertEqual(g.view(r,0)['match_mode'],'five')
-                if hand<4:g.next_hand(r,0);g.next_hand(r,1)
+                if hand<4:g.advance_next_hand(r,r['next_deadline'])
     def test_early_hand_end_and_delay(self):
         from unittest.mock import patch
         self.assertEqual(g.TRICK_DELAY,4.0)
         def scenario(points_before,stock,remaining):
             r,_=g.new_room()
-            g.start(r)
+            g.begin_dice(r);g.start(r)
             r.update(stock=list(stock), hands=[['copas:7',remaining[0]],['copas:A',remaining[1]]],
                      captured=list(points_before),table=[],trump='copas',turn=0)
             with patch.object(g.time,'monotonic',return_value=100):
@@ -109,7 +109,7 @@ class TestBisca(unittest.TestCase):
     def test_bot_observation_boundary(self):
         from unittest.mock import patch
         for level in ('hard','expert'):
-            r,_=g.new_room(level);g.start(r)
+            r,_=g.new_room(level);g.begin_dice(r);g.start(r)
             r['turn']=1
             with patch.object(g.bot,'choose',return_value=g.legal(r,1)[0]) as choose:
                 g.advance_bot(r)
@@ -150,7 +150,7 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(evaluate(actual,[a,b],0,lead,trump),optimum)
     def test_expert_sampled_world_and_privacy(self):
         import random
-        r,_=g.new_room('expert');g.start(r);r['turn']=1
+        r,_=g.new_room('expert');g.begin_dice(r);g.start(r);r['turn']=1
         public=g.view(r,1)
         from unittest.mock import patch
         def choose():
@@ -188,7 +188,8 @@ class TestBisca(unittest.TestCase):
                 with g.LOCK:g.ROOMS[rid]['trick_deadline']=0
             s=call(action='state',room=rid,token=token)['state']
             self.assertEqual(sum(s['result']['points']),120)
-            s=call(action='next',room=rid,token=token)['state']
+            with g.LOCK:g.ROOMS[rid]['next_deadline']=0
+            s=call(action='state',room=rid,token=token)['state']
             self.assertEqual(s['phase'],'play')
             self.assertEqual(s['turn'],0)
         finally:http.shutdown();http.server_close()
