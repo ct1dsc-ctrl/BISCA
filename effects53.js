@@ -111,11 +111,14 @@ function noiseImpact(start,duration,frequency,volume,kind='bandpass'){
  src.buffer=buffer;filter.type=kind;filter.frequency.value=frequency;filter.Q.value=.75;
  gain.gain.value=volume*effectVolume();src.connect(filter);filter.connect(gain);gain.connect(a.destination);src.start(now);
 }
-function diceRoll(){
- // Several hard rattles growing closer together as the dice settle on the felt.
- [0,.10,.19,.27,.34,.40,.45,.49,.52,.55].forEach((t,i)=>{
-  noiseImpact(t,.045,1500+(i%3)*400,.42-i*.021);
-  tone(155+i%3*65,t,.038,'triangle',.050);
+function diceRoll(impacts=[0,.25,.44,.58,.68,.75,.80]){
+ // Short resin clicks over a softer thud, timed to the diminishing bounces.
+ impacts.forEach((t,i)=>{
+  const energy=[.73,1,.76,.56,.4,.27,.15][i],pitch=1+(Math.random()-.5)*.16;
+  noiseImpact(t,.039,2450*pitch,.36*energy);
+  noiseImpact(t,.06,670*pitch,.28*energy,'lowpass');
+  tone(325*pitch,t,.042,'sine',.055*energy);
+  if(i<4)noiseImpact(t+.013,.018,3650*pitch,.15*energy);
  });
 }
 function applause(){
@@ -129,7 +132,7 @@ function boo(){
   tone(480+i*39,t,1.5,'sine',.014);
  });
 }
-function cue(type){
+function cue(type,impacts){
  if(type==='card')vibrate(45);
  if(type==='win')vibrate([90,65,90,65,150]);
  if(type==='lose')vibrate([170,100,170]);
@@ -142,10 +145,10 @@ function cue(type){
   if(type==='win')applause();
   if(type==='lose')boo();
   if(type==='draw'){tone(392,0,.25,'triangle',.05);tone(494,.19,.25,'triangle',.05);}
-  if(type==='dice')diceRoll();
+  if(type==='dice')diceRoll(impacts);
  });
 }
-document.addEventListener('bisca:dice-roll',()=>cue('dice'));
+document.addEventListener('bisca:dice-roll',e=>cue('dice',e.detail?.impacts));
 const animalLabel=document.createElement('label');animalLabel.className='check';
 const animalCheck=document.createElement('input');animalCheck.type='checkbox';animalCheck.id='animalEffects';
 try{animalCheck.checked=localStorage.getItem('bisca-animals')!=='0'}catch{animalCheck.checked=true}

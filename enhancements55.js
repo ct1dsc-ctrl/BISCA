@@ -42,8 +42,8 @@ for(const [id,key,defaultValue] of [['effectsVolume','bisca-effects-volume','80'
 const staticText=new Map();
 function attachStatic(){
  for(const el of document.querySelectorAll('[data-t]'))staticText.set(el,el.dataset.t);
- const selectors=['#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handTitle','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
- for(const selector of selectors)for(const el of document.querySelectorAll(selector)){if(el.id==='next'||el.id?.startsWith('call'))continue;if(!staticText.has(el))staticText.set(el,el.textContent.trim());}
+ const selectors=['#feedbackHere','#feedbackLink','#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handTitle','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
+ for(const selector of selectors)for(const el of document.querySelectorAll(selector)){if(['next','backgroundMusicGame','gameFeedback','declineRematch'].includes(el.id)||el.id?.startsWith('call'))continue;if(!staticText.has(el))staticText.set(el,el.textContent.trim());}
  for(const el of document.querySelectorAll('#settingsMenu label.check,#board label.check')){
   const text=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)staticText.set(text,text.textContent.trim());
  }
@@ -57,10 +57,16 @@ function relabel(){
  botLegend.textContent=tr('Escolhe a dificuldade do jogador virtual');
  for(const [level,button] of Object.entries(botButtons))button.textContent=tr('Nível ')+tr(difficultyNames[level]);
  botStart.textContent=tr('Iniciar partida contra o computador');botCancel.textContent=tr('Cancelar escolha de dificuldade');
+ replayTrickButton.textContent=tr('Ouvir última vaza');
+ adviceButton.textContent=tr('Pedir conselho');
+ autoYes.textContent=tr('Confirmar jogada por voz');
+ autoNo.textContent=tr('Cancelar jogada por voz');
+ if(!recognition&&!autoBlocked)voiceStatus(tr(!SR?'O navegador não disponibiliza reconhecimento de voz.':autoVoice.checked?'Escuta automática em espera.':'Escuta automática desligada.'));
  lastOpponentButton.textContent=tr('Ouvir última carta do adversário');
  if(!lastOpponentCard)lastOpponentLine.textContent=tr('O adversário ainda não jogou.');
  // Translate accessible names for static regions, also preserve text orientation.
  for(const el of document.querySelectorAll('[aria-label]')){
+  if(el.id==='openLanguage'||el.id?.startsWith('backgroundMusic')||el.id?.startsWith('call')||el.dataset.card)continue;
   if(!el.dataset.originalLabel)el.dataset.originalLabel=el.getAttribute('aria-label');
   if(el.dataset.originalLabel&&!el.dataset.card)el.setAttribute('aria-label',tr(el.dataset.originalLabel));
  }
@@ -77,3 +83,16 @@ document.addEventListener('bisca:state',e=>{
 });
 })();
 
+
+document.addEventListener('bisca:language',()=>{
+ if(!state?.hand)return;
+ // Refresh existing cards without disturbing focus or repeating earlier plays.
+ handSignature='';tableSignature='';
+ for(const el of document.querySelectorAll('#hand [data-card]')){
+  const card=el.dataset.card;
+  const suit=el.querySelector('small');
+  if(suit)suit.textContent=cardNode(card,false,true).querySelector('small').textContent;
+ }
+ if(lastOpponentCard)lastOpponentLine.textContent=tr('Última carta do adversário: ')+label(lastOpponentCard)+'.';
+ if(pendingCard)$('confirmText').textContent=tr('Confirmas jogar {card}?',{card:label(pendingCard)});
+});

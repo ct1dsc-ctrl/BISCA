@@ -1,0 +1,16 @@
+name: Recovery checks
+on:
+  push:
+    branches: [recuperacao-partidas-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q server.py recovery.py
+      - run: python -m unittest -v test_recovery

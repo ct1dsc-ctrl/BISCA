@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 import bot
+import recovery
+import copy
 
 SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
@@ -35,22 +37,30 @@ def profile(data):
 def call_signal(room,seat,data,now):
     if room.get('difficulty') or not room['tokens'][1]: raise ValueError('Chamada indisponível.')
     call=room['call']
+    def disconnect(by):
+        call.update(mode=[None,None], messages=[[],[]], epoch=call['epoch']+1, ended_by=by, declined=False)
     # Ephemeral per-room signaling, never store the audio or video.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
-            call['mode'][i]=None;call['epoch']+=1;call['messages']=[[],[]]
+            disconnect(None)
     action=data['action']
     if action=='call_join':
+        if data.get('accept_epoch') is not None and (data['accept_epoch']!=call['epoch'] or not call['mode'][1-seat]):
+            raise ValueError('O pedido de chamada terminou.')
         mode=data.get('mode')
         if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
         if call['mode'][seat]!=mode:
-            call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
+            call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
         call['last'][seat]=now
+    elif action=='call_decline':
+        if data.get('epoch')==call['epoch'] and not call['mode'][seat] and call['mode'][1-seat]:
+            disconnect(seat)
+            call['declined']=True
     elif action=='call_leave':
         if call['mode'][seat] is not None:
-            call['mode'][seat]=None;call['epoch']+=1;call['messages']=[[],[]]
+            disconnect(seat)
     elif action=='call_signal':
-        if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'modes':call['mode'],'messages':[]}}
+        if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':[]}}
         msg=data.get('message')
         if not isinstance(msg,dict) or msg.get('type') not in ('offer','answer','candidate') or len(json.dumps(msg))>16000: raise ValueError('Sinal inválido.')
         if msg['type'] in ('offer','answer'):
@@ -66,7 +76,7 @@ def call_signal(room,seat,data,now):
     if type(ack) is not int or ack<0: raise ValueError('Sinal inválido.')
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
-    return {'call':{'epoch':call['epoch'],'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
+    return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
 
 RNG = secrets.SystemRandom()
 
@@ -80,7 +90,7 @@ def winner(cards, trump):
 def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
 
 def begin_dice(room):
-    room.update(phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
+    room.update(rematch_note=None,ack=[False,False],wins=[0,0],match_id=secrets.token_hex(8),previous_hand=None,paused=False,proposal=None,phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
                 event=room['event']+1)
     if room.get('difficulty'): room['dice'][1]=RNG.randrange(1,7)
 
@@ -109,19 +119,19 @@ def start(room):
     for _ in range(9):
         for p in (1-lead,lead): hands[p].append(deck.pop())
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
-    room.update(hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
+    room.update(history=[],practice=[],last_draw=[None,None],hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
         ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
 
 def new_room(difficulty=None,player=None,match_mode="points"):
-    if match_mode not in ("points","five"): raise ValueError("Formato de partida inválido.")
+    if match_mode not in ("points","five","best3","best5","best7"): raise ValueError("Formato de partida inválido.")
     if difficulty is not None and difficulty not in bot.LEVELS: raise ValueError('Nível inválido.')
     rid=secrets.token_urlsafe(12); token=secrets.token_urlsafe(24)
     room=dict(match_mode=match_mode,id=rid,tokens=[token,None],score=[0,0],first=RNG.randrange(2),hand_no=0,phase='waiting',event=0,updated=time.time(),difficulty=difficulty,bot_seen=set(),profiles=[profile(player),profile(None)],call={'mode':[None,None],'last':[0,0],'epoch':0,'seq':0,'messages':[[],[]]})
     ROOMS[rid]=room; return room,token
 
 def legal(room,seat):
-    if room['phase']!='play' or room['turn']!=seat: return []
+    if room.get('paused') or room['phase']!='play' or room['turn']!=seat: return []
     hand=room['hands'][seat]
     if not room['stock'] and room['table']:
         suit=room['table'][0]['card'].split(':')[0]
@@ -129,8 +139,32 @@ def legal(room,seat):
         if matching: return matching
     return list(hand)
 
+def alternatives(room, actual):
+    """Compare one trick in a completed training hand. Never advance the real game."""
+    human, computer = room['hands']
+    human_card = next(t['card'] for t in actual if t['seat'] == 0)
+    bot_card = next(t['card'] for t in actual if t['seat'] == 1)
+    human_led = actual[0]['seat'] == 0
+    trial = dict(room, phase='play', turn=0, hands=[sort_cards(human+[human_card]),sort_cards(computer+[bot_card])],
+                 table=[] if human_led else actual[:1])
+    options = []
+    for card in legal(trial,0):
+        if card == human_card: continue
+        lead = {'seat':0,'card':card}
+        reply = bot_card
+        if human_led:
+            possible = legal(dict(trial, turn=1, table=[lead]),1)
+            # Keep the original reply for comparison unless following suit prevents it.
+            if reply not in possible: reply = RNG.choice(possible)
+        other = {'seat':1,'card':reply}
+        cards = [lead,other] if human_led else [other,lead]
+        options.append(dict(card=card, reply=reply, winner=winner(cards,room['trump']),
+                            points=points(card)+points(reply)))
+    return options
+
 def play(room,seat,card):
     if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
+    if 'last_draw' in room: room['last_draw'][seat]=None
     room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
     if room.get('difficulty') in ('hard','expert'): room['bot_seen'].add(card)
     if len(room['table'])==1: room['turn']=1-seat; return
@@ -140,14 +174,42 @@ def play(room,seat,card):
     room['trick_deadline']=time.monotonic()+TRICK_DELAY
     room['last_trick']={'winner':w,'event':room['event'],'cards':[dict(t) for t in room['table']]}
 
+    room['history'].append(room['last_trick'])
+    if room.get('difficulty')=='learning' and 'practice' in room:
+        room['practice'].append(alternatives(room,room['table']))
+
+def pause_action(room,seat,choice):
+    if room['phase'] not in ('play','trick','hand_end'): raise ValueError('Pausa indisponível.')
+    proposal=room['proposal']
+    if choice=='request' and proposal is None:
+        if not room.get('difficulty'):
+            room['proposal']=seat
+            return
+    elif choice=='decline' and proposal is not None:
+        room['proposal']=None
+        return
+    elif choice!='accept' or proposal!=1-seat:
+        raise ValueError('O pedido já não está ativo.')
+    now=time.monotonic()
+    if room['paused']:
+        for k in ('trick_deadline','next_deadline'):
+            if room.get(k) is not None: room[k]+=now-room['pause_start']
+    else: room['pause_start']=now
+    room.update(paused=not room['paused'],proposal=None,event=room['event']+1)
+
 def collect_due(room,now=None):
+    if room.get('paused'): return False
     if room['phase']!='trick': return False
     if now is None: now=time.monotonic()
     if now<room['trick_deadline']: return False
     room['event']+=1
     w=room['trick_winner']; room['table']=[]; room['trick_winner']=None; room['trick_deadline']=None
+    room['last_draw']=[None,None]
     if room['stock']:
-        for p in (w,1-w): room['hands'][p]=sort_cards(room['hands'][p]+[room['stock'].pop()])
+        for p in (w,1-w):
+            drawn=room['stock'].pop()
+            room['last_draw'][p]=drawn
+            room['hands'][p]=sort_cards(room['hands'][p]+[drawn])
     # All positive-value cards have been captured; the remaining cards
     # are necessarily zero-point cards. Never finish while the stock remains.
     early = not room['stock'] and bool(room['hands'][0] or room['hands'][1]) and sum(room['captured']) == 120
@@ -158,12 +220,20 @@ def collect_due(room,now=None):
         gained=[award(a),award(b)]; room['score']=[x+y for x,y in zip(room['score'],gained)]
         room['result']={'points':[a,b],'gained':gained,'early':early}
         ended=room['hand_no']>=5 if room.get('match_mode')=='five' else max(room['score'])>=5
+        if a!=b: room['wins'][int(b>a)]+=1
+        if room['match_mode'].startswith('best'):
+            ended=max(room['wins'])>int(room['match_mode'][-1])//2
+        room['previous_hand']=dict(number=room['hand_no'],tricks=room['history'],points=[a,b],trump=room['trump'])
+        if room.get('difficulty')=='learning' and len(room.get('practice',[]))==len(room['history']):
+            room['previous_hand']['practice']=room.pop('practice')
+        if ended: room['proposal']=None
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
         room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
 def advance_next_hand(room,now=None):
+    if room.get('paused'): return
     if now is None: now=time.monotonic()
     if room['phase']=='hand_end' and room.get('next_deadline') is not None and now>=room['next_deadline']:
         start(room)
@@ -172,6 +242,7 @@ def next_hand(room,seat):
     if room['phase']=='hand_end': return
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
+    room['rematch_note']=None
     room['ack'][seat]=True; room['event']+=1
     if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
@@ -180,9 +251,22 @@ def next_hand(room,seat):
             begin_dice(room)
         else: start(room)
 
+def rematch(room,seat,data):
+    if (room['phase']!='match_end' or data.get('match_id')!=room['match_id']
+            or data.get('event')!=room['event']):
+        raise ValueError('Este pedido de desforra já não está ativo.')
+    choice=data.get('choice')
+    mine,other=room['ack'][seat],room['ack'][1-seat]
+    if (choice=='offer' and not any(room['ack'])) or (choice=='accept' and other and not mine):
+        next_hand(room,seat)
+    elif (choice=='cancel' and mine) or (choice=='decline' and other):
+        room.update(ack=[False,False],rematch_note=choice,event=room['event']+1)
+    else:
+        raise ValueError('Este pedido de desforra já não está ativo.')
+
 def advance_bot(room):
     level=room.get('difficulty')
-    if level and room['phase']=='play' and room['turn']==1:
+    if level and not room.get('paused') and room['phase']=='play' and room['turn']==1:
         # A estratégia só recebe a mesma informação que o jogador virtual observaria.
         public=view(room,1)
         card=bot.choose(tuple(public['legal']),tuple(dict(t) for t in public['table']),public['trump'],
@@ -193,13 +277,19 @@ def advance_bot(room):
 def view(room,seat):
     data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['match_mode']=room.get('match_mode','points'); data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
     if room['phase']=='waiting': return data
+    data.update(paused=room['paused'],proposal=room['proposal'],wins=room['wins'],match_id=room['match_id'])
+    if room.get('previous_hand'): data['previous_hand']=room['previous_hand']
     if room.get('dice_previous') is not None: data['dice_previous']=room['dice_previous']
     if room['phase']=='dice':
         data.update(dice_round=room['dice_round'], dice=room['dice'], can_roll=room['dice'][seat] is None)
         return data
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
-        trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=room['turn'],legal=legal(room,seat),
+        trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=None if room['paused'] else room['turn'],legal=legal(room,seat),
         acknowledged=room['ack'][seat],result=room['result'])
+    if room['phase']=='match_end':
+        data.update(rematch_pending=room['ack'][1-seat],rematch_note=room.get('rematch_note'))
+    if room['phase']=='play':
+        data['drawn_card']=room.get('last_draw',[None,None])[seat]
     # Só a última vaza pública (cartas já jogadas e vencedor), para recuperar anúncios perdidos.
     data['table']=room['table']
     data['trick_winner']=room['trick_winner'] if room['phase']=='trick' else None
@@ -225,8 +315,11 @@ def admin_ready():
     return (len(os.environ.get('BISCA_ADMIN_ENROLLMENT',''))>=24 and
         len(os.environ.get('BISCA_ADMIN_COOKIE_SECRET',''))>=32)
 
+def tally_api_key():
+    return os.environ.get('BISCA_TALLY_API_KEY') or os.environ.get('TALLY_API_KEY','')
+
 def tally_admin_ready():
-    return bool(admin_ready() and tally_form_id() and os.environ.get('BISCA_TALLY_API_KEY'))
+    return bool(admin_ready() and tally_form_id() and tally_api_key())
 
 def signing_key():
     # Rotation of either secret revokes every existing credential.
@@ -294,7 +387,7 @@ def read_tally_messages(page):
         def redirect_request(self,*args,**kwargs): return None
     form=tally_form_id()
     req=Request('https://api.tally.so/forms/'+form+'/submissions?page='+str(page)+'&limit=50',
-        headers={'Authorization':'Bearer '+os.environ['BISCA_TALLY_API_KEY'],'Accept':'application/json'})
+        headers={'Authorization':'Bearer '+tally_api_key(),'Accept':'application/json'})
     with build_opener(NoRedirect()).open(req,timeout=12) as res:
         data=json.loads(res.read(2_000_000))
     if data.get('page')!=page or not isinstance(data.get('submissions'),list):
@@ -332,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
         except (CookieError,ValueError,TypeError): return None,None
     def do_GET(self):
         path=urlparse(self.path).path
-        files={'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
+        files={'/review58.js':('review58.js','text/javascript; charset=utf-8'),'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
         elif path=='/feedback-config':
@@ -421,6 +514,7 @@ class Handler(BaseHTTPRequestHandler):
                 now=time.time()
                 for rid,r in list(ROOMS.items()):
                     if now-r['updated']>86400: del ROOMS[rid]
+                before=None
                 if action=='create':
                     if len(ROOMS)>=1000: raise ValueError('Servidor cheio. Tenta mais tarde.')
                     difficulty=data.get('difficulty')
@@ -429,7 +523,11 @@ class Handler(BaseHTTPRequestHandler):
                     result={'token':token,'state':view(room,0)}
                 else:
                     room=ROOMS.get(data.get('room'))
+                    if room is None and recovery.enabled() and isinstance(data.get('room'),str) and re.fullmatch(r'[A-Za-z0-9_-]{16}',data['room']):
+                        room=recovery.load(data['room'])
+                        if room is not None: ROOMS[room['id']]=room
                     if not room: raise ValueError('Mesa inexistente ou expirada.')
+                    before=copy.deepcopy(room)
                     if action=='join':
                         if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
                         token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; begin_dice(room)
@@ -438,25 +536,39 @@ class Handler(BaseHTTPRequestHandler):
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
                         if action=='leave':
+                            if recovery.enabled(): recovery.delete(room['id'])
                             del ROOMS[room['id']]
                             self.send(200,{'left':True}); return
-                        if action in ('call_join','call_leave','call_signal','call_poll'):
+                        if action in ('call_join','call_leave','call_decline','call_signal','call_poll'):
                             result=call_signal(room,seat,data,now)
                             room['updated']=now
                             self.send(200,result); return
-                        collect_due(room)
-                        advance_next_hand(room)
-                        advance_bot(room)
-                        if action=='play': play(room,seat,data.get('card'))
-                        elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
-                        elif action=='next': next_hand(room,seat)
-                        elif action=='roll': roll_dice(room,seat)
-                        elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
-                        elif action!='state': raise ValueError('Ação desconhecida.')
-                        advance_bot(room)
+                        try:
+                            collect_due(room)
+                            advance_next_hand(room)
+                            advance_bot(room)
+                            if action=='pause': pause_action(room,seat,data.get('choice'))
+                            elif action=='play': play(room,seat,data.get('card'))
+                            elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
+                            elif action=='next': next_hand(room,seat)
+                            elif action=='rematch': rematch(room,seat,data)
+                            elif action=='roll': roll_dice(room,seat)
+                            elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
+                            elif action!='state': raise ValueError('Ação desconhecida.')
+                            advance_bot(room)
+                        except (ValueError,TypeError,KeyError,AttributeError):
+                            ROOMS[room['id']]=before
+                            raise
                         result={'state':view(room,seat)}
                     room['updated']=now
+                if recovery.enabled() and (before is None or recovery.encode(before) != recovery.encode(room) and (before['event'] != room['event'] or action != 'state')):
+                    try: recovery.save(room)
+                    except recovery.StorageError:
+                        if before is None: ROOMS.pop(room['id'],None)
+                        else: ROOMS[room['id']]=before
+                        raise
             self.send(200,result)
+        except recovery.StorageError: self.send(503,{'error':'Armazenamento temporariamente indisponível. Tenta novamente.'})
         except (ValueError,TypeError,KeyError,AttributeError) as e: self.send(400,{'error':str(e)})
         except Exception: self.send(500,{'error':'Erro interno do servidor.'})
 

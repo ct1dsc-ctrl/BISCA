@@ -28,7 +28,7 @@ jobs:
           import server as s
           import random
           rng = random.Random(42)
-          for level in ('easy','medium','hard','expert'):
+          for level in ('learning','easy','medium','hard','expert'):
               for trial in range(3):
                   room,_ = s.new_room(level)
                   s.begin_dice(room)
@@ -49,10 +49,23 @@ jobs:
                           removed = before-set(room['hands'][seat])
                           assert len(removed)==1 and removed<=legal and not removed&seen
                           seen |= removed
-                      assert len(seen)==40 and sum(room['captured'])==120 and sum(room['tricks'])==20
+                      assert sum(room['captured']) == 120
+                      assert len(seen) == 2 * sum(room['tricks'])
+                      deck = {f'{suit}:{rank}' for suit in s.SUITS for rank in s.RANKS}
+                      assert seen <= deck and not room['stock']
+                      if room['result']['early']:
+                          assert len(seen) < 40
+                          assert all(s.POINTS[c.split(':')[1]] == 0 for c in deck - seen)
+                      else:
+                          assert len(seen) == 40
                       assert room['result']['gained']==[s.award(n) for n in room['captured']]
                       if room['phase']=='match_end': break
-                      s.next_hand(room,0)
+                      deadline = room['next_deadline']
+                      assert s.NEXT_HAND_DELAY == 10
+                      s.advance_next_hand(room,deadline-0.01)
+                      assert room['phase']=='hand_end'
+                      s.advance_next_hand(room,deadline)
+                      assert room['phase']=='play' and room['hand_no']==hand+2
                       assert room['turn']==1-lead
                   else: raise AssertionError('Match did not finish')
                   print(level, trial+1, 'match passed', flush=True)
@@ -61,7 +74,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python -m unittest -v test_bisca.py test_online55.py
+      - run: python -m unittest -v test_bisca.py test_online55.py test_recovery.py
       - run: node test_preferences.js
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium

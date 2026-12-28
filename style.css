@@ -141,10 +141,6 @@ button{touch-action:manipulation}
 /* Dice contest: responsive felt surface, accessible controls. */
 #dicePanel{padding:1.4rem;border:5px solid #b28b4e;border-radius:2rem;background:radial-gradient(ellipse,#347b51,#103522);color:#fff9eb;text-align:center;box-shadow:0 8px 20px #092a1d66}
 #dicePanel button{min-height:48px;border:2px solid #ffe0a2}
-#diceFaces{display:flex;justify-content:center;gap:1.4rem;margin:1rem 0;perspective:500px}
-.dice-face{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,#fff,#ded8c8);color:#17221b;font-size:3rem;box-shadow:4px 6px 0 #a99e89,7px 10px 10px #001c1288}
-.dice-face.rolling{animation:dice-roll .55s ease-out}
-@keyframes dice-roll{0%{transform:translateY(-20px) rotateX(160deg) rotateZ(-90deg)}65%{transform:translateY(4px) rotateX(-20deg) rotateZ(12deg)}100%{transform:none}}
 
 .trick-animal{display:block;text-align:center;font-size:4rem;pointer-events:none;position:fixed;left:50%;top:45%;z-index:20;transform:translateX(-50%);filter:drop-shadow(0 4px 4px #0006)}.trick-animal.monkey{animation:monkey-hop .5s ease}.trick-animal.lion{animation:lion-shake .5s ease}@keyframes monkey-hop{50%{transform:translate(-50%,-24px)}}@keyframes lion-shake{25%,75%{transform:translateX(-50%) rotate(-12deg)}50%{transform:translateX(-50%) rotate(12deg)}}@media(prefers-reduced-motion:reduce){.trick-animal{animation:none!important}}
 
@@ -173,9 +169,11 @@ button{touch-action:manipulation}
 #hand .card[aria-disabled=true]{box-shadow:0 2px 0 #c3b9a2,0 4px 6px #071d1270}
 .casino-card-back{box-shadow:2px 3px 0 #dac59c,3px 6px 6px #00190dbb}
 #casinoCollect{z-index:5;pointer-events:none}
-#diceResultVisual{position:fixed;z-index:19;top:40%;left:50%;transform:translateX(-50%);display:flex;gap:1rem;padding:1rem 1.2rem;border:3px solid #d5b77b;border-radius:1rem;background:#184e35;box-shadow:0 12px 25px #0009;pointer-events:none}
-.dice-face.rolling{animation:dice-roll .65s cubic-bezier(.18,.67,.40,1)}
-@keyframes dice-roll{0%{transform:translate(-20px,-35px) rotateX(120deg) rotateZ(-120deg)}35%{transform:translate(12px,9px) rotateX(70deg) rotateZ(50deg)}65%{transform:translate(-4px,-12px) rotateX(-20deg) rotateZ(-14deg)}83%{transform:translateY(3px) rotateZ(5deg)}100%{transform:none}}
+#diceFaces,#diceResultVisual{display:flex;align-items:center;justify-content:center;gap:clamp(.15rem,1vw,.8rem)}
+#diceFaces{margin:.5rem auto;max-width:320px}
+.dice-face{display:grid;place-items:center;flex:0 1 152px;min-width:0;aspect-ratio:9/10;font: bold 3.5rem/1 system-ui;color:#fff4ce}
+.dice-face canvas{display:block;width:100%;height:auto}
+#diceResultVisual{position:fixed;z-index:19;top:40%;left:50%;transform:translateX(-50%);width:min(86vw,288px);padding:0 .6rem .45rem;border:2px solid #d5b77b;border-radius:1.4rem;background:radial-gradient(ellipse at 48% 25%,#246849,#103b30);box-shadow:inset 0 0 0 4px #0e3128, inset 0 0 0 5px #d5b77b66,0 12px 25px #0008;pointer-events:none}
 @media(max-width:480px){
  #board{padding:.45rem}
  #casinoSurface{padding:.45rem;border-width:7px}
@@ -208,16 +206,137 @@ button{touch-action:manipulation}
 /* 5.7: hierarchy and compact call window */
 header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;margin:.35rem 0 0;color:#fff}
 #startGame,#create,#createBot,#next{background:#17603d;color:#fff}#openMenu,#openHelp,#rememberDevice{background:#76520b;color:#fff}#callAudio,#callVideo{background:#174b86;color:#fff}
-#callMedia:not([hidden]){position:fixed;right:.5rem;bottom:.5rem;z-index:20;width:min(29vw,180px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
+#callMedia:not([hidden]){position:fixed;right:.5rem;top:4rem;bottom:auto;z-index:20;width:min(32vw,220px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
 #callStatus.incoming-call{background:#ffe08a;color:#302000;font-size:1.2rem;font-weight:800;padding:.8rem;border:3px solid #805000;border-radius:.5rem}
 
 /* 5.8: clear, high-contrast primary action immediately after difficulty choices. */
 #botSetup{border:2px solid #c5a85c;border-radius:.8rem;padding:1rem;margin:.75rem 0;background:#f8f6ec;min-width:0;color:#12251b}
 #botSetup legend{font-weight:750;color:#123d2c;padding:0 .4rem}
 #botSetup .bot-difficulty-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-#botSetup .bot-difficulty-choices button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:52px;background:#fff;color:#123d2c;border:2px solid #17603d}
+#botSetup .bot-difficulty-choices button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:52px;background:#173c4c;color:#fff4ce;border:2px solid #d5b77b}
 #botSetup .bot-difficulty-choices button[aria-pressed=true]{background:#17603d;color:white;border:3px solid #123d2c;font-weight:800;box-shadow:0 0 0 2px #d5b77b}
 #botSetup .bot-start-actions{display:grid;gap:.65rem;margin-top:1rem}
 #botStart{display:block;width:100%;min-height:64px;padding:.9rem 1rem;background:#efcf74;color:#162a20;border:3px solid #164d37;border-radius:.65rem;font-size:1.12rem;font-weight:850;box-shadow:0 3px 0 #164d37;white-space:normal;overflow-wrap:anywhere}
 #botStart:focus-visible,#botCancel:focus-visible,#botSetup .bot-difficulty-choices button:focus-visible{outline:3px solid #b54a00;outline-offset:3px}
 #botCancel{justify-self:start;background:#fff;color:#164d37;border:2px solid #164d37;font-weight:600}
+
+/* 5.8 experimental · Mesa e acessibilidade */
+body{--felt:#186948;--edge:#063326;--glow:#348557;--gold:#ffcf56;--ink:#11263d}
+body[data-felt=blue]{--felt:#145b88;--edge:#092844;--glow:#257caa}
+body[data-felt=wine]{--felt:#82284a;--edge:#391329;--glow:#a33f60}
+body{background:linear-gradient(160deg,#e1f4ec,#f7f3e8 70%);min-height:100vh}
+header{background:linear-gradient(112deg,var(--edge),var(--felt));border-bottom:4px solid #d59b3e;padding:1.35rem}
+header h1{font-size:clamp(1.45rem,5vw,2.4rem);line-height:1.16}
+#home,#lobby:not([hidden]),#settingsMenu:not([hidden]){margin-top:1rem}
+#home,#lobby,#appearance{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+#home{grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1fr)}
+#home button{min-width:0}
+@media(max-width:38rem){#home{grid-template-columns:minmax(0,1fr)}}
+#settingsMenu,#lobby,#appearance,#myStats,#feedbackSection,#privateFeedback,#profileSettings{padding:1rem;border-radius:1rem;min-width:0}
+#settingsMenu,#lobby{background:#e2eefb;border:1px solid #a8c8db}
+#settingsMenu>button,#settingsMenu>label,#lobby label{margin-block:.35rem}
+#appearance,#profileSettings{margin:.85rem 0;background:#d3f3ea;border:1px solid #78b9ac}
+#myStats,#feedbackSection,#privateFeedback{background:#ffebbe;margin:.65rem 0;color:#422c0d}
+#settingsMenu summary,#board summary,#lobby summary{cursor:pointer;font-weight:700;line-height:1.4;padding:.65rem .15rem}
+select{max-width:100%;font:inherit;min-height:46px;color:#0b3250;border:1px solid #276582;border-radius:.55rem;background:#f3faff;padding:.4rem}
+#settingsMenu input[type=range]{accent-color:#036c63;max-width:100%}
+#home button,#lobby button:not([aria-pressed]),#game button:not(.card),#settingsMenu button{border-radius:.7rem;font-weight:700;max-width:100%;overflow-wrap:anywhere}
+#startGame,#lobby #create,#botSetup #botStart,#dicePanel #rollDice,#board #next,#board #voice{background:var(--gold);color:#322300;border:2px solid #845301;box-shadow:0 3px 0 #80500f}
+#startGame,#homeHelp,#openMenu{min-height:62px;font-size:1.12rem}
+#openMenu,#openHelp,#lobby #createBot,#callPanel #callVideo,#settingsMenu #backgroundMusicMenu,#backgroundMusicGame{background:#5338b3;color:#fff}
+#lobby #botCancel,#callPanel #callAudio,#share,#settingsMenu #rememberDevice,#board #offerBreak{background:#075cae;color:white}
+#lobby #botSetup{background:#fef0ca}
+#botSetup .bot-difficulty-choices button{background:#cfebff;color:#12396b;border-color:#427fb8}
+#botSetup .bot-difficulty-choices button[aria-pressed=true]{background:#005748;color:white;border:3px solid #07392e}
+#botSetup button[aria-pressed=true]::before{content:'✓ '}
+#game #leave,#game #callEnd,#game #confirmLeave,#board #cancelBreak{background:#ae213a;color:white;border:2px solid #ffb6b4}
+#board,#dicePanel{background:linear-gradient(145deg,var(--edge),var(--felt) 50%,var(--edge))}
+#casinoSurface{background:repeating-linear-gradient(45deg,transparent 0 2px,#ffffff06 2px 3px),radial-gradient(ellipse at 50% 35%,var(--glow),var(--felt) 60%,var(--edge))}
+#score,#diceStatus,#perfectHand{background:#081f30;color:#fff4ce;font-weight:760;border-inline-start:5px solid var(--gold);border-radius:.6rem;padding:.85rem;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#dicePanel[data-ready=true] #diceStatus,#perfectHand{background:var(--gold);color:#322300;border-color:#fff1b7}
+#dicePanel #rollDice:disabled{background:#223849;color:#fff;border-color:#a1b6c8;box-shadow:none}
+#casinoOpponent[data-turn=true] .casino-seat,#casinoPlayer[data-turn=true]{border:2px solid #ffde72;box-shadow:0 0 0 3px #201703,0 0 15px 4px #ffcd5185}
+#board button:not(.card){background:#a7e8fb;color:#072e45;border:2px solid #defaff}
+#board #readLegal,#board #readHand,#board #bySuit button{background:#92edca;color:#062e24}
+#board button:disabled{opacity:1;border-style:dashed;background:#d1dada;color:#414b51}
+#breakControls,#tableQueries,#bySuit,#trickHistory{margin-block:.65rem}
+#breakControls{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+#breakStatus:not(:empty){font-weight:700;color:#fff4af;flex-basis:100%}
+#breakStatus:empty{display:none}
+#trickHistory,#bySuit{background:#071d2c80;border:1px solid #fff6;padding:.25rem .75rem;border-radius:.65rem}
+#trickHistory li{margin-block:.6rem}
+#hand .card[aria-disabled=true].red{color:#8e1735}
+body[data-deck=large] #hand .card{min-height:116px;min-width:70px}
+body[data-deck=large] :is(#hand,#table) .card-rank{font-size:1.5rem}
+body[data-deck=large] :is(#hand,#table) .card-suit{font-size:2.55rem}
+body[data-deck=large] :is(#hand,#table) .card small{font-size:.77rem}
+body[data-contrast=high]{--felt:#000;--glow:#000;--edge:#000;--gold:#ffef00;background:#000;color:#fff}
+body[data-contrast=high] :is(#home,#lobby,#appearance,#settingsMenu,#board,#dicePanel,#casinoSurface,#botSetup,#profileSettings,#help,#score,#notice,#callPanel,#error,#board #turn,#seriesHelp){color:white!important;background:black!important;border-color:white}
+body[data-contrast=high] :is(legend,label,summary,#lobby h2,#handHint,#voiceHelp,#preferencesNotice){color:inherit!important}
+body[data-contrast=high] button:not(.card){background:#ffef00!important;color:#000!important;border:2px solid white!important}
+body[data-contrast=high] button:is([aria-pressed=true],:disabled):not(.card){background:#000!important;color:#fff!important}
+body[data-contrast=high] #hand .card{background:white;color:black}
+body[data-contrast=high] #hand .card.red{color:#94001a}
+body[data-contrast=high] #hand .card[aria-disabled=true]{background:#ccc;border:3px dashed #111}
+body :is(button,input,select,summary):focus-visible,#board button:focus-visible,#hand button.card:focus-visible{outline:3px solid #ffdf51;outline-offset:3px;box-shadow:0 0 0 7px #061828}
+@keyframes perfect-hand{from{transform:scale(.94);opacity:.75}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:no-preference){body:not(.bisca-no-motion) #perfectHand:not([hidden]){animation:perfect-hand .6s ease-out 3 alternate}}
+@media(max-width:480px){main{padding:.65rem}#settingsMenu,#lobby{padding:.75rem}#home{grid-template-columns:minmax(0,1fr)}#board #tableQueries button{flex:1 1 8rem}}
+
+/* Experimental casino controls; high contrast rules remain authoritative. */
+#botSetup #botCancel{background:#173c4c;color:#fff4ce;border:2px solid #d5b77b}
+#callPanel #callEnd{min-height:52px;font-weight:750}
+
+#confirm #yes{background:#176b36;color:white;min-height:48px}#confirm #no{background:#a51d2d;color:white;min-height:48px}#confirm button{margin:.3rem}#confirm{max-width:min(90vw,420px)}
+
+/* Language access stays first even when an invitation bypasses the home navigation. */
+#openLanguage{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem;min-height:50px;max-width:100%;margin-top:.9rem;padding:.6rem 1rem;border:2px solid #e8c588;border-radius:.75rem;background:#fff9e9;color:#103a33;font-weight:750;overflow-wrap:anywhere}
+#languageHint{font-weight:550}
+#languagePicker{width:min(28rem,94vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:1.15rem;border:2px solid #dab776;border-radius:1rem;background:#103b32;color:#fff;box-shadow:0 12px 40px #0006}
+#languagePicker::backdrop{background:#031a20bd}
+#languageHeading{margin:0 0 1rem;font-size:1.35rem}
+#languageOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.75rem}
+#languagePicker button{min-height:52px;padding:.65rem .45rem;border:2px solid transparent;border-radius:.65rem;background:#fffaf0;color:#11382e;font-weight:650;overflow-wrap:anywhere}
+#languagePicker button[aria-pressed=true]{background:var(--gold,#ffd36a);color:#322300;border-color:#fff1b7}
+#languagePicker button[aria-pressed=true]::before{content:'✓';margin-inline-end:.4rem}
+#languagePicker #languageBack{width:100%;margin-top:1rem;border-color:#edd19a;background:transparent;color:#fff}
+body[data-contrast=high] #languagePicker{background:black;border-color:white}
+
+#homeHelp{background:#075cae;color:white}
+#helpDialog{width:min(42rem,94vw);max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:2px solid #dab776;border-radius:1rem;background:#fffaf0;color:#103b32;line-height:1.55;overflow-wrap:anywhere;padding:1.2rem}
+#helpDialog::backdrop{background:#031a20bd}
+#helpTitle{margin:0;font-size:1.4rem}
+#helpBack{width:100%;font-weight:700;position:sticky;bottom:0;box-shadow:0 0 0 .45rem #fffaf0}
+body[data-contrast=high] #helpDialog{background:black;color:white;border-color:white}
+body[data-contrast=high] #helpBack{box-shadow:0 0 0 .45rem black}
+
+#homeFeedback{grid-column:1/-1}
+.feedbackShortcut{background:#105747;color:white;border:2px solid #073e35;min-height:50px}
+#feedbackDialog{width:min(44rem,96vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border:2px solid #dab776;border-radius:1rem;background:#fffaf0;color:#103b32;overflow-wrap:anywhere;padding:0 1rem 1rem}
+#feedbackDialog::backdrop{background:#031a20bd}
+.feedbackBar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.7rem 0;background:inherit}
+#feedbackTitle{margin:0;font-size:1.15rem}
+#feedbackDialog details{margin:0;padding:.6rem}
+#feedbackDialog summary,#feedbackDialog #feedbackHere{display:none}
+#feedbackDialog #feedbackFrame{background:white}
+#feedbackDialog button{font-weight:700;max-width:100%;overflow-wrap:anywhere}
+#feedbackDialog a{display:inline-block;padding:.65rem 0}
+body[data-contrast=high] :is(#feedbackDialog,#feedbackDialog details){background:black;color:white;border-color:white}
+body[data-contrast=high] #feedbackDialog a{color:#fff}
+
+/* Completed hands and rematches */
+#handReview{width:min(40rem,95vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;color:#103b32;background:#fffaf0;border:2px solid #dab776;border-radius:1rem;padding:0 1rem 1rem;overflow-wrap:anywhere;line-height:1.55}
+#handReview::backdrop{background:#031a20bd}
+#handReview button{max-width:100%;font-weight:700;overflow-wrap:anywhere}
+#handReview .toolbar button{flex:1 1 7rem}
+#handReview label{display:block;font-weight:650}
+#handReview select{width:100%;margin-block:.4rem}
+#handReview h2,#handReview h3{margin:0;font-size:1.2rem}
+#handReview [aria-disabled=true]{background:#e2e8e5;color:#46534e;cursor:default}
+#trickText,#trialResult:not(:empty){border-inline-start:4px solid #11684b;background:#e1f3ea;padding:.75rem}
+#practice{padding-top:.8rem;border-top:2px solid #c0a463}
+#tryCard,#reviewHand{background:#075cae;color:white}
+#rematch:not([hidden]){border:2px solid #d5b77b;background:#103b32;color:white;border-radius:.85rem;padding:.8rem}
+#rematchStatus:empty{display:none}
+#declineRematch{background:#9e1d37;color:white}
+body[data-contrast=high] :is(#handReview,#trickText,#trialResult,#rematch){background:black;color:white;border-color:white}
