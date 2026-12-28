@@ -49,15 +49,25 @@ function clearGameAnnouncements(){
  seenCards.clear();lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;
 }
 let animalQuietUntil=0;
-function queueGameAnnouncement(text,privateText=''){
+// Turn prompts expire. Card history and private draws must still be read.
+function turnKeyFor(s){
+ return s?.phase==='play'&&!s.paused?[s.id,s.hand_no,s.event,s.turn].join(':'):null;
+}
+function queueGameAnnouncement(text,privateText='',turnKey=null){
  if(!text&&!privateText)return;
- gameQueue.push({text,privateText});
+ gameQueue.push({text,privateText,turnKey});
  if(gameTimer===null){if(performance.now()<animalQuietUntil)gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));else deliverGameAnnouncement();}
 }
 function deliverGameAnnouncement(){
  if(performance.now()<animalQuietUntil){gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));return;}
- if(!gameQueue.length){gameTimer=null;return;}
- const item=gameQueue.shift();
+ let item;
+ while(gameQueue.length){
+  item=gameQueue.shift();
+  if(!item.turnKey||item.turnKey===turnKeyFor(state))break;
+  if(item.privateText){item.text='';break;}
+  item=null;
+ }
+ if(!item){gameTimer=null;return;}
  announce(item.text,true,true,item.privateText);
  // ARIA live regions do not expose a screen-reader completion callback.
  const duration=Math.max(2800,Math.min(11000,800+(item.text.length+item.privateText.length)*68));
@@ -325,7 +335,7 @@ function render(previous){
   const d=s.dice_previous;announce(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'),true,false,'',false);
  }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
- const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
+ const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';if($('turn').textContent!==turn)$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
  const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
  const sameTable=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
@@ -357,7 +367,7 @@ function render(previous){
  let notice='',result='';
  const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no&&previous.phase!=='waiting'&&Array.isArray(previous.hand);
  if(!sameHand){seenCards.clear();lastTrickEvent=null;lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;}
- const parts=[];
+ const parts=[],turnNotices=new Set();
  if(!sameHand&&s.difficulty)parts.push(tr('Estás a jogar contra o computador, nível {level}.',{level:tr(difficultyNames[s.difficulty])}));
  // The last completed trick can have disappeared between two polls.
  // Cards are unique within each hand; do not announce a card again on the next poll.
@@ -383,7 +393,7 @@ function render(previous){
  }else if(s.phase==='trick'&&!s.last_trick&&(!sameHand||previous.phase!=='trick')){
   parts.push(s.trick_winner===s.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.'));
  }
- if(!s.paused&&s.phase==='play'&&(!sameHand||previous.paused||previous.phase!==s.phase||previous.turn!==s.turn||parts.length))parts.push(turn);
+ if(!s.paused&&s.phase==='play'&&(!sameHand||previous.paused||previous.phase!==s.phase||previous.turn!==s.turn||parts.length)){turnNotices.add(parts.length);parts.push(turn);}
  if(s.result){const p=s.result.points,g=s.result.gained;const earlyEnd={
   'pt-PT':'Fim antecipado: as cartas restantes não valem pontos. ',
   en:'Hand ended early: the remaining cards are worth zero points. ',
@@ -406,10 +416,11 @@ function render(previous){
  const privateText=drawn.map(c=>phrase('received','Recebeste ')+label(c)+'.').join(' ');
  if(newWarning)parts.push(newWarning);
  if(saved('bisca-detail')==='full'&&s.phase==='play'&&!s.paused&&s.turn===s.seat&&(!sameHand||previous.turn!==s.turn||previous.phase!=='play')){
+  turnNotices.add(parts.length);
   parts.push(trumpText()+' '+tr('Monte: {n} cartas.',{n:s.stock_count})+' '+tr('Cartas jogáveis: {n}.',{n:s.legal.length}));
  }
  // Announce each event separately so TalkBack does not skip the opponent's card.
- for(let i=0;i<parts.length;i++)queueGameAnnouncement(parts[i],i===parts.length-1?privateText:'');
+ for(let i=0;i<parts.length;i++)queueGameAnnouncement(parts[i],i===parts.length-1?privateText:'',turnNotices.has(i)?turnKeyFor(s):null);
  if(!parts.length&&privateText)queueGameAnnouncement('',privateText);
  if(pendingCard&&!s.legal.includes(pendingCard))clearVoiceConfirmation();
 }
@@ -466,6 +477,8 @@ let requestedPlay=null;
 function requestCardPlay(card){
  if(requestedPlay||!state?.legal.includes(card))return;
  const version=sessionVersion, event=state.event, until=Date.now()+2500;
+ // Invalidate queued reminders immediately, even during a slow play request.
+ for(const item of gameQueue)if(item.turnKey)item.turnKey='expired';
  requestedPlay={card,version,event};
  const attempt=()=>{
   if(sessionVersion!==version||state?.event!==event||!state?.legal.includes(card)||Date.now()>until){requestedPlay=null;return;}
