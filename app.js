@@ -75,8 +75,71 @@ async function api(action,extra={}){
  }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(e.message);}
  finally{clearTimeout(timeout);if(version===sessionVersion)busy=false}
 }
+// Classic 40-card pack. Only fixed suit paths and known ranks go into the SVG.
+// The button/image owns the translated accessible name. Its artwork is silent.
+const printCard=(()=>{
+ const shapes={
+  copas:'M0 10C-2 7-10 2-10-4A5.6 5.6 0 0 1 0-7A5.6 5.6 0 0 1 10-4C10 2 2 7 0 10Z',
+  ouros:'M0-11Q4-4 9 0Q4 4 0 11Q-4 4-9 0Q-4-4 0-11Z',
+  espadas:'M0-11C-2-7-10-3-10 2C-10 8-4 9-1 5Q-1 8-5 10H5Q1 8 1 5C4 9 10 8 10 2C10-3 2-7 0-11Z',
+  paus:'M-3-2A5 5 0 1 1 3-2A5 5 0 1 1 1 5Q1 8 5 10H-5Q-1 8-1 5A5 5 0 1 1-3-2Z'
+ };
+ const pair=y=>[[36,y],[64,y]],four=[...pair(25),...pair(125)],six=[...four,...pair(75)];
+ const spots={2:[[50,28],[50,122]],3:[[50,28],[50,75],[50,122]],4:four,
+  5:[...four,[50,75]],6:six,7:[...six,[50,50]]};
+ const flip=markup=>markup+'<g transform="rotate(180 50 75)">'+markup+'</g>';
+ const caps={
+  R:'<path fill="#f3bd38" d="M37 29L33 13L43 20L49 9L55 20L65 13L61 29Z"/><path fill="#bb1b30" d="M45 23L49 18L53 23L49 27Z"/>',
+  D:'<path fill="#f3bd38" d="M34 30L34 18L42 23L49 13L56 23L64 18L62 30Z"/><path fill="#167779" d="M45 25L49 20L53 25L49 29Z"/><circle cx="49" cy="12" r="3" fill="#fff4d2"/>',
+  V:'<path fill="#b41d32" d="M35 29C28 25 32 15 45 16C61 16 70 21 62 29Z"/><path fill="#ffcf4e" d="M36 28Q33 12 55 7Q56 19 36 28Z"/>'
+ };
+ function portrait(rank,suit){
+  const king=rank==='R',queen=rank==='D',red=suit==='copas'||suit==='ouros';
+  const coat=red?'#c62238':'#204a82',sash=red?'#204a82':'#c62238';
+  const hair=queen?'#e7a334':king?'#563124':'#302334';
+  return '<g stroke="#172236" stroke-linejoin="round" stroke-width="1.7">'+flip(`
+   <path fill="#ffedbc" d="M27 8H77V75H27Z"/>
+   <path fill="${coat}" d="M28 75V57L43 49H56L72 58V75Z"/>
+   <path fill="${hair}" d="M36 24H59L65 52Q56 58 47 50L31 57Z"/>
+   <path fill="#ffdfae" d="M42 27H60L59 34L63 40H59L57 47L51 48V54L42 50V43Q36 39 42 36Z"/>
+   <path fill="none" stroke-width="1.4" d="M51 34Q54 32 57 34M53 36H56M54 43H59M37 33L35 48M40 43L39 49"/>
+   ${king?'<path fill="#563124" d="M43 40L51 43Q56 38 61 43L56 43L61 47L53 56L44 50Z"/><path stroke="#e4b372" d="M48 46L51 51M55 46L54 50"/>':''}
+   ${queen?'<circle fill="#fff" cx="40" cy="42" r="3"/><path stroke="#fff9cd" stroke-width="4" stroke-dasharray="2 2" fill="none" d="M39 49Q47 64 56 50"/>':''}
+   ${caps[rank]}
+   <path fill="#ffce53" d="M36 27H62V31H36Z"/>
+   <path fill="${sash}" d="M29 56L37 51L66 75H49Z"/>
+   <path stroke="#fdd05a" stroke-width="4" d="M33 55L56 75M59 55L47 65"/>
+   <path fill="#ffdc72" d="M31 62L37 68L31 74Z"/>
+   <path stroke="#122344" stroke-width="5" d="M69 70V42"/><path stroke="#f9c640" stroke-width="2.4" d="M69 70V42"/>
+   ${queen?'<path fill="#db1935" d="M69 46Q56 40 65 36Q69 24 73 36Q82 40 69 46Z"/><circle cx="69" cy="39" r="3" fill="#ffd356"/>':
+     king?'<path fill="#ffca43" d="M69 26L75 37L69 45L63 37Z"/><circle cx="69" cy="37" r="2" fill="#ba1630"/>':
+     '<path fill="#eff4ff" d="M66 46V23L69 13L72 23V46Z"/><path stroke="#f4b52e" stroke-width="4" d="M63 46H75"/>'}
+   <path fill="#ffe1ad" d="M62 65L63 58L71 56L73 63L69 67Z"/>
+  `)+'</g>';
+ }
+ return (el,s,r)=>{
+  if(!Object.hasOwn(shapes,s)||!Object.hasOwn(names,r))return;
+  const pip=(x,y,k=1)=>`<path fill="currentColor" d="${shapes[s]}" transform="translate(${x} ${y}) scale(${y>75?-k:k})"/>`;
+  const corner=`<text x="14" y="28" text-anchor="middle" fill="currentColor" font-family="Georgia,serif" font-size="30" font-weight="bold">${r}</text>`+pip(14,41,.93);
+  let centre;
+  if(r==='A'){
+   const flourishes='<path fill="none" stroke="#b48b3a" stroke-width="1.8" d="M21 58Q50 10 79 58M31 50Q50 23 69 50"/><path fill="#b48b3a" d="M50 24L54 30L50 36L46 30Z"/>';
+   centre=flip(flourishes)+pip(50,75,2.77);
+  }else if(spots[r]){
+   centre=spots[r].map(([x,y])=>pip(x,y,r<4?1.32:1.04)).join('');
+  }else centre=portrait(r,s);
+  const print=document.createElement('span');
+  print.className='card-print';
+  print.setAttribute('aria-hidden','true');
+  print.innerHTML='<svg viewBox="0 0 100 150" focusable="false" xmlns="http://www.w3.org/2000/svg">'+centre+flip(corner)+'</svg>';
+  el.className+=" illustrated";
+  el.append(print);
+ };
+})();
+
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?tr(', indisponível para jogar agora'):''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
+ printCard(el,s,r);
  if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
 function scoreText(){
  if(state.match_mode.startsWith('best'))return tr('À melhor de {n}',{n:state.match_mode.slice(-1)})+'. '+tr('Vitórias')+': '+tr('Tu')+' '+state.wins[state.seat]+', '+tr('Adversário')+' '+state.wins[1-state.seat]+'.';
@@ -219,7 +282,7 @@ function showDiceResult(values,seat,previousDice){
   const slot=document.createElement('span');slot.className='dice-face';display.append(slot);
   diceArt.draw(slot,values[player],i,!previousDice?.[player]);
  });
- diceVisualTimer=setTimeout(hideDiceResult,8000);
+ diceVisualTimer=setTimeout(hideDiceResult,values[0]===values[1]?8000:6000);
  soundDice();
 }
 function render(previous){
