@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisca de Nove 5.8 Experimental</title><link rel="stylesheet" href="/style.css?v=exp-58-review1"><script defer src="/locales55.js?v=exp-58-review1"></script><script defer src="/app.js?v=exp-58-review1"></script><script defer src="/ui53.js?v=exp-58-review1"></script><script defer src="/effects53.js?v=exp-58-dice1"></script><script defer src="/enhancements55.js?v=exp-20261222b"></script><script defer src="/call55.js"></script><script defer src="/extras58.js?v=exp-58-review1"></script><script defer src="/review58.js?v=exp-58-review1"></script></head><body>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisca de Nove 5.8 Experimental</title><link rel="stylesheet" href="/style.css?v=exp-58-review1"><script defer src="/locales55.js?v=exp-58-audio2"></script><script defer src="/app.js?v=exp-58-review1"></script><script defer src="/ui53.js?v=exp-58-review1"></script><script defer src="/effects53.js?v=exp-58-dice1"></script><script defer src="/enhancements55.js?v=exp-58-audio2"></script><script defer src="/call55.js?v=exp-58-audio2"></script><script defer src="/extras58.js?v=exp-58-wake1"></script><script defer src="/review58.js?v=exp-58-review1"></script></head><body>
 <main><header><h1>Bisca de Nove 5.8 Experimental</h1><p class="creator-credit">Desenvolvido por Manuel Vieira</p>
 <button type="button" id="openLanguage" aria-haspopup="dialog" aria-controls="languagePicker">
  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M3 8h18M3 16h18"/></svg>
@@ -42,7 +42,7 @@
  <p id="rematchStatus" role="status" aria-atomic="true"></p>
  <div class="toolbar"><button id="next" type="button" hidden>Desforra</button><button type="button" id="declineRematch" hidden>Recusar</button></div>
 </section>
-<section id="callPanel" hidden aria-labelledby="callTitle"><h2 id="callTitle" data-t="Chamada privada">Chamada privada</h2><p id="callStatus" role="status" aria-live="polite"></p><div class="toolbar"><button id="callAudio" data-t="Chamada de voz">Chamada de voz</button><button id="callVideo" data-t="Videochamada">Videochamada</button><button id="callEnd" hidden data-t="Terminar chamada">Terminar chamada</button><button id="callMic" hidden aria-pressed="false" data-t="Silenciar microfone">Silenciar microfone</button><button id="callCam" hidden aria-pressed="false" data-t="Desligar câmara">Desligar câmara</button><button id="callListen" hidden aria-pressed="false" data-t="Silenciar voz original">Silenciar voz original</button></div><div id="callMedia" hidden><video id="remoteVideo" autoplay playsinline aria-label="Vídeo do adversário"></video><video id="localVideo" autoplay playsinline muted aria-label="O teu vídeo"></video></div><p data-t="A chamada é opcional. A ligação direta pode falhar em algumas redes; o jogo continua normalmente.">A chamada é opcional. A ligação direta pode falhar em algumas redes; o jogo continua normalmente.</p></section><h2>Voz e acessibilidade</h2><label class="check"><input type="checkbox" id="audio"> Ativar anúncios de voz adicionais (opcional)</label><p>Se usas TalkBack, os anúncios da página já são acessíveis. Podes ativar a voz adicional se preferires.</p><div class="toolbar"><button id="voice">Dar comando de voz</button><button id="readHand">Ouvir as minhas cartas</button><button id="readTrump">Ouvir trunfo</button><button id="readScore">Ouvir pontuação</button></div><p id="voiceHelp">Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «vez». As vazas são recolhidas automaticamente.</p>
+<section id="callPanel" hidden aria-labelledby="callTitle"><h2 id="callTitle" data-t="Chamada privada">Chamada privada</h2><p id="callStatus" role="status" aria-live="polite"></p><div class="toolbar"><button id="callAudio" data-t="Chamada de voz">Chamada de voz</button><button id="callVideo" data-t="Videochamada">Videochamada</button><button id="callEnd" hidden data-t="Terminar chamada">Terminar chamada</button><button id="callMic" hidden aria-pressed="false" data-t="Silenciar microfone">Silenciar microfone</button><button id="callCam" hidden aria-pressed="false" data-t="Desligar câmara">Desligar câmara</button><button id="callListen" hidden aria-pressed="false" data-t="Silenciar voz original">Silenciar voz original</button></div><div id="callMedia" hidden><audio id="remoteAudio" playsinline></audio><video id="remoteVideo" autoplay muted playsinline aria-label="Vídeo do adversário"></video><video id="localVideo" autoplay playsinline muted aria-label="O teu vídeo"></video></div><p data-t="A chamada é opcional. A ligação direta pode falhar em algumas redes; o jogo continua normalmente.">A chamada é opcional. A ligação direta pode falhar em algumas redes; o jogo continua normalmente.</p></section><h2>Voz e acessibilidade</h2><label class="check"><input type="checkbox" id="audio"> Ativar anúncios de voz adicionais (opcional)</label><p>Se usas TalkBack, os anúncios da página já são acessíveis. Podes ativar a voz adicional se preferires.</p><div class="toolbar"><button id="voice">Dar comando de voz</button><button id="readHand">Ouvir as minhas cartas</button><button id="readTrump">Ouvir trunfo</button><button id="readScore">Ouvir pontuação</button></div><p id="voiceHelp">Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «vez». As vazas são recolhidas automaticamente.</p>
 <dialog id="handReview" aria-labelledby="reviewTitle">
  <div class="feedbackBar"><h2 id="reviewTitle" tabindex="-1" autofocus>Rever a mão</h2><button id="exitReview" type="button">Voltar</button></div>
  <p id="reviewTotal"></p>
@@ -76,7 +76,7 @@
  const dialog=$('feedbackDialog'),slot=$('feedbackContent'),publicArea=$('feedbackSection');
  const shortcuts=[$('homeFeedback'),$('gameFeedback')];
  const labels={
-  'pt-PT':['Sugestões e críticas','Consulta de Sugestões'],
+  'pt-PT':['Sugestões e críticas','Consultar sugestões'],
   en:['Suggestions and feedback','View suggestions'],
   es:['Sugerencias y críticas','Consultar sugerencias'],
   fr:['Suggestions et critiques','Consulter les suggestions'],
@@ -87,10 +87,27 @@
   it:['Suggerimenti e critiche','Consulta i suggerimenti'],
   pl:['Sugestie i uwagi','Przeglądaj sugestie']
  };
- let enrolled=false,origin=null;
+ // This preference only shows a shortcut. All access checks stay on the server or Tally.
+ let enrolled=false,origin=null,showPrivate=setup;
+ try{showPrivate ||= localStorage.getItem('bisca-private-shortcut')==='1';}catch{}
+ const shortcutSetting=document.createElement('button');
+ shortcutSetting.type='button';
+ shortcutSetting.id='privateShortcutSetting';
+ area.querySelector('summary').after(shortcutSetting);
+ shortcutSetting.onclick=()=>{
+  showPrivate=!showPrivate;
+  try{localStorage.setItem('bisca-private-shortcut',showPrivate?'1':'0');}catch{}
+  setShortcuts(enrolled);
+  if(!showPrivate&&!setup&&!enrolled){area.hidden=true;$('openMenu').focus();}
+ };
+ function usePrivate(){return enrolled||showPrivate;}
  function labelShortcuts(){
   const names=labels[document.documentElement.lang]||labels['pt-PT'];
-  for(const button of shortcuts)button.textContent=names[enrolled?1:0];
+  for(const button of shortcuts)button.textContent=names[usePrivate()?1:0];
+  publicArea.querySelector('summary').textContent=names[0];
+  $('feedbackFrame').title=names[0];
+  $('settingsMenu').querySelector('h2').textContent=$('openMenu').textContent;
+  $('settingsMenu').setAttribute('aria-label',$('openMenu').textContent);
   $('feedbackBack').textContent=$('closeMenu').textContent;
  }
  // Use the existing forms and server checks. No extra copy of private messages.
@@ -105,7 +122,7 @@
   else parent.insertBefore(panel,before);
  }
  function openShortcut(button){
-  const panel=enrolled?area:publicArea;
+  const panel=usePrivate()?area:publicArea;
   origin=button;
   $('feedbackTitle').textContent=button.textContent;
   mount(panel,slot);
@@ -139,22 +156,28 @@
   enrolled=isAdmin;
   labelShortcuts();
   for(const button of shortcuts)button.hidden=false;
-  if(!enrolled&&slot.contains(area)&&dialog.open)dialog.close();
+  shortcutSetting.hidden=enrolled;
+  shortcutSetting.textContent=showPrivate?'Ocultar atalho de consulta neste navegador':'Mostrar atalho de consulta neste navegador';
+  if(!usePrivate()&&slot.contains(area)&&dialog.open)dialog.close();
  }
  function wipe(){generation++;code.value='';pin.value='';newPin.value='';confirmPin.value='';items.replaceChildren();results.hidden=true;next.hidden=true;busy=false;status.textContent='';}
  function controls(d){
-  area.hidden=!setup&&!d.enrolled;
+  if(setup&&!d.enrolled&&!shortcutSetting.dataset.init){
+   shortcutSetting.dataset.init='1';
+   try{localStorage.setItem('bisca-private-shortcut','1');}catch{}
+  }
+  area.hidden=!setup&&!showPrivate&&!d.enrolled;
   setShortcuts(d.enrolled===true);
   enroll.hidden=!d.ready||d.enrolled;login.hidden=!d.ready||!d.enrolled||d.authorized;list.hidden=!d.ready||!d.authorized||!d.messagesReady;logout.hidden=!d.authorized;forget.hidden=!d.enrolled;
-  if(typeof d.dashboard==='string'&&/^https:\/\/tally\.so\/forms\/[A-Za-z0-9]+$/.test(d.dashboard)){link.href=d.dashboard;link.hidden=false;}
-  status.textContent=!d.ready?'A autorização aguarda configuração. Podes usar a tua conta Tally para ler as respostas.':d.authorized?(d.messagesReady?'Sessão privada ativa.':'Sessão privada ativa. A ligação ao Tally ainda não está configurada.'):d.enrolled?'Introduz o PIN de quatro algarismos que escolheste.':'Introduz o código de autorização e escolhe e confirma o teu PIN de quatro algarismos.';
+  if(typeof d.dashboard==='string'&&/^https:\/\/tally\.so\/forms\/[A-Za-z0-9]+$/.test(d.dashboard)){link.href=d.dashboard;link.hidden=false;status.after(link);}
+  status.textContent=!d.ready?'A autorização aguarda configuração. Podes usar a tua conta Tally para ler as respostas.':d.authorized?(d.messagesReady?'Sessão privada ativa.':'Sessão privada ativa. A ligação ao Tally ainda não está configurada.'):d.enrolled?'Introduz o PIN de quatro algarismos que escolheste.':'Podes abrir as respostas com a tua conta Tally. Para consultar aqui, usa o código BISCA_ADMIN_ENROLLMENT do Render e escolhe um PIN de quatro algarismos para este navegador.';
  }
  async function refresh(){
   const current=generation;
   try{const r=await fetch('/private-feedback-config',{cache:'no-store',credentials:'same-origin'}),d=await r.json();if(current===generation){if(!r.ok)throw Error();controls(d);}}
   catch{if(current===generation){
    status.textContent='Consulta temporariamente indisponível.';
-   if(shortcuts[0].hidden)setShortcuts(false);
+   if(shortcuts[0].hidden){area.hidden=!usePrivate();setShortcuts(false);}
   }}
  }
  async function request(action,data={}){
@@ -179,14 +202,17 @@
  list.addEventListener('submit',e=>{e.preventDefault();loadPage(Number(page.value));});
  next.addEventListener('click',()=>{page.value=String(Number(page.value)+1);loadPage(Number(page.value));});
  logout.addEventListener('click',()=>{if(busy)return;wipe();task('admin_logout',{},async()=>{await refresh();if(!login.hidden)pin.focus();});});
- forget.addEventListener('click',()=>{if(busy)return;if(!window.confirm('Retirar a autorização deste navegador? Terás de voltar a usar o código de autorização.'))return;wipe();task('admin_forget',{},async()=>{await refresh();if(!enroll.hidden)code.focus();});});
+ forget.addEventListener('click',()=>{if(busy)return;if(!window.confirm('Retirar a autorização deste navegador? Terás de voltar a usar o código de autorização.'))return;wipe();task('admin_forget',{},async()=>{showPrivate=false;try{localStorage.removeItem('bisca-private-shortcut');}catch{}await refresh();if(!enroll.hidden)code.focus();});});
  area.addEventListener('toggle',()=>{if(area.open)refresh();else wipe();});$('closeMenu').addEventListener('click',()=>{area.open=false;wipe();});
  window.addEventListener('pagehide',()=>{area.open=false;wipe();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&area.open){
   if(slot.contains(area))dialog.close();
   area.open=false;wipe();
  }else if(!document.hidden&&!area.open&&!dialog.open)refresh();});
  $('privateFeedbackClear').addEventListener('click',()=>{wipe();if(slot.contains(area))dialog.close();else{area.open=false;area.querySelector('summary').focus();}});
- document.addEventListener('DOMContentLoaded',async()=>{await refresh();if(setup){$('openMenu').click();area.open=true;}});
+ document.addEventListener('DOMContentLoaded',async()=>{await refresh();if(setup&&$('game').hidden){
+   $('openMenu').click();area.open=true;
+   area.querySelector('summary').focus();
+  }});
 })();
 </script></body></html>
 

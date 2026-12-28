@@ -315,8 +315,11 @@ def admin_ready():
     return (len(os.environ.get('BISCA_ADMIN_ENROLLMENT',''))>=24 and
         len(os.environ.get('BISCA_ADMIN_COOKIE_SECRET',''))>=32)
 
+def tally_api_key():
+    return os.environ.get('BISCA_TALLY_API_KEY') or os.environ.get('TALLY_API_KEY','')
+
 def tally_admin_ready():
-    return bool(admin_ready() and tally_form_id() and os.environ.get('BISCA_TALLY_API_KEY'))
+    return bool(admin_ready() and tally_form_id() and tally_api_key())
 
 def signing_key():
     # Rotation of either secret revokes every existing credential.
@@ -384,7 +387,7 @@ def read_tally_messages(page):
         def redirect_request(self,*args,**kwargs): return None
     form=tally_form_id()
     req=Request('https://api.tally.so/forms/'+form+'/submissions?page='+str(page)+'&limit=50',
-        headers={'Authorization':'Bearer '+os.environ['BISCA_TALLY_API_KEY'],'Accept':'application/json'})
+        headers={'Authorization':'Bearer '+tally_api_key(),'Accept':'application/json'})
     with build_opener(NoRedirect()).open(req,timeout=12) as res:
         data=json.loads(res.read(2_000_000))
     if data.get('page')!=page or not isinstance(data.get('submissions'),list):

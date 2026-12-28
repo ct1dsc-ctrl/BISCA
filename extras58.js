@@ -115,3 +115,52 @@
  });
  document.addEventListener('bisca:return-home',()=>{log.open=false;items.replaceChildren();suitList.open=false});
 })();
+
+// Request screen wakefulness once per foreground session. Never change OS settings.
+(()=>{
+ const choice=document.createElement('label'),box=document.createElement('input'),note=document.createElement('span');
+ const label=document.createTextNode('');
+ choice.className='check';box.type='checkbox';box.id='keepScreenOn';
+ box.checked=saved('bisca-keep-screen')!=='0';choice.append(box,label);
+ $('appearance').append(choice);
+ note.id='wakeStatus';note.setAttribute('role','status');$('roomCode').after(note);
+ let lock=null,active=false,visible=true,pending=false,denied=false;
+ const wanted=()=>box.checked&&active&&visible&&!document.hidden;
+ function renderLabel(){
+  label.data=' '+tr('Manter o ecrã ligado durante o jogo');
+  note.textContent=denied&&wanted()?tr('O dispositivo pode desligar o ecrã.'):'';
+ }
+ async function sync(){
+  if(!wanted()){
+   denied=false;renderLabel();
+   const old=lock;lock=null;
+   if(old)await old.release().catch(()=>{});
+   return;
+  }
+  if(lock||pending)return;
+  pending=true;
+  try{
+   const next=await navigator.wakeLock.request('screen');
+   if(!wanted()){await next.release().catch(()=>{});return;}
+   if(next.released)throw Error();
+   lock=next;denied=false;
+   next.addEventListener('release',()=>{
+    if(next!==lock)return;
+    lock=null;denied=wanted();renderLabel();
+   },{once:true});
+  }catch{denied=wanted();}
+  finally{pending=false;renderLabel();}
+ }
+ function setActive(s){
+  const next=!!s&&s.phase!=='match_end';
+  if(next!==active){active=next;sync();}
+ }
+ box.onchange=()=>{save('bisca-keep-screen',box.checked?'1':'0');sync();};
+ document.addEventListener('bisca:state',e=>setActive(e.detail.current));
+ document.addEventListener('bisca:return-home',()=>setActive(null));
+ document.addEventListener('bisca:language',renderLabel);
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('pagehide',()=>{visible=false;sync();});
+ window.addEventListener('pageshow',()=>{visible=true;sync();});
+ renderLabel();setActive(state);
+})();

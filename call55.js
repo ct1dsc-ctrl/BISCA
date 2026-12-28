@@ -4,12 +4,113 @@
 (() => {
 const $=id=>document.getElementById(id);
 let stream=null,peer=null,epoch=-1,ack=0,pending=[],mode=null,roomKey=null,busyPoll=false,joining=false,gen=0,cameraSender=null,offered=false,failed=false,signalQueue=Promise.resolve(),callSession=null;
-let translator=null,recognizer=null,translationGen=0,translationActive=false,translationAttempted=false;
+let translator=null,recognizer=null,translationGen=0,translationActive=false;
 const remote=$('remoteVideo'),local=$('localVideo');
 const translationButton=document.createElement('button');translationButton.type='button';translationButton.hidden=true;translationButton.textContent=tr('Ativar tradução');
 const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
 const translationTranscript=document.createElement('p');translationTranscript.setAttribute('aria-live','off');translationTranscript.hidden=true;
 $('callEnd').after(translationButton,translationNote,translationTranscript);
+const voice=$('remoteAudio');
+const retry=document.createElement('button'),soundNote=document.createElement('p');
+retry.type='button';retry.id='resumeCallSound';retry.hidden=true;
+retry.style.cssText='position:fixed;inset:auto 5% 1rem;z-index:101;max-width:90%;margin:auto;background:#105d36;color:white;border:2px solid white;padding:1rem';
+soundNote.setAttribute('role','status');soundNote.id='soundNotice';
+$('callStatus').after(soundNote,retry);
+let audioAttempt=0,playTimer,blocked=false;
+function promptSound(value){
+ blocked=value;
+ const label=tr('Ativar som da chamada');
+ retry.textContent=label;
+ if(!value&&document.activeElement===retry&&mode)$('callListen').focus();
+ retry.hidden=!value;
+ const message=value?label:'';
+ if(soundNote.textContent!==message)soundNote.textContent=message;
+}
+function resetVoice(){
+ ++audioAttempt;clearTimeout(playTimer);voice.onpause=voice.onplaying=null;
+ voice.pause();voice.srcObject=null;voice.muted=false;promptSound(false);
+}
+// A rejected play() must have an accessible, user-activated recovery path.
+function playVoice(force=false){
+ const track=voice.srcObject?.getAudioTracks()[0];
+ if(!mode||!peer||!track||track.readyState!=='live'||voice.muted)return;
+ if(!force&&!voice.paused&&!blocked)return;
+ const seq=++audioAttempt;
+ clearTimeout(playTimer);
+ const valid=()=>seq===audioAttempt&&mode&&!voice.muted;
+ const failed=()=>{if(valid())promptSound(true);};
+ playTimer=setTimeout(()=>{if(voice.paused||voice.readyState<2)failed();},4000);
+ try{
+  Promise.resolve(voice.play()).then(()=>{
+   if(!valid())return;
+   clearTimeout(playTimer);promptSound(voice.paused);
+  },failed);
+ }catch{failed();}
+}
+retry.onclick=()=>playVoice(true);
+function receiveTrack(pc,track){
+ const audio=track.kind==='audio',element=audio?voice:remote;
+ if(element.srcObject?.getTracks()[0]===track)return;
+ const current=()=>peer===pc&&element.srcObject?.getTracks()[0]===track;
+ const resume=()=>{
+  if(!current())return;
+  if(audio)playVoice();
+  else remote.play().catch(()=>{});
+ };
+ if(audio){
+  if(voice.srcObject)stopTranslation();
+  voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
+  voice.onpause=()=>{if(current()&&!voice.muted&&!document.hidden)promptSound(true);};
+ }else remote.muted=true;
+ element.srcObject=new MediaStream([track]);
+ track.addEventListener('unmute',resume);
+ track.addEventListener('ended',()=>{
+  if(!current())return;
+  if(audio){stopTranslation();resetVoice();}else remote.srcObject=null;
+  updateButtons();
+ });
+ resume();updateButtons();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)playVoice();});
+window.addEventListener('pageshow',()=>playVoice());
+// Fixed phrases work without speech recognition or a translation service.
+// Only a selected phrase ID travels over the call's peer connection.
+const phrases=['Consegues ouvir-me?','Ouço-te bem.','Não te ouço.','Podes repetir?','Um momento, por favor.','Boa jogada!','Obrigado!'];
+const quick=document.createElement('details'),heading=document.createElement('summary'),received=document.createElement('p');
+quick.hidden=true;quick.id='callPhrases';received.setAttribute('role','status');
+received.setAttribute('aria-atomic','true');received.id='receivedPhrase';
+quick.append(heading);translationTranscript.after(quick,received);
+let channel=null,lastPhraseAt=0;
+const phraseButtons=phrases.map((key,i)=>{
+ const b=document.createElement('button');b.type='button';
+ b.onclick=()=>{
+  if(channel?.readyState!=='open')return;
+  try{channel.send(String(i));}catch{quick.hidden=true;}
+ };
+ quick.append(b);return b;
+});
+function resetPhrases(){
+ const old=channel;channel=null;lastPhraseAt=0;
+ if(old)old.close();
+ quick.hidden=true;quick.open=false;received.textContent='';
+}
+function connectPhrases(pc){
+ if(!pc.createDataChannel)return;
+ try{
+  const c=pc.createDataChannel('bisca-phrases',{negotiated:true,id:4});
+  channel=c;
+  c.onopen=()=>{if(channel===c)quick.hidden=false;};
+  c.onclose=()=>{if(channel===c)quick.hidden=true;};
+  c.onmessage=({data})=>{
+   if(channel!==c||typeof data!=='string'||!/^\d$/.test(data)||!phrases[data])return;
+   const now=Date.now();if(now-lastPhraseAt<900)return;
+   lastPhraseAt=now;
+   const text=tr('Adversário')+' — '+tr(phrases[data]);
+   received.replaceChildren(document.createTextNode(text));
+   if($('audio').checked)say(text,true);
+  };
+ }catch{} // The audio/video call can proceed without a data channel.
+}
 // Keep the live region empty when idle. Polls must not retrigger TalkBack.
 function status(t){
  const el=$('callStatus'),out=t?tr(t):'';
@@ -58,7 +159,7 @@ async function request(action,extra={},auth=session){
 }
 function closePeer(){
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
- pending=[];cameraSender=null;offered=false;translationAttempted=false;remote.srcObject=null;remote.muted=false;stopTranslation();
+ pending=[];cameraSender=null;offered=false;resetVoice();resetPhrases();remote.srcObject=null;stopTranslation();
 }
 function updateButtons(){
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
@@ -66,19 +167,19 @@ function updateButtons(){
  $('callEnd').hidden=!mode&&!joining;
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
  $('callListen').hidden=!mode;
- $('callMedia').hidden=!mode;
+ $('callMedia').hidden=mode!=='video';
  $('localVideo').hidden=mode!=='video';
  $('callMic').textContent=tr(stream?.getAudioTracks().some(t=>t.enabled)?'Silenciar microfone':'Ativar microfone');
  $('callMic').setAttribute('aria-pressed',String(!stream?.getAudioTracks().some(t=>t.enabled)));
  $('callCam').textContent=tr(stream?.getVideoTracks().some(t=>t.readyState==='live')?'Desligar câmara':'Ligar câmara');
  $('callCam').setAttribute('aria-pressed',String(!stream?.getVideoTracks().some(t=>t.readyState==='live')));
- $('callListen').textContent=tr(remote.muted?'Ouvir voz original':'Silenciar voz original');
- $('callListen').setAttribute('aria-pressed',String(remote.muted));
- translationButton.hidden=!mode||!remote.srcObject?.getAudioTracks().length;
+ $('callListen').textContent=tr(voice.muted?'Ouvir voz original':'Silenciar voz original');
+ $('callListen').setAttribute('aria-pressed',String(voice.muted));
+ translationButton.hidden=!mode||!voice.srcObject?.getAudioTracks().length;
  translationButton.setAttribute('aria-pressed',String(translationActive));
 }
 function stopTranslation(){
- translationGen++;if(translationActive)window.speechSynthesis?.cancel();translationActive=false;
+ translationGen++;translationActive=false;translationButton.disabled=false;
  if(recognizer){recognizer.onresult=null;recognizer.onerror=null;recognizer.onend=null;try{recognizer.abort()}catch{}recognizer=null;}
  if(translator){try{translator.destroy()}catch{}translator=null;}
  translationButton.textContent=tr('Ativar tradução');translationNote.hidden=true;translationTranscript.hidden=true;translationTranscript.textContent='';
@@ -125,16 +226,11 @@ function setupPeer(){
   if(t.kind==='video')cameraSender=sender;
  }
  pc.onicecandidate=e=>{if(e.candidate&&peer===pc)sendSignal({type:'candidate',candidate:e.candidate.toJSON()});};
- pc.ontrack=e=>{
-  if(peer!==pc)return;
-  if(!remote.srcObject)remote.srcObject=new MediaStream();
-  if(!remote.srcObject.getTracks().some(t=>t.id===e.track.id))remote.srcObject.addTrack(e.track);
-  remote.play().catch(()=>{status('A ligar a chamada…');});
-  updateButtons();
- };
+ connectPhrases(pc);
+ pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
-  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');}
+  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');playVoice();}
   else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
   else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
  };
@@ -190,6 +286,9 @@ async function poll(){
  finally{busyPoll=false}
 }
 function refreshCallLabels(){
+ promptSound(blocked);
+ heading.textContent=tr('Frases traduzidas');
+ phraseButtons.forEach((b,i)=>b.textContent=tr(phrases[i]));
  $('callAudio').textContent='☎';$('callAudio').setAttribute('aria-label',tr('Iniciar chamada de voz'));
  $('callVideo').textContent='🎥';$('callVideo').setAttribute('aria-label',tr('Iniciar videochamada'));
  if(incomingKey&&!incomingBox.hidden){
@@ -206,7 +305,10 @@ refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
 $('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
-$('callListen').onclick=()=>{remote.muted=!remote.muted;remote.play().catch(()=>{});updateButtons();};
+$('callListen').onclick=()=>{voice.muted=!voice.muted;
+ if(voice.muted){++audioAttempt;clearTimeout(playTimer);promptSound(false);}
+ else playVoice(true);
+ updateButtons();};
 $('callCam').onclick=async()=>{
  if(!stream||mode!=='video')return;
  const g=gen;
@@ -225,21 +327,25 @@ $('callCam').onclick=async()=>{
 // requires browser support for local speech recognition AND local translation.
 // Fallback is the original remote voice. Never send speech to a third party.
 translationButton.onclick=async()=>{
- translationAttempted=true;
- if(translationActive){stopTranslation();remote.muted=false;updateButtons();return;}
- const track=remote.srcObject?.getAudioTracks()[0],source=state?.profiles?.[1-state.seat]?.lang,target=gameLanguage();
+
+ if(translationActive){stopTranslation();updateButtons();return;}
+ const track=voice.srcObject?.getAudioTracks()[0],source=state?.profiles?.[1-state.seat]?.lang,target=gameLanguage();
  if(!track||!source)return;
- if(!translationSupported()){translationNote.hidden=false;translationNote.textContent=tr('Tradução gratuita indisponível neste navegador ou idioma.');return;}
- if(source===target){translationNote.hidden=false;translationNote.textContent='Os jogadores escolheram o mesmo idioma.';return;}
+ if(!translationSupported()){translationNote.hidden=false;translationNote.textContent=tr('Tradução de voz indisponível. Podes usar as frases traduzidas.');return;}
+ if(source===target){translationNote.hidden=false;translationNote.textContent=tr('Os jogadores escolheram o mesmo idioma.');return;}
  const g=++translationGen;translationButton.disabled=true;translationNote.hidden=false;translationNote.textContent=tr('Tradução experimental no dispositivo');
  let engine=null;let r=null;
  try{
   const SR=window.SpeechRecognition,options={langs:[source],processLocally:true};
+  const current=()=>g===translationGen&&mode&&track.readyState==='live';
   let availability=await SR.available(options);
+  if(!current())return;
   if(['downloadable','downloading'].includes(availability)){if(!await SR.install(options))throw Error();availability=await SR.available(options);}
+  if(!current())return;
   if(availability!=='available')throw Error();
   const optionsT={sourceLanguage:source,targetLanguage:target};
   if(await window.Translator.availability(optionsT)==='unavailable')throw Error();
+  if(!current())return;
   engine=await window.Translator.create(optionsT);
   if(g!==translationGen||!mode||!track||track.readyState!=='live'){engine.destroy();return;}
   r=new SR();if(!('processLocally' in r))throw Error();
@@ -255,11 +361,11 @@ translationButton.onclick=async()=>{
     }).catch(()=>{if(g===translationGen)r.onerror();});
    }
   };
-  r.onerror=()=>{if(g!==translationGen)return;stopTranslation();remote.muted=false;translationNote.hidden=false;translationNote.textContent=tr('Tradução gratuita indisponível neste navegador ou idioma.');updateButtons();};
-  r.onend=()=>{if(g===translationGen&&mode&&translationActive){try{r.start(track)}catch{r.onerror();}}};
-  r.start(track);translationActive=true;translationNote.textContent=tr('Desativar tradução');translationButton.textContent=tr('Desativar tradução');remote.muted=true;updateButtons();
- }catch{if(g===translationGen){if(engine&&engine!==translator)try{engine.destroy()}catch{}stopTranslation();remote.muted=false;translationNote.hidden=false;translationNote.textContent=tr('Tradução gratuita indisponível neste navegador ou idioma.');updateButtons();}}
- finally{translationButton.disabled=false}
+  r.onerror=()=>{if(g!==translationGen)return;stopTranslation();translationNote.hidden=false;translationNote.textContent=tr('Tradução de voz indisponível. Podes usar as frases traduzidas.');updateButtons();};
+  r.onend=()=>{if(g===translationGen&&mode&&translationActive){stopTranslation();updateButtons();}};
+  r.start(track);translationActive=true;translationNote.textContent=tr('Tradução experimental no dispositivo');translationButton.textContent=tr('Desativar tradução');updateButtons();
+ }catch{if(g===translationGen){if(engine&&engine!==translator)try{engine.destroy()}catch{}stopTranslation();translationNote.hidden=false;translationNote.textContent=tr('Tradução de voz indisponível. Podes usar as frases traduzidas.');updateButtons();}}
+ finally{if(g===translationGen)translationButton.disabled=false}
 };
 document.addEventListener('bisca:state',e=>{
  const s=e.detail.current;if(!s)return;
@@ -269,6 +375,6 @@ document.addEventListener('bisca:state',e=>{
 });
 document.addEventListener('bisca:return-home',()=>{release();roomKey=null;$('callPanel').hidden=true;});
 window.addEventListener('pagehide',()=>{const auth=callSession;release();if(auth)fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'call_leave',...auth}),keepalive:true}).catch(()=>{});});
-setInterval(()=>{const source=state?.profiles?.[1-state.seat]?.lang;if(mode&&source&&source!==gameLanguage()&&remote.srcObject?.getAudioTracks().length&&!translationAttempted&&!translationButton.disabled){translationAttempted=true;translationButton.click();}},1000);
+// Start speech translation only on a deliberate tap.
 setInterval(poll,1000);updateButtons();
 })();
