@@ -10,8 +10,18 @@ const translationButton=document.createElement('button');translationButton.type=
 const translationNote=document.createElement('p');translationNote.setAttribute('role','status');translationNote.hidden=true;
 const translationTranscript=document.createElement('p');translationTranscript.setAttribute('aria-live','off');translationTranscript.hidden=true;
 $('callEnd').after(translationButton,translationNote,translationTranscript);
-const status=t=>{const el=$('callStatus'),out=tr(t),incoming=t.startsWith('O adversário quer iniciar uma chamada.');el.classList.toggle('incoming-call',incoming);el.setAttribute('aria-live',incoming?'assertive':'polite');if(el.textContent!==out){el.textContent=out;if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}}};
-let incomingKey=null,ending=false,finalStatus='Sem chamada';
+// Keep the live region empty when idle. Polls must not retrigger TalkBack.
+function status(t){
+ const el=$('callStatus'),out=t?tr(t):'';
+ if(el.textContent===out)return;
+ const incoming=t.startsWith('O adversário quer iniciar uma chamada.');
+ el.classList.toggle('incoming-call',incoming);
+ const priority=incoming?'assertive':'polite';
+ if(el.getAttribute('aria-live')!==priority)el.setAttribute('aria-live',priority);
+ el.textContent=out;
+ if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}
+}
+let incomingKey=null,ending=false,finalStatus='';
 const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#173c4c;color:#fff4ce;padding:24px;border:3px solid #d5b77b;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
@@ -85,7 +95,7 @@ async function end(silent=false){
 }
 async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
- finalStatus='Sem chamada';joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
+ finalStatus='';joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
  try{
   // Only an explicit click starts the microphone/camera.
   const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
@@ -253,11 +263,12 @@ translationButton.onclick=async()=>{
 };
 document.addEventListener('bisca:state',e=>{
  const s=e.detail.current;if(!s)return;
- if(roomKey!==s.id){release();finalStatus='Sem chamada';status(finalStatus);roomKey=s.id;}
- $('callPanel').hidden=!!s.difficulty||s.phase==='waiting'||!supported();
+ if(roomKey!==s.id){release();finalStatus='';status(finalStatus);roomKey=s.id;}
+ const panel=$('callPanel'),hidden=!!s.difficulty||s.phase==='waiting'||!supported();
+ if(panel.hidden!==hidden)panel.hidden=hidden;
 });
 document.addEventListener('bisca:return-home',()=>{release();roomKey=null;$('callPanel').hidden=true;});
 window.addEventListener('pagehide',()=>{const auth=callSession;release();if(auth)fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'call_leave',...auth}),keepalive:true}).catch(()=>{});});
 setInterval(()=>{const source=state?.profiles?.[1-state.seat]?.lang;if(mode&&source&&source!==gameLanguage()&&remote.srcObject?.getAudioTracks().length&&!translationAttempted&&!translationButton.disabled){translationAttempted=true;translationButton.click();}},1000);
-setInterval(poll,1000);updateButtons();status('Sem chamada');
+setInterval(poll,1000);updateButtons();
 })();
