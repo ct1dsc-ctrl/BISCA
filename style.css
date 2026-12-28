@@ -340,3 +340,40 @@ body[data-contrast=high] #feedbackDialog a{color:#fff}
 #rematchStatus:empty{display:none}
 #declineRematch{background:#9e1d37;color:white}
 body[data-contrast=high] :is(#handReview,#trickText,#trialResult,#rematch){background:black;color:white;border-color:white}
+
+/* Classic pack. Keep the text-based alternative for large print and high contrast. */
+.card-print{display:none;pointer-events:none}
+.card-print svg{display:block;width:100%;height:100%}
+body:not([data-deck=large]):not([data-contrast=high]) .card.illustrated>:not(.card-print){display:none}
+body:not([data-deck=large]):not([data-contrast=high]) .card-print{
+ display:block;position:absolute;inset:1px;direction:ltr
+}
+body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface .card{
+ width:clamp(50px,8.4vw,70px);min-width:0;min-height:0;aspect-ratio:2/3;padding:0;
+ background:linear-gradient(125deg,#fff 15%,#fffdf7 67%,#f4eedf);
+ border:1px solid #e0d7c6;border-radius:clamp(5px,.8vw,8px);
+ color:#111b2c;align-self:center;justify-self:center
+}
+body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface .card.red{color:#c0112b}
+body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #casinoExposed .card{width:53px}
+body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card[aria-disabled=true]{
+ background:linear-gradient(135deg,#e3e1da,#cacac5);border:1px dashed #5c5b55
+}
+body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card[aria-disabled=true] .card-print{opacity:.79}
+@media(max-width:480px){
+ body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #casinoExposed .card{width:43px}
+ body:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card{width:clamp(48px,13.4vw,62px)}
+}
+.casino-card-back{
+ position:relative;border:2px solid #fff9ec;
+ background:repeating-linear-gradient(45deg,transparent 0 4px,#d6ad66a8 4px 5px),
+ repeating-linear-gradient(-45deg,#162d52 0 4px,#ab8048 4px 5px)
+}
+.casino-card-back::before,.casino-card-back::after{
+ content:"";position:absolute;pointer-events:none;border:1px solid #f0cb82
+}
+.casino-card-back::before{inset:1px;border-radius:2px}
+.casino-card-back::after{
+ width:38%;aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%) rotate(45deg);
+ background:radial-gradient(circle,#ffe091 20%,#193659 25% 51%,#eac576 54% 60%,#12264a 64%)
+}
