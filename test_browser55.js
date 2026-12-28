@@ -63,8 +63,10 @@ const {chromium}=require('playwright');
   await pb.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),null,{timeout:10000});
   await pb.locator('#callVideo').click();
   await Promise.all([pa.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000}),pb.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000})]);
-  assert.ok(await pa.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getAudioTracks().length));
-  assert.ok(await pb.evaluate(()=>document.querySelector('#remoteVideo').srcObject?.getVideoTracks().length));
+  for(const page of [pa,pb]){
+   await page.waitForFunction(()=>document.querySelector('#remoteAudio').srcObject?.getAudioTracks().some(t=>t.readyState==='live'),null,{timeout:15000});
+   await page.waitForFunction(()=>document.querySelector('#remoteVideo').srcObject?.getVideoTracks().some(t=>t.readyState==='live'),null,{timeout:15000});
+  }
   await pa.locator('#callMic').click();assert.equal(await pa.locator('#callMic').getAttribute('aria-pressed'),'true');
   await pa.locator('#callCam').click();await pa.waitForFunction(()=>document.querySelector('#callCam').getAttribute('aria-pressed')==='true',null,{timeout:5000});assert.equal(await pa.evaluate(()=>document.querySelector('#localVideo').srcObject.getVideoTracks().length),0);
   await pa.locator('#callEnd').click();
