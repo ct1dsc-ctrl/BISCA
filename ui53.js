@@ -26,6 +26,20 @@ el('openMenu').onclick=()=>{el('settingsMenu').hidden=false;el('openMenu').setAt
 el('closeMenu').onclick=()=>{el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('openMenu').focus();};
 el('backHome').onclick=home;
 el('openHelp').onclick=()=>{const open=el('help').hidden;el('help').hidden=!open;el('openHelp').setAttribute('aria-expanded',String(open));if(open)el('help').focus();};
+const helpDialog=el('helpDialog');
+el('homeHelp').onclick=()=>{
+ helpDialog.showModal();
+ helpDialog.scrollTop=0;
+};
+el('helpBack').onclick=()=>helpDialog.close();
+helpDialog.addEventListener('close',()=>el('homeHelp').focus());
+const menuHelpBack=document.createElement('button');
+menuHelpBack.type='button';
+menuHelpBack.onclick=()=>{
+ el('help').hidden=true;
+ el('openHelp').setAttribute('aria-expanded','false');
+ el('openHelp').focus();
+};
 // The header is shared by the home screen and links that open the lobby directly.
 const picker=el('languagePicker'),opener=el('openLanguage'),selector=el('language');
 const choices=Array.from(selector.options);
@@ -105,6 +119,12 @@ document.addEventListener('bisca:language',()=>{
   const n=document.createElement(i===0||i===3?'h3':'p');
   n.textContent=t;el('help').append(n);
  }
+ // Reuse the full translated guide, including the game formats and accessibility notes.
+ const label=el('openHelp').textContent;
+ el('homeHelp').textContent=el('helpTitle').textContent=label;
+ el('homeHelpText').replaceChildren(...Array.from(el('help').children,n=>n.cloneNode(true)));
+ el('helpBack').textContent=menuHelpBack.textContent=el('closeMenu').textContent;
+ el('help').append(menuHelpBack);
 });
 translate();
 const invite=new URL(location.href).searchParams.get('mesa');

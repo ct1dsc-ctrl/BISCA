@@ -229,7 +229,9 @@ header{background:linear-gradient(112deg,var(--edge),var(--felt));border-bottom:
 header h1{font-size:clamp(1.45rem,5vw,2.4rem);line-height:1.16}
 #home,#lobby:not([hidden]),#settingsMenu:not([hidden]){margin-top:1rem}
 #home,#lobby,#appearance{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
-#home{grid-template-columns:2fr 1fr}
+#home{grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1fr)}
+#home button{min-width:0}
+@media(max-width:38rem){#home{grid-template-columns:minmax(0,1fr)}}
 #settingsMenu,#lobby,#appearance,#myStats,#feedbackSection,#privateFeedback,#profileSettings{padding:1rem;border-radius:1rem;min-width:0}
 #settingsMenu,#lobby{background:#e2eefb;border:1px solid #a8c8db}
 #settingsMenu>button,#settingsMenu>label,#lobby label{margin-block:.35rem}
@@ -240,7 +242,7 @@ select{max-width:100%;font:inherit;min-height:46px;color:#0b3250;border:1px soli
 #settingsMenu input[type=range]{accent-color:#036c63;max-width:100%}
 #home button,#lobby button:not([aria-pressed]),#game button:not(.card),#settingsMenu button{border-radius:.7rem;font-weight:700;max-width:100%;overflow-wrap:anywhere}
 #startGame,#lobby #create,#botSetup #botStart,#dicePanel #rollDice,#board #next,#board #voice{background:var(--gold);color:#322300;border:2px solid #845301;box-shadow:0 3px 0 #80500f}
-#startGame,#openMenu{min-height:62px;font-size:1.12rem}
+#startGame,#homeHelp,#openMenu{min-height:62px;font-size:1.12rem}
 #openMenu,#openHelp,#lobby #createBot,#callPanel #callVideo,#settingsMenu #backgroundMusicMenu,#backgroundMusicGame{background:#5338b3;color:#fff}
 #lobby #botCancel,#callPanel #callAudio,#share,#settingsMenu #rememberDevice,#board #offerBreak{background:#075cae;color:white}
 #lobby #botSetup{background:#fef0ca}
@@ -299,3 +301,25 @@ body :is(button,input,select,summary):focus-visible,#board button:focus-visible,
 #languagePicker button[aria-pressed=true]::before{content:'✓';margin-inline-end:.4rem}
 #languagePicker #languageBack{width:100%;margin-top:1rem;border-color:#edd19a;background:transparent;color:#fff}
 body[data-contrast=high] #languagePicker{background:black;border-color:white}
+
+#homeHelp{background:#075cae;color:white}
+#helpDialog{width:min(42rem,94vw);max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:2px solid #dab776;border-radius:1rem;background:#fffaf0;color:#103b32;line-height:1.55;overflow-wrap:anywhere;padding:1.2rem}
+#helpDialog::backdrop{background:#031a20bd}
+#helpTitle{margin:0;font-size:1.4rem}
+#helpBack{width:100%;font-weight:700;position:sticky;bottom:0;box-shadow:0 0 0 .45rem #fffaf0}
+body[data-contrast=high] #helpDialog{background:black;color:white;border-color:white}
+body[data-contrast=high] #helpBack{box-shadow:0 0 0 .45rem black}
+
+#homeFeedback{grid-column:1/-1}
+.feedbackShortcut{background:#105747;color:white;border:2px solid #073e35;min-height:50px}
+#feedbackDialog{width:min(44rem,96vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border:2px solid #dab776;border-radius:1rem;background:#fffaf0;color:#103b32;overflow-wrap:anywhere;padding:0 1rem 1rem}
+#feedbackDialog::backdrop{background:#031a20bd}
+.feedbackBar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.7rem 0;background:inherit}
+#feedbackTitle{margin:0;font-size:1.15rem}
+#feedbackDialog details{margin:0;padding:.6rem}
+#feedbackDialog summary,#feedbackDialog #feedbackHere{display:none}
+#feedbackDialog #feedbackFrame{background:white}
+#feedbackDialog button{font-weight:700;max-width:100%;overflow-wrap:anywhere}
+#feedbackDialog a{display:inline-block;padding:.65rem 0}
+body[data-contrast=high] :is(#feedbackDialog,#feedbackDialog details){background:black;color:white;border-color:white}
+body[data-contrast=high] #feedbackDialog a{color:#fff}
