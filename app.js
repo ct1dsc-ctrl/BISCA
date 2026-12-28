@@ -114,14 +114,113 @@ function renderCasino(s,previous){
   collect.replaceChildren(pair);pair.addEventListener('animationend',()=>pair.remove(),{once:true});setTimeout(()=>pair.remove(),550);
  }
 }
+// The server supplies the score. Rotate a rounded cube with opposite faces summing to seven.
+const diceArt=(()=>{
+ const axesByValue=[[0,0,0],[2,3,1],[3,1,2],[1,2,3],[1,5,4],[3,6,5],[2,4,6]];
+ const spots=['','4','08','048','0268','02468','023568'];
+ const impacts=[0,.25,.44,.58,.68,.75,.80];
+ const reduced=()=>document.body.classList.contains('bisca-no-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function paint(c,value,side,time){
+  const k=side?1:-1,remain=Math.max(0,1-time/.8);
+  let lift=0;
+  for(let i=1;i<impacts.length;i++){
+   const a=impacts[i-1],b=impacts[i];
+   if(time>=a&&time<b){lift=1100*(time-a)*(b-time);break;}
+  }
+  const spin=remain*remain,rock=.13*Math.sin(time*40)*remain;
+  const rx=.31+spin*9+rock,ry=k*(.205+spin*6.4),rz=k*(.145+spin*3.1+rock);
+  const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+  // Orthographic projection. Each column gives the projected direction and depth of one axis.
+  const axes=[[cy*cz,cy*sz,-sy],[sx*sy*cz-cx*sz,sx*sy*sz+cx*cz,sx*cy],
+              [cx*sy*cz+sx*sz,cx*sy*sz-sx*cz,cx*cy]];
+  const faces=axes.map(([x,y,z],i)=>{
+   const sign=z<0?-1:1,n=axesByValue[value][i];
+   return {x:x*sign,y:y*sign,z:Math.abs(z),u:axes[(i+1)%3],v:axes[(i+2)%3],n:!n?0:sign>0?n:7-n};
+  }).sort((a,b)=>a.z-b.z);
+  c.save();
+  c.setTransform(c.canvas.width/144,0,0,c.canvas.height/160,0,0);
+  c.clearRect(0,0,144,160);
+  c.translate(72+k*9*spin,87-13*spin);
+  c.save();
+  c.translate(5+lift*.28,27);c.scale(1.14,.71);
+  const shadow=c.createRadialGradient(0,0,5,0,0,52+lift*.4);
+  shadow.addColorStop(0,'rgba(1,10,9,'+(.82-lift*.025)+')');shadow.addColorStop(1,'rgba(1,10,9,0)');
+  c.fillStyle=shadow;c.fillRect(-65,-65,130,130);c.restore();
+  c.translate(0,-lift);c.scale(1+lift*.002,1+lift*.002);
+  // Sweep a round bevel around the projected inner cube, then light each visible face.
+  const bevel=c.createLinearGradient(-18,-45,15,46);
+  bevel.addColorStop(0,'#fffef6');bevel.addColorStop(.45,'#eee8d8');bevel.addColorStop(1,'#968771');
+  c.lineJoin='round';c.lineWidth=15;c.fillStyle=c.strokeStyle=bevel;
+  for(const {x,y,u,v} of faces){
+   c.beginPath();
+   for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]])c.lineTo(29*(x+a*u[0]+b*v[0]),29*(y+a*u[1]+b*v[1]));
+   c.closePath();c.fill();c.stroke();
+  }
+  for(const {x,y,z,u,v,n} of faces){
+   if(z<.025)continue;
+   c.save();
+   const light=Math.max(0,Math.min(1,.18+.8*z-.25*x-.24*y));
+   const shade=c.createLinearGradient(-18,-50,20,48);
+   const ivory=(d)=>'rgb('+[255,250,236].map((p,i)=>Math.round(p*(.65+.35*light)+d-i*5*(1-light))).join(',')+')';
+   shade.addColorStop(0,ivory(22));shade.addColorStop(.45,ivory(7));shade.addColorStop(1,ivory(-16));
+   c.transform(u[0],u[1],v[0],v[1],36*x,36*y);
+   c.beginPath();c.roundRect(-33,-33,66,66,7);
+   c.fillStyle=shade;c.fill();c.lineWidth=1.2;c.strokeStyle='rgba(255,255,255,'+(.15+light*.45)+')';c.stroke();
+   if(n){
+    for(const pos of spots[n]){
+     const px=(Number(pos)%3-1)*19,py=(Math.floor(Number(pos)/3)-1)*19,r=n===1?8:6.25;
+     const inset=c.createRadialGradient(px+1.5,py+2.6,.5,px,py,r);
+     inset.addColorStop(0,n===1?'#e83b2f':'#394355');inset.addColorStop(.7,n===1?'#b11d1a':'#111827');inset.addColorStop(1,n===1?'#610e0a':'#030810');
+     c.beginPath();c.arc(px,py,r,0,Math.PI*2);c.fillStyle=inset;c.fill();
+     c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=.85;c.stroke();
+    }
+   }else if(z>.8){
+    c.fillStyle='#726751';c.font='bold 38px system-ui';c.textAlign='center';c.fillText('?',0,14);
+   }
+   c.restore();
+  }
+  c.restore();
+ }
+ function draw(slot,number,side,roll){
+  const value=Number(number)||0,key=String(value);
+  if(slot.dataset.face===key)return;
+  slot.dataset.face=key;
+  const canvas=document.createElement('canvas');
+  canvas.width=288;canvas.height=320;canvas.setAttribute('aria-hidden','true');
+  const ctx=canvas.getContext('2d');
+  if(!ctx||!ctx.roundRect){slot.textContent=value?String.fromCodePoint(0x2680+value-1):'?';return;}
+  slot.replaceChildren(canvas);
+  const start=performance.now();
+  function frame(now){
+   if(!canvas.isConnected||slot.firstChild!==canvas)return;
+   const t=value&&roll&&!reduced()?Math.max(0,(now-start)/1000):.8;
+   paint(ctx,value,side,t);
+   if(t<.8)requestAnimationFrame(frame);
+  }
+  frame(start);
+ }
+ return {draw,impacts};
+})();
+function soundDice(){
+ document.dispatchEvent(new CustomEvent('bisca:dice-roll',{detail:{impacts:diceArt.impacts}}));
+}
 let diceVisualTimer=null;
-function showDiceResult(values,seat){
- const panel=$('dicePanel'),faces=$('diceFaces');
- const display=$('diceResultVisual')||(()=>{const el=document.createElement('div');el.id='diceResultVisual';el.setAttribute('aria-hidden','true');$('game').append(el);return el;})();
+function hideDiceResult(){
  clearTimeout(diceVisualTimer);
- display.replaceChildren(...[values[seat],values[1-seat]].map(v=>{const el=document.createElement('span');el.className='dice-face'+(v?' rolling':'');el.textContent=v?String.fromCodePoint(0x2680+v-1):'?';return el;}));
- display.hidden=false;diceVisualTimer=setTimeout(()=>{display.hidden=true;},8000);
- document.dispatchEvent(new CustomEvent('bisca:dice-roll'));
+ const display=$('diceResultVisual');
+ if(display){display.hidden=true;display.replaceChildren();}
+}
+document.addEventListener('bisca:return-home',hideDiceResult);
+function showDiceResult(values,seat,previousDice){
+ const display=$('diceResultVisual')||(()=>{const el=document.createElement('div');el.id='diceResultVisual';el.setAttribute('aria-hidden','true');$('game').append(el);return el;})();
+ hideDiceResult();
+ display.hidden=false;
+ [seat,1-seat].forEach((player,i)=>{
+  const slot=document.createElement('span');slot.className='dice-face';display.append(slot);
+  diceArt.draw(slot,values[player],i,!previousDice?.[player]);
+ });
+ diceVisualTimer=setTimeout(hideDiceResult,8000);
+ soundDice();
 }
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
@@ -132,16 +231,17 @@ function render(previous){
   if($('rollDice').textContent!==tr('Lançar dado'))$('rollDice').textContent=tr('Lançar dado');
  }
  dicePanel.hidden=s.phase!=='dice';
+ if(previous?.id!==s.id||s.phase==='waiting')hideDiceResult();
  if(previous?.id===s.id&&previous.phase==='dice'){
-  if(s.phase==='dice'&&s.dice_round!==previous.dice_round&&s.dice_previous)showDiceResult(s.dice_previous,s.seat);
-  else if(s.phase!=='dice'&&s.dice_previous)showDiceResult(s.dice_previous,s.seat);
-  else if(s.phase==='dice'&&s.dice.some((v,i)=>v&&v!==previous.dice?.[i]))document.dispatchEvent(new CustomEvent('bisca:dice-roll'));
+  if(s.phase==='dice'&&s.dice_round!==previous.dice_round&&s.dice_previous)showDiceResult(s.dice_previous,s.seat,previous.dice);
+  else if(s.phase!=='dice'&&s.dice_previous)showDiceResult(s.dice_previous,s.seat,previous.dice);
+  else if(s.phase==='dice'&&s.dice.some((v,i)=>v&&v!==previous.dice?.[i])){hideDiceResult();soundDice();}
  }
  if(s.phase==='waiting'){announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
  if(s.phase==='dice'){
   $('board').hidden=true;
   const own=s.dice[s.seat],other=s.dice[1-s.seat];
-  [own,other].forEach((v,i)=>{const f=$('diceFaces').children[i],face=v?String.fromCodePoint(0x2680+v-1):'?';if(f.textContent!==face){f.textContent=face;f.classList.remove('rolling');if(v){void f.offsetWidth;f.classList.add('rolling');}}});
+  [own,other].forEach((v,i)=>diceArt.draw($('diceFaces').children[i],v,i,previous?.id===s.id&&previous.phase==='dice'));
   const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?tr('Empate. Novo lançamento.')+' ':'';
   const rival=s.profiles[1-s.seat]?.name||tr('Adversário');
   const prompt=(s.can_roll?tr('Lança o teu dado.')+' ':'')+(!other?tr('Falta lançar o dado: {name}.',{name:rival}):'');

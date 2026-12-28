@@ -141,10 +141,6 @@ button{touch-action:manipulation}
 /* Dice contest: responsive felt surface, accessible controls. */
 #dicePanel{padding:1.4rem;border:5px solid #b28b4e;border-radius:2rem;background:radial-gradient(ellipse,#347b51,#103522);color:#fff9eb;text-align:center;box-shadow:0 8px 20px #092a1d66}
 #dicePanel button{min-height:48px;border:2px solid #ffe0a2}
-#diceFaces{display:flex;justify-content:center;gap:1.4rem;margin:1rem 0;perspective:500px}
-.dice-face{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,#fff,#ded8c8);color:#17221b;font-size:3rem;box-shadow:4px 6px 0 #a99e89,7px 10px 10px #001c1288}
-.dice-face.rolling{animation:dice-roll .55s ease-out}
-@keyframes dice-roll{0%{transform:translateY(-20px) rotateX(160deg) rotateZ(-90deg)}65%{transform:translateY(4px) rotateX(-20deg) rotateZ(12deg)}100%{transform:none}}
 
 .trick-animal{display:block;text-align:center;font-size:4rem;pointer-events:none;position:fixed;left:50%;top:45%;z-index:20;transform:translateX(-50%);filter:drop-shadow(0 4px 4px #0006)}.trick-animal.monkey{animation:monkey-hop .5s ease}.trick-animal.lion{animation:lion-shake .5s ease}@keyframes monkey-hop{50%{transform:translate(-50%,-24px)}}@keyframes lion-shake{25%,75%{transform:translateX(-50%) rotate(-12deg)}50%{transform:translateX(-50%) rotate(12deg)}}@media(prefers-reduced-motion:reduce){.trick-animal{animation:none!important}}
 
@@ -173,9 +169,11 @@ button{touch-action:manipulation}
 #hand .card[aria-disabled=true]{box-shadow:0 2px 0 #c3b9a2,0 4px 6px #071d1270}
 .casino-card-back{box-shadow:2px 3px 0 #dac59c,3px 6px 6px #00190dbb}
 #casinoCollect{z-index:5;pointer-events:none}
-#diceResultVisual{position:fixed;z-index:19;top:40%;left:50%;transform:translateX(-50%);display:flex;gap:1rem;padding:1rem 1.2rem;border:3px solid #d5b77b;border-radius:1rem;background:#184e35;box-shadow:0 12px 25px #0009;pointer-events:none}
-.dice-face.rolling{animation:dice-roll .65s cubic-bezier(.18,.67,.40,1)}
-@keyframes dice-roll{0%{transform:translate(-20px,-35px) rotateX(120deg) rotateZ(-120deg)}35%{transform:translate(12px,9px) rotateX(70deg) rotateZ(50deg)}65%{transform:translate(-4px,-12px) rotateX(-20deg) rotateZ(-14deg)}83%{transform:translateY(3px) rotateZ(5deg)}100%{transform:none}}
+#diceFaces,#diceResultVisual{display:flex;align-items:center;justify-content:center;gap:clamp(.15rem,1vw,.8rem)}
+#diceFaces{margin:.5rem auto;max-width:320px}
+.dice-face{display:grid;place-items:center;flex:0 1 152px;min-width:0;aspect-ratio:9/10;font: bold 3.5rem/1 system-ui;color:#fff4ce}
+.dice-face canvas{display:block;width:100%;height:auto}
+#diceResultVisual{position:fixed;z-index:19;top:40%;left:50%;transform:translateX(-50%);width:min(86vw,288px);padding:0 .6rem .45rem;border:2px solid #d5b77b;border-radius:1.4rem;background:radial-gradient(ellipse at 48% 25%,#246849,#103b30);box-shadow:inset 0 0 0 4px #0e3128, inset 0 0 0 5px #d5b77b66,0 12px 25px #0008;pointer-events:none}
 @media(max-width:480px){
  #board{padding:.45rem}
  #casinoSurface{padding:.45rem;border-width:7px}
