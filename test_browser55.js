@@ -71,6 +71,16 @@ const {chromium}=require('playwright');
   await pa.locator('#callCam').click();await pa.waitForFunction(()=>document.querySelector('#callCam').getAttribute('aria-pressed')==='true',null,{timeout:5000});assert.equal(await pa.evaluate(()=>document.querySelector('#localVideo').srcObject.getVideoTracks().length),0);
   await pa.locator('#callEnd').click();
   await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
+  await pb.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
+  await pb.locator('#callAudio').click();
+  await pa.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),null,{timeout:10000});
+  await pa.locator('#callAudio').click();
+  for(const page of [pa,pb]){
+   await page.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000});
+   await page.waitForFunction(()=>{const a=document.querySelector('#remoteAudio');return !a.paused&&!a.muted&&a.srcObject?.getAudioTracks().some(t=>t.readyState==='live'&&!t.muted);},null,{timeout:15000});
+  }
+  await pb.locator('#callEnd').click();
+  await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
   await pa.reload();await pa.locator('#board').waitFor();
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-effects-volume')),'35');
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-voice-volume')),'60');
