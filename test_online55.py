@@ -53,7 +53,8 @@ class Online55(unittest.TestCase):
         self.call(action='call_signal',epoch=ep,message={'type':'answer','sdp':'v=0'},**b)
         with self.assertRaises(urllib.error.HTTPError):self.call(action='call_signal',epoch=ep,message={'type':'offer','sdp':'v=0'},**b)
         self.assertEqual(self.call(action='state',**a)['state']['event'],initial)
-        r=self.call(action='call_leave',**a)['call'];self.assertEqual(r['modes'],[None,'audio'])
+        r=self.call(action='call_leave',**a)['call'];self.assertEqual(r['modes'],[None,None])
+        self.assertEqual(self.call(action='call_poll',**b)['call']['modes'],[None,None])
         self.assertEqual(self.call(action='call_poll',**b)['call']['messages'],[])
     def test_no_call_to_computer(self):
         a=self.call(action='create',difficulty='medium');self.rooms=[a['state']['id']]

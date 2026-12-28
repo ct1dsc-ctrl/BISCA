@@ -38,7 +38,7 @@ function boot(storage=new Map(),supportsVoice=true){
 }
 function choose(box,id,checked){const e=box.get(id);e.checked=checked;e.onchange();}
 const first=boot();
-assert.deepEqual(Array.from(first.run('Object.keys(botButtons)')),['easy','medium','hard','expert']);
+assert.deepEqual(Array.from(first.run('Object.keys(botButtons)')),['learning','easy','medium','hard','expert']);
 assert.equal(first.get('autoVoice').checked,false,'Voice must not be enabled without explicit consent');
 first.get('language').value='fr';first.get('language').onchange();
 choose(first,'audio',true);choose(first,'autoVoice',true);choose(first,'soundEffects',false);
