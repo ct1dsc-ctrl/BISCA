@@ -325,7 +325,7 @@ function render(previous){
   const d=s.dice_previous;announce(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'),true,false,'',false);
  }
  $('score').textContent=scoreText();$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
- const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
+ const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';if($('turn').textContent!==turn)$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
  const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
  const sameTable=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
