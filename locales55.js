@@ -362,3 +362,32 @@ for(const [pt,en,es,fr,de,...other] of translations58){
  localeMap.set(pt,other);
  for(const [lang,text] of Object.entries({en,es,fr,de}))experimentLabels[lang][pt]=text;
 }
+
+// Review, training and the rematch invitation use the same local dictionaries.
+for(const [pt,en,es,fr,de,...other] of [
+['Rever a mão','Review hand','Revisar la mano','Revoir la manche','Runde ansehen','対局を振り返る','回顾本局','مراجعة الجولة','Rivedi la mano','Przejrzyj rozdanie'],
+['O que mudou?','What changed?','¿Qué ha cambiado?','Quoi de neuf ?','Was hat sich geändert?','何が変わった？','有什么变化？','ما الذي تغير؟','Cosa è cambiato?','Co się zmieniło?'],
+['Vaza anterior','Previous trick','Baza anterior','Pli précédent','Voriger Stich','前のトリック','上一墩','اللمّة السابقة','Presa precedente','Poprzednia lewa'],
+['Vaza seguinte','Next trick','Baza siguiente','Pli suivant','Nächster Stich','次のトリック','下一墩','اللمّة التالية','Presa successiva','Następna lewa'],
+['Ouvir vaza','Read trick aloud','Escuchar baza','Écouter le pli','Stich vorlesen','読み上げる','朗读本墩','سماع اللمّة','Ascolta la presa','Odczytaj lewę'],
+['Vaza','Trick','Baza','Pli','Stich','トリック','墩','اللمّة','Presa','Lewa'],
+['Pontos','Points','Puntos','Points','Punkte','得点','分数','النقاط','Punti','Punkty'],
+['Experimentar outra carta','Try another card','Probar otra carta','Essayer une autre carte','Andere Karte ausprobieren','別のカードを試す','尝试其他牌','تجربة ورقة أخرى','Prova un’altra carta','Wypróbuj inną kartę'],
+['Outra carta','Another card','Otra carta','Autre carte','Andere Karte','別のカード','另一张牌','ورقة أخرى','Altra carta','Inna karta'],
+['Simular','Simulate','Simular','Simuler','Simulieren','試す','模拟','محاكاة','Simula','Symuluj'],
+['Simulação','Simulation','Simulación','Simulation','Simulation','シミュレーション','模拟结果','محاكاة','Simulazione','Symulacja'],
+['Vencedor','Winner','Ganador','Gagnant','Gewinner','勝者','赢家','الفائز','Vincitore','Zwycięzca'],
+['Só esta vaza é simulada. A partida mantém-se.','Only this trick is simulated. The game stays unchanged.','Solo se simula esta baza. La partida no cambia.','Seul ce pli est simulé. La partie ne change pas.','Nur dieser Stich wird simuliert. Die Partie bleibt unverändert.','このトリックだけを試します。対局は変わりません。','只模拟这一墩，不改变原局。','المحاكاة لهذه اللمّة فقط ولا تغير المباراة.','La simulazione riguarda solo questa presa. La partita non cambia.','Symulacja dotyczy tylko tej lewy i nie zmienia gry.'],
+['Era a única carta permitida.','Only one card was legal.','Era la única carta permitida.','Une seule carte était permise.','Nur diese Karte war erlaubt.','出せるカードは1枚だけでした。','只能出这一张。','هذه هي الورقة الوحيدة المسموح بها.','Era l’unica carta consentita.','To była jedyna dozwolona karta.'],
+['Desforra','Rematch','Revancha','Revanche','Revanche','再戦','再赛','إعادة المباراة','Rivincita','Rewanż'],
+['Aceitar desforra','Accept rematch','Aceptar revancha','Accepter la revanche','Revanche annehmen','再戦を受ける','接受再赛','قبول إعادة المباراة','Accetta la rivincita','Przyjmij rewanż'],
+['O adversário pede desforra.','Your opponent wants a rematch.','Tu rival pide la revancha.','Votre adversaire demande une revanche.','Dein Gegner möchte eine Revanche.','相手が再戦を希望しています。','对手请求再赛。','يريد خصمك إعادة المباراة.','Il tuo avversario chiede la rivincita.','Przeciwnik prosi o rewanż.'],
+['Desforra recusada.','Rematch declined.','Revancha rechazada.','Revanche refusée.','Revanche abgelehnt.','再戦が断られました。','再赛被拒绝。','رُفضت إعادة المباراة.','Rivincita rifiutata.','Odmówiono rewanżu.'],
+['Pedido cancelado.','Request cancelled.','Solicitud cancelada.','Demande annulée.','Anfrage zurückgezogen.','リクエストを取り消しました。','请求已取消。','أُلغي الطلب.','Richiesta annullata.','Anulowano prośbę.'],
+['A mão seguinte já começou.','The next hand has started.','La siguiente mano ha comenzado.','La manche suivante a commencé.','Die nächste Runde läuft.','次のラウンドが始まりました。','下一局已开始。','بدأت الجولة التالية.','La mano successiva è iniziata.','Następne rozdanie już trwa.'],
+['A recolher a vaza.','Collecting the trick.','Recogiendo la baza.','Ramassage du pli.','Stich wird eingesammelt.','トリックを回収中。','正在收牌。','جارٍ جمع اللمّة.','Raccolta della presa.','Zbieranie lewy.']
+]){
+ localeMap.set(pt,other);
+ for(const [lang,text] of Object.entries({en,es,fr,de}))experimentLabels[lang][pt]=text;
+}
+guide58['pt-PT'].push('O botão ou comando «O que mudou?» resume as novidades desde a tua jogada. «Rever a mão» permite percorrer as vazas da última mão terminada, mesmo depois de começar a seguinte. A revisão não para o jogo. Em Aprendizagem, escolhe outra carta permitida e prime «Simular». O computador mantém a carta original se puder, ou escolhe uma resposta permitida. Só essa vaza é simulada. No fim da partida, usa «Desforra» para voltar ao sorteio na mesma mesa quando ambos aceitarem.');

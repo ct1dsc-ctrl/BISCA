@@ -1,0 +1,149 @@
+'use strict';
+(()=>{
+ const button=(id,fn)=>{
+  const b=document.createElement('button');
+  b.type='button'; b.id=id; b.onclick=fn;
+  return b;
+ };
+ const write=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
+ const points=t=>t.cards.reduce((sum,c)=>sum+({A:11,7:10,R:4,V:3,D:2}[c.card.split(':')[1]]||0),0);
+ const who=(seat)=>tr(seat===state.seat?'Tu':'Adversário');
+ const outcome=t=>t.winner===state.seat?phrase('wonTrick','Ganhaste a baza.'):phrase('lostTrick','O adversário ganhou a baza.');
+ const value=n=>tr('Pontos')+' '+n+'.';
+ const describe=t=>t.cards.map(played).join(' ')+' '+outcome(t)+' '+value(points(t));
+ const suit=name=>extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(name)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[name]||name;
+ const review=$('handReview'),select=$('trickNumber'),trial=$('trialCard');
+ const changes=button('whatChanged',recap),open=button('reviewHand',openReview);
+ open.hidden=true;open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-controls',review.id);
+ $('tableQueries').append(changes);
+ $('result').after(open);
+ let hand=null,index=0,reviewMatch=null;
+ function localize(){
+  for(const [id,source] of Object.entries({
+   reviewHand:'Rever a mão',whatChanged:'O que mudou?',prevTrick:'Vaza anterior',nextTrick:'Vaza seguinte',
+   listenTrick:'Ouvir vaza',trickLabel:'Vaza',practiceTitle:'Experimentar outra carta',trialLabel:'Outra carta',
+   tryCard:'Simular'
+  }))write(id,tr(source));
+ }
+ localize();
+ write('exitReview',$('closeMenu').textContent);
+ document.addEventListener('bisca:language',()=>{localize();write('exitReview',$('closeMenu').textContent);if(state)updateActions(state)});
+ // Each player acts once per trick. At most one completed trick and one new lead
+ // can follow the player's last card. The server supplies only this seat's draw.
+ function recap(){
+  const s=state;
+  if(!s?.hand)return;
+  const text=[],t=s.last_trick;
+  if(t&&!(s.phase==='play'&&s.table[0]?.seat===s.seat)){
+   if(t.cards[0].seat===s.seat)text.push(played(t.cards[1]));
+   text.push(outcome(t),value(points(t)));
+  }
+  const draw=s.drawn_card&&s.hand.includes(s.drawn_card)?phrase('received','Recebeste ')+label(s.drawn_card)+'.':'';
+  if(s.phase==='play')text.push(...s.table.map(played));
+  if(s.paused)text.push(tr('Jogo em pausa.'));
+  else if(s.phase==='play')text.push(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.'));
+  else if(s.phase==='trick')text.push(tr('A recolher a vaza.'));
+  else if(s.result)text.push($('result').textContent);
+  if(!t&&!s.table.length)text.unshift(trumpText());
+  announce(text.join(' '),true,false,draw,false);
+  say([...text,draw].join(' '));
+ }
+ function openReview(){
+  if(!state?.previous_hand?.tricks?.length){read(tr('Ainda não há uma vaza concluída.'));return;}
+  if(review.open)return;
+  stopVoice();
+  hand=state.previous_hand;reviewMatch=state.match_id;
+  write('reviewTitle',tr('Vazas da mão {n}',{n:hand.number}));
+  const totals=hand.points.map((n,i)=>who(i)+' '+n).join(', ');
+  write('reviewTotal',totals+'. '+(hand.trump?phrase('trump','Trunfo: ')+suit(hand.trump)+'.':''));
+  select.replaceChildren(...hand.tricks.map((t,i)=>new Option((i+1)+' · '+who(t.winner)+' · '+value(points(t)),i)));
+  write('reviewChange',state.hand_no!==hand.number?tr('A mão seguinte já começou.'):'');
+  navigate(0);
+  review.showModal();
+  review.scrollTop=0;
+  if($('audio').checked)say($('trickText').textContent);
+ }
+ function navigate(i){
+  if(!hand||i<0||i>=hand.tricks.length)return;
+  index=i; select.value=String(i);
+  const t=hand.tricks[i];
+  const text=tr('Vaza')+' '+(i+1)+' / '+hand.tricks.length+'. '+describe(t);
+  write('trickText',text);
+  if(review.open&&$('audio').checked)say(text);
+  $('prevTrick').setAttribute('aria-disabled',String(i===0));
+  $('nextTrick').setAttribute('aria-disabled',String(i+1===hand.tricks.length));
+  const options=hand.practice?.[i]||[];
+  $('practice').hidden=state.difficulty!=='learning'||!hand.practice;
+  trial.replaceChildren(...options.map((a,j)=>new Option(label(a.card),j)));
+  for(const id of ['trialLabel','trialCard','tryCard'])$(id).hidden=!options.length;
+  write('practiceNote',tr(options.length?'Só esta vaza é simulada. A partida mantém-se.':'Era a única carta permitida.'));
+  write('trialResult','');
+ }
+ select.onchange=()=>navigate(Number(select.value));
+ $('prevTrick').onclick=()=>navigate(index-1);
+ $('nextTrick').onclick=()=>navigate(index+1);
+ $('listenTrick').onclick=()=>say($('trickText').textContent);
+ trial.onchange=()=>write('trialResult','');
+ $('tryCard').onclick=()=>{
+  const a=hand?.practice?.[index]?.[Number(trial.value)];
+  if(!a)return;
+  const original=hand.tricks[index],cards=original.cards.map(t=>who(t.seat)+' — '+label(t.seat===0?a.card:a.reply));
+  const text=tr('Simulação')+'. '+cards.join('. ')+'. '+tr('Vencedor')+' — '+who(a.winner)+'. '+value(a.points);
+  $('trialResult').textContent=text;
+  if($('audio').checked)say(text);
+ };
+ $('exitReview').onclick=()=>review.close();
+ review.addEventListener('close',()=>{
+  hand=null;trial.replaceChildren();select.replaceChildren();
+  if(!open.hidden&&state?.match_id===reviewMatch)open.focus();
+ });
+ function rematch(choice){
+  if(state?.phase!=='match_end')return;
+  const {match_id,event}=state;
+  const submit=()=>{
+   if(state?.phase!=='match_end'||state.match_id!==match_id||state.event!==event)return;
+   if(busy){setTimeout(submit,100);return;}
+   api('rematch',{match_id,event,choice});
+  };
+  submit();
+ }
+ $('next').onclick=()=>rematch(state.rematch_pending?'accept':'offer');
+ $('declineRematch').onclick=()=>rematch(state.acknowledged?'cancel':'decline');
+ function updateActions(s){
+  open.hidden=!s.previous_hand?.tricks?.length;
+  if(review.open){
+   if(s.match_id!==reviewMatch)review.close();
+   else if(s.hand_no!==hand.number)write('reviewChange',tr('A mão seguinte já começou.'));
+  }
+  const end=s.phase==='match_end',mine=s.acknowledged,other=s.rematch_pending;
+  $('rematch').hidden=!end;
+  $('next').hidden=!end||!!mine;
+  $('declineRematch').hidden=!end||(!mine&&!other);
+  write('next',tr(other?'Aceitar desforra':'Desforra'));
+  write('declineRematch',tr(mine?'Cancelar pedido':'Recusar'));
+  const note=other?'O adversário pede desforra.':mine?'À espera de resposta.':
+   s.rematch_note==='decline'?'Desforra recusada.':s.rematch_note==='cancel'?'Pedido cancelado.':'';
+  const status=end&&note?tr(note):'';
+  if(status!==$('rematchStatus').textContent){
+   write('rematchStatus',status);
+   if(status&&$('audio').checked)say(status,true);
+  }
+ }
+ document.addEventListener('bisca:state',e=>updateActions(e.detail.current));
+ document.addEventListener('bisca:return-home',()=>{if(review.open)review.close();if($('feedbackDialog').open)$('feedbackDialog').close()});
+ window.reviewCommand=(t,execute,automatic)=>{
+  const matches=key=>t===normal(key)||t===normal(tr(key));
+  let action;
+  if(matches('O que mudou?')||t==='que mudou')action=recap;
+  else if(matches('Rever a mão')||t==='rever mao')action=openReview;
+  else if(state?.phase==='match_end'){
+   if(state.rematch_pending&&(t==='nova partida'||(!automatic&&matches('Aceitar desforra'))))action=()=>rematch('accept');
+   else if(!state.rematch_pending&&!state.acknowledged&&(t==='pedir desforra'||t==='nova partida'||(!automatic&&matches('Desforra'))))action=()=>rematch('offer');
+   else if(!automatic&&t==='recusar desforra'&&state.rematch_pending)action=()=>rematch('decline');
+   else if(!automatic&&t==='cancelar desforra'&&state.acknowledged)action=()=>rematch('cancel');
+  }
+  if(!action)return false;
+  if(execute)action();
+  return true;
+ };
+})();

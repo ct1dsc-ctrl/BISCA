@@ -323,3 +323,20 @@ body[data-contrast=high] #helpBack{box-shadow:0 0 0 .45rem black}
 #feedbackDialog a{display:inline-block;padding:.65rem 0}
 body[data-contrast=high] :is(#feedbackDialog,#feedbackDialog details){background:black;color:white;border-color:white}
 body[data-contrast=high] #feedbackDialog a{color:#fff}
+
+/* Completed hands and rematches */
+#handReview{width:min(40rem,95vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;color:#103b32;background:#fffaf0;border:2px solid #dab776;border-radius:1rem;padding:0 1rem 1rem;overflow-wrap:anywhere;line-height:1.55}
+#handReview::backdrop{background:#031a20bd}
+#handReview button{max-width:100%;font-weight:700;overflow-wrap:anywhere}
+#handReview .toolbar button{flex:1 1 7rem}
+#handReview label{display:block;font-weight:650}
+#handReview select{width:100%;margin-block:.4rem}
+#handReview h2,#handReview h3{margin:0;font-size:1.2rem}
+#handReview [aria-disabled=true]{background:#e2e8e5;color:#46534e;cursor:default}
+#trickText,#trialResult:not(:empty){border-inline-start:4px solid #11684b;background:#e1f3ea;padding:.75rem}
+#practice{padding-top:.8rem;border-top:2px solid #c0a463}
+#tryCard,#reviewHand{background:#075cae;color:white}
+#rematch:not([hidden]){border:2px solid #d5b77b;background:#103b32;color:white;border-radius:.85rem;padding:.8rem}
+#rematchStatus:empty{display:none}
+#declineRematch{background:#9e1d37;color:white}
+body[data-contrast=high] :is(#handReview,#trickText,#trialResult,#rematch){background:black;color:white;border-color:white}

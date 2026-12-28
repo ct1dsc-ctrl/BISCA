@@ -90,7 +90,7 @@ def winner(cards, trump):
 def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
 
 def begin_dice(room):
-    room.update(wins=[0,0],match_id=secrets.token_hex(8),previous_hand=None,paused=False,proposal=None,phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
+    room.update(rematch_note=None,ack=[False,False],wins=[0,0],match_id=secrets.token_hex(8),previous_hand=None,paused=False,proposal=None,phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
                 event=room['event']+1)
     if room.get('difficulty'): room['dice'][1]=RNG.randrange(1,7)
 
@@ -119,7 +119,7 @@ def start(room):
     for _ in range(9):
         for p in (1-lead,lead): hands[p].append(deck.pop())
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
-    room.update(history=[],hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
+    room.update(history=[],practice=[],last_draw=[None,None],hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
         ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
 
@@ -139,8 +139,32 @@ def legal(room,seat):
         if matching: return matching
     return list(hand)
 
+def alternatives(room, actual):
+    """Compare one trick in a completed training hand. Never advance the real game."""
+    human, computer = room['hands']
+    human_card = next(t['card'] for t in actual if t['seat'] == 0)
+    bot_card = next(t['card'] for t in actual if t['seat'] == 1)
+    human_led = actual[0]['seat'] == 0
+    trial = dict(room, phase='play', turn=0, hands=[sort_cards(human+[human_card]),sort_cards(computer+[bot_card])],
+                 table=[] if human_led else actual[:1])
+    options = []
+    for card in legal(trial,0):
+        if card == human_card: continue
+        lead = {'seat':0,'card':card}
+        reply = bot_card
+        if human_led:
+            possible = legal(dict(trial, turn=1, table=[lead]),1)
+            # Keep the original reply for comparison unless following suit prevents it.
+            if reply not in possible: reply = RNG.choice(possible)
+        other = {'seat':1,'card':reply}
+        cards = [lead,other] if human_led else [other,lead]
+        options.append(dict(card=card, reply=reply, winner=winner(cards,room['trump']),
+                            points=points(card)+points(reply)))
+    return options
+
 def play(room,seat,card):
     if card not in legal(room,seat): raise ValueError('Essa carta não pode ser jogada agora.')
+    if 'last_draw' in room: room['last_draw'][seat]=None
     room['hands'][seat].remove(card); room['table'].append({'seat':seat,'card':card}); room['event']+=1
     if room.get('difficulty') in ('hard','expert'): room['bot_seen'].add(card)
     if len(room['table'])==1: room['turn']=1-seat; return
@@ -151,6 +175,8 @@ def play(room,seat,card):
     room['last_trick']={'winner':w,'event':room['event'],'cards':[dict(t) for t in room['table']]}
 
     room['history'].append(room['last_trick'])
+    if room.get('difficulty')=='learning' and 'practice' in room:
+        room['practice'].append(alternatives(room,room['table']))
 
 def pause_action(room,seat,choice):
     if room['phase'] not in ('play','trick','hand_end'): raise ValueError('Pausa indisponível.')
@@ -178,8 +204,12 @@ def collect_due(room,now=None):
     if now<room['trick_deadline']: return False
     room['event']+=1
     w=room['trick_winner']; room['table']=[]; room['trick_winner']=None; room['trick_deadline']=None
+    room['last_draw']=[None,None]
     if room['stock']:
-        for p in (w,1-w): room['hands'][p]=sort_cards(room['hands'][p]+[room['stock'].pop()])
+        for p in (w,1-w):
+            drawn=room['stock'].pop()
+            room['last_draw'][p]=drawn
+            room['hands'][p]=sort_cards(room['hands'][p]+[drawn])
     # All positive-value cards have been captured; the remaining cards
     # are necessarily zero-point cards. Never finish while the stock remains.
     early = not room['stock'] and bool(room['hands'][0] or room['hands'][1]) and sum(room['captured']) == 120
@@ -193,7 +223,9 @@ def collect_due(room,now=None):
         if a!=b: room['wins'][int(b>a)]+=1
         if room['match_mode'].startswith('best'):
             ended=max(room['wins'])>int(room['match_mode'][-1])//2
-        room['previous_hand']=dict(number=room['hand_no'],tricks=room['history'],points=[a,b])
+        room['previous_hand']=dict(number=room['hand_no'],tricks=room['history'],points=[a,b],trump=room['trump'])
+        if room.get('difficulty')=='learning' and len(room.get('practice',[]))==len(room['history']):
+            room['previous_hand']['practice']=room.pop('practice')
         if ended: room['proposal']=None
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
         room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
@@ -210,6 +242,7 @@ def next_hand(room,seat):
     if room['phase']=='hand_end': return
     if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
+    room['rematch_note']=None
     room['ack'][seat]=True; room['event']+=1
     if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
@@ -217,6 +250,19 @@ def next_hand(room,seat):
             room.update(score=[0,0],hand_no=0)
             begin_dice(room)
         else: start(room)
+
+def rematch(room,seat,data):
+    if (room['phase']!='match_end' or data.get('match_id')!=room['match_id']
+            or data.get('event')!=room['event']):
+        raise ValueError('Este pedido de desforra já não está ativo.')
+    choice=data.get('choice')
+    mine,other=room['ack'][seat],room['ack'][1-seat]
+    if (choice=='offer' and not any(room['ack'])) or (choice=='accept' and other and not mine):
+        next_hand(room,seat)
+    elif (choice=='cancel' and mine) or (choice=='decline' and other):
+        room.update(ack=[False,False],rematch_note=choice,event=room['event']+1)
+    else:
+        raise ValueError('Este pedido de desforra já não está ativo.')
 
 def advance_bot(room):
     level=room.get('difficulty')
@@ -240,6 +286,10 @@ def view(room,seat):
     data.update(hand=room['hands'][seat],opponent_count=len(room['hands'][1-seat]),stock_count=len(room['stock']),
         trump=room['trump'],exposed=room['exposed'] if room['stock'] else None,turn=None if room['paused'] else room['turn'],legal=legal(room,seat),
         acknowledged=room['ack'][seat],result=room['result'])
+    if room['phase']=='match_end':
+        data.update(rematch_pending=room['ack'][1-seat],rematch_note=room.get('rematch_note'))
+    if room['phase']=='play':
+        data['drawn_card']=room.get('last_draw',[None,None])[seat]
     # Só a última vaza pública (cartas já jogadas e vencedor), para recuperar anúncios perdidos.
     data['table']=room['table']
     data['trick_winner']=room['trick_winner'] if room['phase']=='trick' else None
@@ -372,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
         except (CookieError,ValueError,TypeError): return None,None
     def do_GET(self):
         path=urlparse(self.path).path
-        files={'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
+        files={'/review58.js':('review58.js','text/javascript; charset=utf-8'),'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
         elif path=='/feedback-config':
@@ -498,6 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                             elif action=='play': play(room,seat,data.get('card'))
                             elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
                             elif action=='next': next_hand(room,seat)
+                            elif action=='rematch': rematch(room,seat,data)
                             elif action=='roll': roll_dice(room,seat)
                             elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))
                             elif action!='state': raise ValueError('Ação desconhecida.')

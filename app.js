@@ -290,7 +290,7 @@ function render(previous){
   }
  }
  const hs=JSON.stringify([s.hand,s.legal]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':tr(', indisponível para jogar agora'));if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
- $('next').hidden=s.phase!=='match_end'||s.acknowledged;$('next').textContent=tr(s.phase==='match_end'?'Nova partida':'Próxima mão');
+
  let notice='',result='';
  const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no&&previous.phase!=='waiting'&&Array.isArray(previous.hand);
  if(!sameHand){seenCards.clear();lastTrickEvent=null;lastOpponentCard=null;lastOpponentLine.textContent=tr('O adversário ainda não jogou.');lastOpponentButton.disabled=true;}
@@ -332,7 +332,7 @@ function render(previous){
   ar:'انتهت الجولة مبكرًا لأن البطاقات المتبقية لا تساوي نقاطًا. ',
   it:'Mano conclusa in anticipo: le carte rimanenti valgono zero punti. ',
   pl:'Rozdanie zakończone wcześniej: pozostałe karty nie mają wartości punktowej. '
- };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();const tally=s.match_mode.startsWith('best')?s.wins:s.score;if(s.phase==='match_end')result+=' '+(tally[s.seat]===tally[1-s.seat]?tr('A partida terminou empatada.'):tally[s.seat]>tally[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result+(s.acknowledged?endPhrase('waiting',' À espera do adversário.'):'');}
+ };result=(s.result.early?(earlyEnd[gameLanguage()]||earlyEnd.en):'')+endPhrase('hand','Fim da mão. Tu: ')+p[s.seat]+endPhrase('cardPoints',' pontos nas cartas; adversário: ')+p[1-s.seat]+'.'+endPhrase('gamePoints',' Pontos de jogo ganhos: tu ')+g[s.seat]+phrase('opponent',', adversário ')+g[1-s.seat]+'. '+scoreText();const tally=s.match_mode.startsWith('best')?s.wins:s.score;if(s.phase==='match_end')result+=' '+(tally[s.seat]===tally[1-s.seat]?tr('A partida terminou empatada.'):tally[s.seat]>tally[1-s.seat]?endPhrase('won','Ganhaste a partida!'):endPhrase('lost','O adversário ganhou a partida.'));notice=result;}
  if(notice&&notice!==lastGameNotice){parts.push(notice);if(s.phase==='hand_end'&&gameLanguage()==='pt-PT')parts.push('O próximo jogo começa automaticamente.');lastGameNotice=notice;}
  if(!notice)lastGameNotice=null;
  $('result').textContent=result;
@@ -382,12 +382,13 @@ function normalizeVoiceCommand(raw){
 }
 function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!state||state.phase==='waiting')return;
  if(!state.hand||automatic&&!autoCommandAllowed(t))return;
+ if(!pendingCard&&window.reviewCommand?.(t,true,automatic))return;
  if(!pendingCard&&window.tableQuery?.(t,true))return;
  if(pendingCard){if(/\b(nao|cancelar|cancela)\b/.test(t)){confirm(false);return}if(/\b(sim|confirmo|confirmar|jogar carta)\b/.test(t)){confirm(true);return}if($('audio').checked)say(tr('Diz sim para confirmar ou não para cancelar.'));return}
  if(t==='pedir conselho'&&state.difficulty==='learning'){askAdvice();return;}
  if(/^(?:(?:repetir|ouvir|ler) )?ultima (?:vaza|baza)$/.test(t)){replayLastTrick();return}
  if(/\b(recolher|recolhe)\b/.test(t)){read(tr('As vazas são recolhidas automaticamente.'));return}
- if(/\b(proxima mao|nova partida)\b/.test(t)&&['hand_end','match_end'].includes(state.phase)){api('next');return}
+ if(t==='proxima mao'&&state.phase==='hand_end'){api('next');return}
  if(/\b(pontuacao|resultado)\b/.test(t)){read(scoreText());return}
  if(/\b(trunfo)\b/.test(t)&&!t.includes('jogar')){read(trumpText());return}
  if(/\b(monte)\b/.test(t)){read(tr('Monte: {n} cartas.',{n:state.stock_count}));return}
@@ -457,14 +458,14 @@ autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(t
 $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent=tr('O navegador não disponibiliza reconhecimento de voz.');}
 function autoEligible(){
- return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&$('leavePanel').hidden&&
+ return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!document.querySelector('dialog[open]')&&$('leavePanel').hidden&&
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
  if(t==='pedir conselho'&&state?.difficulty==='learning')return true;
  // Never interpret TalkBack reading a bare card as a request to play.
  if(pendingCard)return /^(sim|confirmo|confirmar|nao|cancelar|cancela)$/.test(t);
- if(window.tableQuery?.(t,false))return true;
+ if(window.reviewCommand?.(t,false,true)||window.tableQuery?.(t,false))return true;
  if(/^(?:repetir|ouvir|ler) ultima (?:vaza|baza)$/.test(t))return true;
  if(/^(as minhas cartas|minhas cartas|ler cartas|ouvir cartas|trunfo|pontuacao|resultado|monte|vez|mesa|proxima mao|nova partida)$/.test(t))return true;
  return /^(?:jogar|joga)(?: o| a)? (?:as|rei|valete|dama|sete|seis|cinco|quatro|tres|dois|[2-7]) de (?:copas|ouros|espadas|paus)$/.test(t);
@@ -490,7 +491,7 @@ function startVoice(automatic=false){
  const version=sessionVersion;
  r.onstart=()=>{if(recognition!==r)return;$('voice').textContent=tr('A ouvir…');if(autoVoice.checked)voiceStatus(tr('Escuta automática ativa.'));};
  r.onresult=e=>{
-  if(recognition!==r||version!==sessionVersion||document.hidden)return;
+  if(recognition!==r||version!==sessionVersion||document.hidden||document.querySelector('#handReview[open],#feedbackDialog[open]'))return;
   const isAuto=recognitionMode==='auto';
   if(isAuto&&!autoEligible())return;
   autoErrors=0;nextAutoAt=Date.now()+900;
@@ -564,7 +565,7 @@ botCancel.onclick=()=>{closeBotSetup();botLauncher.focus();};
 $('matchMode').value=['five','best3','best5','best7'].includes(saved('bisca-match-mode'))?saved('bisca-match-mode'):'points';
 $('matchMode').onchange=()=>save('bisca-match-mode',$('matchMode').value);
 botStart.onclick=()=>api('create',{difficulty:botDifficulty,match_mode:$('matchMode').value});
-$('create').onclick=()=>api('create',{match_mode:$('matchMode').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};$('next').onclick=()=>api('next');
+$('create').onclick=()=>api('create',{match_mode:$('matchMode').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=()=>read(scoreText());
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
 $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce(tr('Convite copiado.'),true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
