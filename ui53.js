@@ -19,14 +19,53 @@ el('lobby').querySelector('h2').id='lobbyTitle';
 document.querySelector('label[for="code"]').id='codeLabel';
 el('joinForm').querySelector('button').id='joinButton';
 let lang;try{lang=localStorage.getItem('bisca-language')||'pt-PT'}catch{lang='pt-PT'}if(!strings[lang]&&!extraLocales.includes(lang))lang='pt-PT';
-function translate(){if(extraLocales.includes(lang)){const s=strings['pt-PT'];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=tr(s[i])});const h=extraHelp[lang];el('help').innerHTML='<h3>'+h[0]+'</h3><p>'+h[1]+'</p><h3>'+h[2]+'</h3><p>'+h[3]+'</p><h3>'+h[4]+'</h3><p>'+h[5]+'</p>';el('preferencesNotice').textContent=tr('As preferências de jogo ficam guardadas automaticamente neste navegador, mesmo depois de sair da mesa.');document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';el('language').value=lang;el('languageNotice').hidden=true;document.dispatchEvent(new Event('bisca:language'));return;}document.documentElement.dir='ltr';el('preferencesNotice').textContent=({'pt-PT':'As preferências de jogo ficam guardadas automaticamente neste navegador, mesmo depois de sair da mesa.',en:'Game preferences are saved in this browser, even after leaving a table.',es:'Las preferencias de juego se guardan en este navegador incluso después de salir de la mesa.',fr:'Les préférences de jeu sont conservées dans ce navigateur même après avoir quitté la table.',de:'Spieleinstellungen bleiben in diesem Browser auch nach Verlassen des Tisches gespeichert.'})[lang];const s=strings[lang];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=s[i]});el('help').innerHTML=help[lang];document.documentElement.lang=lang;el('language').value=lang;el('languageNotice').hidden=true;document.dispatchEvent(new Event('bisca:language'));}
+function translate(){activeGameLanguage=lang;if(extraLocales.includes(lang)){const s=strings['pt-PT'];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=tr(s[i])});const h=extraHelp[lang];el('help').innerHTML='<h3>'+h[0]+'</h3><p>'+h[1]+'</p><h3>'+h[2]+'</h3><p>'+h[3]+'</p><h3>'+h[4]+'</h3><p>'+h[5]+'</p>';el('preferencesNotice').textContent=tr('As preferências de jogo ficam guardadas automaticamente neste navegador, mesmo depois de sair da mesa.');document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';el('language').value=lang;el('languageNotice').hidden=true;document.dispatchEvent(new Event('bisca:language'));return;}document.documentElement.dir='ltr';el('preferencesNotice').textContent=({'pt-PT':'As preferências de jogo ficam guardadas automaticamente neste navegador, mesmo depois de sair da mesa.',en:'Game preferences are saved in this browser, even after leaving a table.',es:'Las preferencias de juego se guardan en este navegador incluso después de salir de la mesa.',fr:'Les préférences de jeu sont conservées dans ce navigateur même après avoir quitté la table.',de:'Spieleinstellungen bleiben in diesem Browser auch nach Verlassen des Tisches gespeichert.'})[lang];const s=strings[lang];ids.forEach((id,i)=>{const node=el(id);if(node)node.textContent=s[i]});el('help').innerHTML=help[lang];document.documentElement.lang=lang;el('language').value=lang;el('languageNotice').hidden=true;document.dispatchEvent(new Event('bisca:language'));}
 function home(){el('home').hidden=false;el('lobby').hidden=true;el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('startGame').focus();}
 el('startGame').onclick=()=>{el('home').hidden=true;el('settingsMenu').hidden=true;el('lobby').hidden=false;el('create').focus();};
 el('openMenu').onclick=()=>{el('settingsMenu').hidden=false;el('openMenu').setAttribute('aria-expanded','true');el('backgroundMusicMenu').focus();};
 el('closeMenu').onclick=()=>{el('settingsMenu').hidden=true;el('openMenu').setAttribute('aria-expanded','false');el('openMenu').focus();};
 el('backHome').onclick=home;
 el('openHelp').onclick=()=>{const open=el('help').hidden;el('help').hidden=!open;el('openHelp').setAttribute('aria-expanded',String(open));if(open)el('help').focus();};
-el('language').onchange=()=>{lang=el('language').value;try{localStorage.setItem('bisca-language',lang)}catch{}translate();};
+// The header is shared by the home screen and links that open the lobby directly.
+const picker=el('languagePicker'),opener=el('openLanguage'),selector=el('language');
+const choices=Array.from(selector.options);
+const browserCode=(navigator.language||'').split('-')[0].toLowerCase();
+const browserLang=choices.find(o=>o.value.split('-')[0]===browserCode)?.value;
+function chooseLanguage(next){
+ try{localStorage.setItem('bisca-language',next)}catch{}
+ if(lang!==next){lang=next;translate();}
+ if(picker.open){picker.close();opener.focus({preventScroll:true});}
+}
+selector.onchange=()=>chooseLanguage(selector.value);
+const languageButtons=choices.map(option=>{
+ const button=document.createElement('button');
+ option.lang=button.lang=option.value;
+ button.dir=option.value==='ar'?'rtl':'ltr';
+ button.type='button';
+ button.textContent=option.textContent;
+ button.onclick=()=>chooseLanguage(option.value);
+ el('languageOptions').append(button);
+ return button;
+});
+document.addEventListener('bisca:language',()=>{
+ const label=el('languageLabel').textContent;
+ el('languageTitle').textContent=label;
+ el('languageHeading').textContent=label;
+ el('languageBack').textContent=el('closeMenu').textContent;
+ // Give a first-time visitor a visible hint in the browser's own language.
+ const hint=browserLang&&browserLang!==lang?browserLang:'en';
+ const hintText=el('languageHintText');
+ hintText.lang=hint;
+ hintText.textContent=strings[hint]?.[2]||localeMap.get('Idioma')[extraLocales.indexOf(hint)];
+ el('languageHint').hidden=hint===lang;
+ for(const button of languageButtons)button.setAttribute('aria-pressed',String(button.lang===lang));
+});
+opener.onclick=()=>{
+ picker.showModal();
+ const target=languageButtons.find(b=>b.lang===lang);
+ target?.focus();
+};
+el('languageBack').onclick=()=>{picker.close();opener.focus({preventScroll:true});};
 el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1');el('notice').textContent=lang==='pt-PT'?'Este dispositivo ficará memorizado. As preferências de jogo são guardadas neste navegador.':'Device preference saved in this browser.';}catch{el('notice').textContent=lang==='pt-PT'?'O navegador não permitiu guardar as preferências. Verifica as definições de armazenamento.':'This browser did not allow preferences to be saved.';}};
 el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=lang==='pt-PT'?'Memorização removida neste navegador. A partida atual não foi interrompida.':'Saved device preference removed. Current game continues.';};
 const motionLabel=document.createElement('label');motionLabel.className='check';

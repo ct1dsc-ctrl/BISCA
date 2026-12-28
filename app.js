@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), names={'A':'ás','R':'rei','V':'valete'
 let session=null,state=null,busy=false,sessionVersion=0,handSignature='',tableSignature='',lastNotice='',pendingCard=null,recognition=null,lastTrickEvent=null,lastGameNotice=null;
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
-function gameLanguage(){try{return localStorage.getItem('bisca-language')||'pt-PT'}catch{return 'pt-PT'}}
+function gameLanguage(){return activeGameLanguage}
 const cardTranslations={
 'en':{suits:{copas:'Hearts',ouros:'Diamonds',espadas:'Spades',paus:'Clubs'},ranks:{'ás':'Ace','sete':'Seven','rei':'King','valete':'Jack','dama':'Queen'}},
 'es':{suits:{copas:'Copas',ouros:'Oros',espadas:'Espadas',paus:'Bastos'},ranks:{'Ás':'As','sete':'Siete','rei':'Rey','valete':'Sota','dama':'Caballo'}},

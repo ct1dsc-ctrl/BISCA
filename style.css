@@ -286,3 +286,16 @@ body :is(button,input,select,summary):focus-visible,#board button:focus-visible,
 #callPanel #callEnd{min-height:52px;font-weight:750}
 
 #confirm #yes{background:#176b36;color:white;min-height:48px}#confirm #no{background:#a51d2d;color:white;min-height:48px}#confirm button{margin:.3rem}#confirm{max-width:min(90vw,420px)}
+
+/* Language access stays first even when an invitation bypasses the home navigation. */
+#openLanguage{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem;min-height:50px;max-width:100%;margin-top:.9rem;padding:.6rem 1rem;border:2px solid #e8c588;border-radius:.75rem;background:#fff9e9;color:#103a33;font-weight:750;overflow-wrap:anywhere}
+#languageHint{font-weight:550}
+#languagePicker{width:min(28rem,94vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:1.15rem;border:2px solid #dab776;border-radius:1rem;background:#103b32;color:#fff;box-shadow:0 12px 40px #0006}
+#languagePicker::backdrop{background:#031a20bd}
+#languageHeading{margin:0 0 1rem;font-size:1.35rem}
+#languageOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.75rem}
+#languagePicker button{min-height:52px;padding:.65rem .45rem;border:2px solid transparent;border-radius:.65rem;background:#fffaf0;color:#11382e;font-weight:650;overflow-wrap:anywhere}
+#languagePicker button[aria-pressed=true]{background:var(--gold,#ffd36a);color:#322300;border-color:#fff1b7}
+#languagePicker button[aria-pressed=true]::before{content:'✓';margin-inline-end:.4rem}
+#languagePicker #languageBack{width:100%;margin-top:1rem;border-color:#edd19a;background:transparent;color:#fff}
+body[data-contrast=high] #languagePicker{background:black;border-color:white}

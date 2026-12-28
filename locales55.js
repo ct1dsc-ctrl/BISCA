@@ -119,8 +119,11 @@ const localeRows = [
 ['O navegador não disponibiliza reconhecimento de voz.','ブラウザーが音声認識に対応していません。','浏览器不支持语音识别。','المتصفح لا يدعم التعرّف على الصوت.','Il browser non supporta il riconoscimento vocale.','Przeglądarka nie obsługuje rozpoznawania mowy.'],
 ];
 const localeMap=new Map(localeRows.map(row=>[row[0],row.slice(1)]));
+// Keep the selected language working for the current page if storage is disabled.
+let activeGameLanguage='pt-PT';
+try{activeGameLanguage=localStorage.getItem('bisca-language')||'pt-PT'}catch{}
 function tr(value,params={}){
- const lang=(typeof localStorage!=='undefined'&&(()=>{try{return localStorage.getItem('bisca-language')}catch{return null}})())||'pt-PT';
+ const lang=activeGameLanguage;
  const i=extraLocales.indexOf(lang),row=localeMap.get(value);
  return String(i>=0&&row?row[i]:(typeof experimentLabels!=='undefined'&&experimentLabels[lang]?.[value])||value).replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(params,k)?params[k]:m);
 }
