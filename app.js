@@ -53,9 +53,9 @@ let animalQuietUntil=0;
 function turnKeyFor(s){
  return s?.phase==='play'&&!s.paused?[s.id,s.hand_no,s.event,s.turn].join(':'):null;
 }
-function queueGameAnnouncement(text,privateText='',turnKey=null){
+function queueGameAnnouncement(text,privateText='',turnKey=null,synthesize=true){
  if(!text&&!privateText)return;
- gameQueue.push({text,privateText,turnKey});
+ gameQueue.push({text,privateText,turnKey,synthesize});
  if(gameTimer===null){if(performance.now()<animalQuietUntil)gameTimer=setTimeout(deliverGameAnnouncement,Math.ceil(animalQuietUntil-performance.now()));else deliverGameAnnouncement();}
 }
 function deliverGameAnnouncement(){
@@ -68,7 +68,7 @@ function deliverGameAnnouncement(){
   item=null;
  }
  if(!item){gameTimer=null;return;}
- announce(item.text,true,true,item.privateText);
+ announce(item.text,true,true,item.privateText,item.synthesize);
  // ARIA live regions do not expose a screen-reader completion callback.
  const duration=Math.max(2800,Math.min(11000,800+(item.text.length+item.privateText.length)*68));
  gameTimer=setTimeout(deliverGameAnnouncement,duration);
@@ -296,6 +296,20 @@ function showDiceResult(values,seat,previousDice){
  diceVisualTimer=setTimeout(hideDiceResult,values[0]===values[1]?8000:6000);
  soundDice();
 }
+function diceReport(s,values){
+ const i=s.seat,j=1-i;
+ const a=s.profiles?.[i]?.name,b=s.difficulty?tr('Adversário virtual'):s.profiles?.[j]?.name;
+ const tie=values[i]===values[j],won=values[i]>values[j];
+ if(gameLanguage()!=='pt-PT'){
+  return (a||tr('O teu dado'))+': '+values[i]+'. '+(b||tr('Adversário'))+': '+values[j]+'. '+
+   tr(tie?'Empate. Novo lançamento.':won?'Começas tu.':'Começa o adversário.');
+ }
+ const mine=a&&a!==b?a+' tirou':'Tiraste';
+ const theirs=b&&a!==b?b:'O adversário';
+ const first=won?(a&&a!==b?a+' ganhou o lançamento e começa a jogar.':'Ganhaste o lançamento e começas a jogar.'):
+  theirs+' ganhou o lançamento e começa a jogar.';
+ return mine+' '+values[i]+'. '+theirs+' tirou '+values[j]+'. '+(tie?'Empate. Novo lançamento.':first);
+}
 // Backward screen-reader traversal from the first card: turn, opponent, trump.
 // Keep these passive and stable. The game announcement queue handles speech.
 function updateHandReading(s){
@@ -310,7 +324,7 @@ function updateHandReading(s){
  sync('handTrump',$('trump').textContent);
 }
 function render(previous){
- const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
+ const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;const roomText=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;if($('roomCode').textContent!==roomText)$('roomCode').textContent=roomText;$('share').hidden=s.phase!=='waiting'||!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent=tr('Sorteio inicial');const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent=tr('Lançar dado');b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
  if(s.phase==='dice'){
@@ -324,29 +338,34 @@ function render(previous){
   else if(s.phase!=='dice'&&s.dice_previous)showDiceResult(s.dice_previous,s.seat,previous.dice);
   else if(s.phase==='dice'&&s.dice.some((v,i)=>v&&v!==previous.dice?.[i])){hideDiceResult();soundDice();}
  }
- if(s.phase==='waiting'){announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
+ if(s.phase==='waiting'){if(previous?.phase!=='waiting')announce(tr('Mesa criada. À espera do segundo jogador.'));return;}
  if(s.phase==='dice'){
   $('board').hidden=true;
   const own=s.dice[s.seat],other=s.dice[1-s.seat];
   [own,other].forEach((v,i)=>diceArt.draw($('diceFaces').children[i],v,i,previous?.id===s.id&&previous.phase==='dice'));
-  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?tr('Empate. Novo lançamento.')+' ':'';
+  const tie=s.dice_previous&&s.dice_previous[0]===s.dice_previous[1]?
+   diceReport(s,s.dice_previous)+' ':'';
   const rival=s.profiles[1-s.seat]?.name||tr('Adversário');
   const prompt=(s.can_roll?tr('Lança o teu dado.')+' ':'')+(!other?tr('Falta lançar o dado: {name}.',{name:rival}):'');
   dicePanel.dataset.ready=String(s.can_roll);
-  const message=tie+prompt+(own?' '+tr('O teu dado')+': '+own+'.':'')+(other?' '+rival+': '+other+'.':'');
+  const message=(s.can_roll?tie:'')+prompt+(own?' '+tr('O teu dado')+': '+own+'.':'')+(other?' '+rival+': '+other+'.':'');
   const roll=$('rollDice');
   roll.setAttribute('aria-describedby','diceStatus');
   roll.disabled=!s.can_roll;
   if($('diceStatus').textContent!==message) $('diceStatus').textContent=message;
   if(previous?.phase!=='dice'||previous.dice_round!==s.dice_round||String(previous.dice)!==String(s.dice)){
-   if(s.can_roll && (!previous?.can_roll||previous.dice_round!==s.dice_round))roll.focus();
-   announce(message,true);
+   if(s.can_roll && (!previous?.can_roll||previous.dice_round!==s.dice_round)&&document.activeElement!==roll){
+    // The focused button already reads its description, including ties.
+    roll.focus();
+    if(document.activeElement!==roll)announce(message,true,false,'',false);
+   }else announce(message,true,false,'',false);
   }
 
   return;
  }
  if(previous?.phase==='dice'&&s.dice_previous){
-  const d=s.dice_previous;announce(tr('O teu dado')+': '+d[s.seat]+'. '+(s.profiles[1-s.seat]?.name||tr('Adversário'))+': '+d[1-s.seat]+'. '+tr(d[s.seat]>d[1-s.seat]?'Começas tu.':'Começa o adversário.'),true,false,'',false);
+  // The first turn used to overwrite the dice result in the very same render.
+  queueGameAnnouncement(diceReport(s,s.dice_previous),'',null,false);
  }
  if($('score').textContent!==scoreText())$('score').textContent=scoreText();if($('trump').textContent!==trumpText())$('trump').textContent=trumpText();const warning=stockWarning(s.stock_count);$('stock').textContent=tr('Monte: {n} cartas. O adversário tem {m} cartas.',{n:s.stock_count,m:s.opponent_count})+(warning?' '+warning:'');
  const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';if($('turn').textContent!==turn)$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
@@ -674,7 +693,7 @@ function returnToLobby(message){
 }
 function askLeave(){if(!session)return;stopVoice();clearVoiceConfirmation();$('leavePanel').hidden=false;$('cancelLeave').focus();}
 $('leave').onclick=askLeave;
-$('cancelLeave').onclick=()=>{$('leavePanel').hidden=true;$('leave').focus()};
+$('cancelLeave').onclick=()=>{$('leavePanel').hidden=true;$('gameMenu').focus()};
 $('confirmLeave').onclick=()=>{
  const old=session;if(!old)return;
  returnToLobby(tr('Saíste da mesa. Estás no menu inicial.'));

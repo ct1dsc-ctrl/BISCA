@@ -88,7 +88,7 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   const f=fixture();await f.connect(kind,incoming);
   const a=f.get('remoteAudio'),listen=f.get('callListen'),repair=f.get('repairCallSound'),ctx=f.contexts[0];
   assert.deepEqual(f.trace,['resume','microphone']);
-  assert.ok(ctx.connected&&a.muted&&!a.paused&&!repair.hidden);
+  assert.ok(ctx.connected&&a.muted&&a.paused===incoming&&!repair.hidden);
   assert.equal(ctx.track,f.remote);
   assert.equal(listen.getAttribute('aria-pressed'),'false');
   listen.onclick();assert.ok(!ctx.connected&&a.muted&&repair.hidden&&f.local.enabled);
@@ -99,6 +99,14 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   await f.get('callEnd').onclick();assert.ok(!a.srcObject&&f.contexts.every(c=>c.state==='closed'));
   assert.equal(await f.sample(),'');
   assert.equal(f.local.readyState,'ended');
+ }
+ for(const ua of ['Android Chrome/143','Android SamsungBrowser/30.0']){
+  const f=fixture({ua});await f.connect('audio',true);
+  const a=f.get('remoteAudio');
+  assert.ok(a.paused&&f.contexts[0].connected);
+  f.get('repairCallSound').onclick();await flush();
+  assert.ok(!a.paused&&!a.muted&&!f.contexts[0].connected);
+  assert.equal(await f.sample(),'O navegador recebeu som.');
  }
  for(const ua of ['Android Chrome/143','iPhone Safari','Windows SamsungBrowser/31']){
   const f=fixture({ua});await f.connect();

@@ -22,13 +22,15 @@ let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 const repair=document.createElement('button');
 repair.type='button';repair.id='repairCallSound';repair.hidden=true;
 $('callListen').after(repair);
-// Restrict the automatic Web Audio path to Samsung Internet on Android.
+// Preserve Samsung's outgoing route. On incoming Android calls use the
+// Web Audio graph alone, without a second playing HTML audio output.
 const hints=navigator.userAgentData,ua=navigator.userAgent||'';
-const samsungAudio=(hints?.platform==='Android'||/Android/i.test(ua))&&
+const android=()=>hints?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
+const samsungAudio=android()&&
  (/SamsungBrowser\//i.test(ua)||hints?.brands?.some(b=>/^Samsung ?(Browser|Internet)$/i.test(b.brand)));
-let prepared=null;
-function prepareSamsung(){
- if(!samsungAudio||prepared||alternate)return;
+let prepared=null,incomingAndroid=false;
+function prepareCallOutput(){
+ if(!(samsungAudio||incomingAndroid)||prepared||alternate)return;
  try{
   const ctx=prepared=new (window.AudioContext||window.webkitAudioContext)();
   ctx.resume().catch(()=>{if(prepared===ctx)discardPrepared();});
@@ -41,7 +43,7 @@ function discardPrepared(){
 // Use the actual tap (especially Accept) before permission and signaling awaits.
 // A short silent WAV primes this same element without playing the local microphone.
 function prepareVoice(){
- prepareSamsung();
+ prepareCallOutput();
  voice.muted=false;voice.autoplay=true;
  try{
   voice.src='data:audio/wav;base64,'+btoa('RIFF'+String.fromCharCode(100,0,0,0)+'WAVEfmt '+
@@ -65,7 +67,7 @@ function stopAlternate(keepMuted=false){
  if(old.samsung&&!keepMuted)voice.muted=false;
  old.ctx.close().catch(()=>{});
 }
-function useSamsungAudio(){
+function useCallOutput(){
  const ctx=prepared;
  if(!ctx)return;
  if(ctx.state==='closed'||voice.muted||!voice.srcObject){
@@ -75,7 +77,8 @@ function useSamsungAudio(){
   const source=ctx.createMediaStreamSource(voice.srcObject);
   alternate={ctx,source,samsung:true};prepared=null;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);
-  voice.muted=true;voice.autoplay=true;
+  voice.muted=true;voice.autoplay=!incomingAndroid;
+  if(incomingAndroid)voice.pause();
   source.connect(ctx.destination);
   const fallback=()=>{
    if(alternate?.ctx!==ctx||ctx.state==='running')return;
@@ -89,8 +92,7 @@ function useSamsungAudio(){
    else if(started||ctx.state==='closed')fallback();
   };
   if(!started)alternate.startTimer=setTimeout(fallback,1500);
-  // Blocking the muted element must not disconnect a working audio graph.
-  voice.play().catch(()=>{});
+  if(!incomingAndroid)voice.play().catch(()=>{});
   promptSound(false);
  }catch{stopAlternate();}
 }
@@ -132,7 +134,7 @@ async function checkReception(pc,track){
 repair.onclick=()=>{
  const media=voice.srcObject,track=media?.getAudioTracks()[0];
  if(!mode||silenced()||track?.readyState!=='live')return;
- if(samsungAudio)checkReception(peer,track);
+ if(samsungAudio||incomingAndroid)checkReception(peer,track);
  if(alternate){stopAlternate();playVoice(true);return;}
  let ctx;
  try{
@@ -196,7 +198,7 @@ function receiveTrack(pc,track){
   else remote.play().catch(()=>{});
  };
  if(audio){
-  if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareSamsung();}
+  if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareCallOutput();}
   voice.autoplay=!prepared;
   voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
   // A mobile browser may suspend playback during a call. Try once, then
@@ -210,7 +212,7 @@ function receiveTrack(pc,track){
   };
  }else remote.muted=true;
  element.srcObject=new MediaStream([track]);
- if(audio)useSamsungAudio();
+ if(audio)useCallOutput();
  track.addEventListener('unmute',resume);
  track.addEventListener('ended',()=>{
   if(!current())return;
@@ -356,6 +358,7 @@ async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
  clearEndNotice();joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
  try{
+  incomingAndroid=accept_epoch!==null&&android();
   window.biscaCallActive=true;stopVoice();prepareVoice();
   // Only an explicit click starts the microphone/camera.
   const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
@@ -476,7 +479,7 @@ $('callListen').onclick=()=>{
   clearReception();stopAlternate(true);voice.muted=true;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);
  }else{
-  voice.muted=false;prepareSamsung();useSamsungAudio();playVoice(true);
+  voice.muted=false;prepareCallOutput();useCallOutput();playVoice(true);
  }
  updateButtons();};
 $('callCam').onclick=async()=>{
