@@ -66,6 +66,17 @@ const {chromium}=require('playwright');
   assert.match(await pa.locator('#sheetEmpty').innerText(),/Ainda/);
   await pa.locator('#closeSheet').click();
   await pa.waitForFunction(()=>document.activeElement===$('showSheet'));
+  // Private browser fixture: completed hands without changing the table on the server.
+  await pa.evaluate(()=>{
+    const current={...state,scoresheet:[{number:1,points:[60,60],gained:[0,0]},{number:2,points:[100,20],gained:[2,0]}]};
+    const orig=state;
+    try {
+      state=current;
+      $('showSheet').click();
+      if(!$('sheetRows').textContent.includes('Empate')||!$('sheetRows').textContent.includes('Manuel 2, Filho 0'))throw Error('Boletim incorreto');
+      $('closeSheet').click();
+    } finally {state=orig;}
+  });
   await pa.getByRole('button',{name:'Mostrar controlos'}).click();
   assert.ok(await pa.locator('#leave').isVisible());
   console.log('Mesa, controlos, foco do boletim e trunfos de 320 a 1280 px: OK');
