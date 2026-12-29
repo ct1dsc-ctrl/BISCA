@@ -264,10 +264,5 @@
  const observer=new MutationObserver(highlight);
  observer.observe($('confirm'),{attributes:true,attributeFilter:['open']});
  observer.observe(autoConfirmation,{attributes:true,attributeFilter:['hidden']});
- if(window.ResizeObserver)new ResizeObserver(()=>{
-  const h=bar.offsetHeight;
-  document.documentElement.style.setProperty('--tableBarHeight',h+'px');
-  bar.classList.toggle('tooTall',h>innerHeight*.44);
- }).observe(bar);
  caption();
 })();
