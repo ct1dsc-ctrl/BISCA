@@ -22,9 +22,26 @@ let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 const repair=document.createElement('button');
 repair.type='button';repair.id='repairCallSound';repair.hidden=true;
 $('callListen').after(repair);
+// Restrict the automatic Web Audio path to Samsung Internet on Android.
+const hints=navigator.userAgentData,ua=navigator.userAgent||'';
+const samsungAudio=(hints?.platform==='Android'||/Android/i.test(ua))&&
+ (/SamsungBrowser\//i.test(ua)||hints?.brands?.some(b=>/^Samsung ?(Browser|Internet)$/i.test(b.brand)));
+let prepared=null;
+function prepareSamsung(){
+ if(!samsungAudio||prepared||alternate)return;
+ try{
+  const ctx=prepared=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume().catch(()=>{if(prepared===ctx)discardPrepared();});
+ }catch{discardPrepared();}
+}
+function discardPrepared(){
+ const ctx=prepared;prepared=null;
+ if(ctx)ctx.close().catch(()=>{});
+}
 // Use the actual tap (especially Accept) before permission and signaling awaits.
 // A short silent WAV primes this same element without playing the local microphone.
 function prepareVoice(){
+ prepareSamsung();
  voice.muted=false;voice.autoplay=true;
  try{
   voice.src='data:audio/wav;base64,'+btoa('RIFF'+String.fromCharCode(100,0,0,0)+'WAVEfmt '+
@@ -36,15 +53,86 @@ function prepareVoice(){
 // An element can report playing while its output is silent on a phone.
 // A deliberate recovery tap switches to a separate local Web Audio output.
 let alternate=null;
-function stopAlternate(){
+// A muted media element keeps the WebRTC receiver running. Only the graph
+// is audible in this mode. Its mute flag is not the player's mute choice.
+function silenced(){return voice.muted&&!alternate?.samsung;}
+function stopAlternate(keepMuted=false){
+ discardPrepared();
  const old=alternate;alternate=null;
  if(!old)return;
+ clearTimeout(old.startTimer);
  old.source.disconnect();old.ctx.onstatechange=null;
+ if(old.samsung&&!keepMuted)voice.muted=false;
  old.ctx.close().catch(()=>{});
+}
+function useSamsungAudio(){
+ const ctx=prepared;
+ if(!ctx)return;
+ if(ctx.state==='closed'||voice.muted||!voice.srcObject){
+  discardPrepared();return;
+ }
+ try{
+  const source=ctx.createMediaStreamSource(voice.srcObject);
+  alternate={ctx,source,samsung:true};prepared=null;
+  ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);
+  voice.muted=true;voice.autoplay=true;
+  source.connect(ctx.destination);
+  const fallback=()=>{
+   if(alternate?.ctx!==ctx||ctx.state==='running')return;
+   stopAlternate();playVoice(true);
+  };
+  // On Android resume() can finish after the track has arrived.
+  let started=ctx.state==='running';
+  ctx.onstatechange=()=>{
+   if(alternate?.ctx!==ctx)return;
+   if(ctx.state==='running'){started=true;clearTimeout(alternate.startTimer);}
+   else if(started||ctx.state==='closed')fallback();
+  };
+  if(!started)alternate.startTimer=setTimeout(fallback,1500);
+  // Blocking the muted element must not disconnect a working audio graph.
+  voice.play().catch(()=>{});
+  promptSound(false);
+ }catch{stopAlternate();}
+}
+// Only after a deliberate repair tap. Compare two local counters, never
+// record samples or send diagnostics to the server.
+let receptionId=0,receptionNote=null;
+function clearReception(){
+ ++receptionId;
+ if(receptionNote)receptionNote.textContent='';
+}
+async function checkReception(pc,track){
+ clearReception();
+ const id=receptionId;
+ const current=()=>id===receptionId&&pc===peer&&mode&&!silenced()&&
+  voice.srcObject?.getAudioTracks()[0]===track&&track.readyState==='live';
+ if(!pc?.getStats)return;
+ if(!receptionNote){
+  receptionNote=document.createElement('span');
+  receptionNote.setAttribute('role','status');
+  repair.after(receptionNote);
+ }
+ const read=async()=>[...(await pc.getStats()).values()].find(s=>
+  s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
+ try{
+  const first=await read();
+  if(!current())return;
+  await new Promise(resolve=>setTimeout(resolve,3000));
+  if(!current())return;
+  const last=await read();
+  if(!current()||blocked||!first||!last||last.id!==first.id)return;
+  if(last.totalAudioEnergy>first.totalAudioEnergy)
+   receptionNote.textContent=tr('O navegador recebeu som.');
+  else if(last.packetsReceived===first.packetsReceived&&Number.isFinite(last.packetsReceived))
+   receptionNote.textContent=tr('Não chegaram dados de áudio nos últimos três segundos.');
+  else if(last.packetsReceived>first.packetsReceived&&last.totalAudioEnergy===first.totalAudioEnergy&&Number.isFinite(last.totalAudioEnergy))
+   receptionNote.textContent=tr('Chegaram dados de áudio, mas só houve silêncio.');
+ }catch{} // Statistics are optional and must never block sound recovery.
 }
 repair.onclick=()=>{
  const media=voice.srcObject,track=media?.getAudioTracks()[0];
- if(!mode||voice.muted||track?.readyState!=='live')return;
+ if(!mode||silenced()||track?.readyState!=='live')return;
+ if(samsungAudio)checkReception(peer,track);
  if(alternate){stopAlternate();playVoice(true);return;}
  let ctx;
  try{
@@ -73,7 +161,8 @@ function promptSound(value){
  if(soundNote.textContent!==message)soundNote.textContent=message;
 }
 function resetVoice(){
- stopAlternate();voice.autoplay=false;voice.removeAttribute('src');
+ clearReception();
+ stopAlternate(true);voice.autoplay=false;voice.removeAttribute('src');
  ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);voice.onpause=voice.onplaying=null;
  voice.pause();voice.srcObject=null;voice.muted=false;promptSound(false);
 }
@@ -107,8 +196,8 @@ function receiveTrack(pc,track){
   else remote.play().catch(()=>{});
  };
  if(audio){
-  if(voice.srcObject){stopTranslation();stopAlternate();}
-  voice.autoplay=true;
+  if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareSamsung();}
+  voice.autoplay=!prepared;
   voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
   // A mobile browser may suspend playback during a call. Try once, then
   // leave the accessible sound button available if a gesture is required.
@@ -121,6 +210,7 @@ function receiveTrack(pc,track){
   };
  }else remote.muted=true;
  element.srcObject=new MediaStream([track]);
+ if(audio)useSamsungAudio();
  track.addEventListener('unmute',resume);
  track.addEventListener('ended',()=>{
   if(!current())return;
@@ -234,15 +324,15 @@ function updateButtons(){
  $('callEnd').hidden=!mode&&!joining;
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
  $('callListen').hidden=!mode;
- repair.hidden=!mode||voice.muted||!voice.srcObject?.getAudioTracks().length;
+ repair.hidden=!mode||silenced()||!voice.srcObject?.getAudioTracks().length;
  $('callMedia').hidden=mode!=='video';
  $('localVideo').hidden=mode!=='video';
  $('callMic').textContent=tr(stream?.getAudioTracks().some(t=>t.enabled)?'Silenciar microfone':'Ativar microfone');
  $('callMic').setAttribute('aria-pressed',String(!stream?.getAudioTracks().some(t=>t.enabled)));
  $('callCam').textContent=tr(stream?.getVideoTracks().some(t=>t.readyState==='live')?'Desligar câmara':'Ligar câmara');
  $('callCam').setAttribute('aria-pressed',String(!stream?.getVideoTracks().some(t=>t.readyState==='live')));
- $('callListen').textContent=tr(voice.muted?'Ouvir voz original':'Silenciar voz original');
- $('callListen').setAttribute('aria-pressed',String(voice.muted));
+ $('callListen').textContent=tr(silenced()?'Ouvir voz original':'Silenciar voz original');
+ $('callListen').setAttribute('aria-pressed',String(silenced()));
  translationButton.hidden=!mode||!voice.srcObject?.getAudioTracks().length;
  translationButton.setAttribute('aria-pressed',String(translationActive));
 }
@@ -381,9 +471,13 @@ refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
 $('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
-$('callListen').onclick=()=>{voice.muted=!voice.muted;
- if(voice.muted){stopAlternate();++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);}
- else playVoice(true);
+$('callListen').onclick=()=>{
+ if(!silenced()){
+  clearReception();stopAlternate(true);voice.muted=true;
+  ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);
+ }else{
+  voice.muted=false;prepareSamsung();useSamsungAudio();playVoice(true);
+ }
  updateButtons();};
 $('callCam').onclick=async()=>{
  if(!stream||mode!=='video')return;
