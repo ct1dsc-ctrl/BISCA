@@ -3,12 +3,17 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+ const browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,args:['--no-sandbox','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const origin='http://127.0.0.1:8000';
  const first=await browser.newContext({permissions:['microphone','camera']}),second=await browser.newContext({permissions:['microphone','camera']});
  const pa=await first.newPage(),pb=await second.newPage();const errors=[];
  for(const p of [pa,pb])p.on('pageerror',e=>{errors.push(e.message);console.log('Page error:',e.message)});
  try{
+  for(const p of [pa,pb])await p.addInitScript(()=>{
+   window.RTCPeerConnection=class extends RTCPeerConnection{
+    constructor(config){super(config);window.testPeer=this;}
+   };
+  });
   await pa.goto(origin);await pb.goto(origin);
   await pa.locator('#openMenu').click();
   assert.equal(await pa.locator('#language option').count(),10);
@@ -51,36 +56,101 @@ const {chromium}=require('playwright');
   await current.locator('#confirm').waitFor({state:'hidden'});
   assert.equal(await current.evaluate(()=>state.table.length),0);
   await current.locator('#hand button[aria-disabled=false]').first().click();
+  // A fast reply can arrive while the opponent's card is still being read.
+  await other.evaluate(()=>{
+   window.notices=[];
+   new MutationObserver(()=>notices.push($('notice').textContent)).observe($('notice'),{childList:true});
+   animalQuietUntil=performance.now()+2400;
+  });
   await current.locator('#yes').click();
   await current.waitForFunction(()=>state.table.length>0);
   await other.waitForFunction(()=>state.table.length>0);
+  await other.locator('#hand button[aria-disabled=false]').first().click();
+  await other.locator('#yes').click();
+  await other.waitForFunction(()=>state.phase==='trick');
+  const stale=await other.evaluate(()=>{
+   // Drain the pending notices during collection, before the next valid turn.
+   animalQuietUntil=0;
+   while(gameQueue.length){clearTimeout(gameTimer);deliverGameAnnouncement();notices.push($('notice').textContent);}
+   return notices.slice();
+  });
+  assert.ok(stale.some(t=>t.includes('O teu adversário jogou')),JSON.stringify(stale));
+  assert.ok(!stale.some(t=>t.includes('É a tua vez de jogar')),JSON.stringify(stale));
+  await other.waitForFunction(()=>state.phase==='play'&&state.table.length===0);
+  const next=await other.evaluate(()=>state.turn===state.seat)?other:current;
+  await next.waitForFunction(()=>$('notice').textContent.includes('É a tua vez de jogar'),null,{timeout:22000});
   await first.setOffline(true);
   await pa.waitForTimeout(1400);
   await first.setOffline(false);
   await pa.waitForFunction(()=>!recovering,null,{timeout:10000});
   assert.equal(await pa.evaluate(()=>session.room),id);
-  await pa.locator('#callVideo').click();
-  await pb.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),null,{timeout:10000});
-  await pb.locator('#callVideo').click();
-  await Promise.all([pa.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000}),pb.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000})]);
-  for(const page of [pa,pb]){
-   await page.waitForFunction(()=>document.querySelector('#remoteAudio').srcObject?.getAudioTracks().some(t=>t.readyState==='live'),null,{timeout:15000});
-   await page.waitForFunction(()=>document.querySelector('#remoteVideo').srcObject?.getVideoTracks().some(t=>t.readyState==='live'),null,{timeout:15000});
+  async function checkMedia(video){
+   await Promise.all([pa,pb].map(async page=>{
+    await page.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada.',null,{timeout:20000});
+    await page.waitForFunction(()=>{
+     const a=$('remoteAudio'),track=a.srcObject?.getAudioTracks()[0];
+     return track?.readyState==='live'&&!track.muted&&!a.paused&&!a.muted&&a.readyState>=2&&a.currentTime>0;
+    },null,{timeout:15000});
+    // Require decoded sound, even when the browser reports a connected call.
+    let stats;
+    for(let i=0;i<32;i++){
+     stats=await page.evaluate(async()=>{
+      const entries=await window.testPeer.getStats();
+      const audio=[...entries.values()].find(s=>s.type==='inbound-rtp'&&s.kind==='audio');
+      return {packets:audio?.packetsReceived,energy:audio?.totalAudioEnergy};
+     });
+     if(stats.packets>=20&&stats.energy>0)break;
+     await page.waitForTimeout(250);
+    }
+    assert.ok(stats.packets>=20&&stats.energy>0,JSON.stringify(stats));
+    console.log(page===pa?'A':'B',video?'vídeo':'voz',stats);
+    if(video)await page.waitForFunction(()=>{
+     const v=$('remoteVideo');
+     return !v.paused&&v.videoWidth>0&&v.videoHeight>0&&v.currentTime>0;
+    },null,{timeout:15000});
+   }));
   }
+  await pa.locator('#callVideo').click();
+  await pb.getByRole('button',{name:'Aceitar videochamada'}).click();
+  await checkMedia(true);
   await pa.locator('#callMic').click();assert.equal(await pa.locator('#callMic').getAttribute('aria-pressed'),'true');
   await pa.locator('#callCam').click();await pa.waitForFunction(()=>document.querySelector('#callCam').getAttribute('aria-pressed')==='true',null,{timeout:5000});assert.equal(await pa.evaluate(()=>document.querySelector('#localVideo').srcObject.getVideoTracks().length),0);
   await pa.locator('#callEnd').click();
   await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
   await pb.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
   await pb.locator('#callAudio').click();
-  await pa.waitForFunction(()=>document.querySelector('#callStatus').textContent.includes('quer iniciar'),null,{timeout:10000});
-  await pa.locator('#callAudio').click();
-  for(const page of [pa,pb]){
-   await page.waitForFunction(()=>document.querySelector('#callStatus').textContent==='Chamada ligada.',null,{timeout:20000});
-   await page.waitForFunction(()=>{const a=document.querySelector('#remoteAudio');return !a.paused&&!a.muted&&a.srcObject?.getAudioTracks().some(t=>t.readyState==='live'&&!t.muted);},null,{timeout:15000});
-  }
+  await pa.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await checkMedia(false);
+  // Recovery on the receiving phone: interruption, then a browser block.
+  await pa.evaluate(()=>$('remoteAudio').pause());
+  await pa.waitForFunction(()=>!$('remoteAudio').paused,null,{timeout:5000});
+  await pa.evaluate(()=>{
+   const a=$('remoteAudio');
+   a.play=()=>Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+   a.pause();
+  });
+  await pa.locator('#resumeCallSound').waitFor({state:'visible',timeout:5000});
+  await pa.evaluate(()=>{delete $('remoteAudio').play;});
+  await pa.getByRole('button',{name:'Ativar som da chamada'}).click();
+  await pa.locator('#resumeCallSound').waitFor({state:'hidden',timeout:5000});
+  await checkMedia(false);
+  await pa.locator('#callListen').click();
+  assert.ok(await pa.evaluate(()=>$('remoteAudio').muted));
+  await pa.locator('#callListen').click();
+  await checkMedia(false);
   await pb.locator('#callEnd').click();
   await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
+  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
+  await pb.locator('#callVideo').click();
+  await pa.getByRole('button',{name:'Aceitar videochamada'}).click();
+  await checkMedia(true);
+  await pa.locator('#callEnd').click();
+  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
+  await pa.locator('#callAudio').click();
+  await pb.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await checkMedia(false);
+  await pa.locator('#callEnd').click();
+  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
   await pa.reload();await pa.locator('#board').waitFor();
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-effects-volume')),'35');
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-voice-volume')),'60');
