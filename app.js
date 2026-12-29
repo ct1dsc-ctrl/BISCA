@@ -296,6 +296,19 @@ function showDiceResult(values,seat,previousDice){
  diceVisualTimer=setTimeout(hideDiceResult,values[0]===values[1]?8000:6000);
  soundDice();
 }
+// Backward screen-reader traversal from the first card: turn, opponent, trump.
+// Keep these passive and stable. The game announcement queue handles speech.
+function updateHandReading(s){
+ const active=s.hand?.length&&(s.phase==='play'||s.phase==='trick');
+ function sync(id,value){
+  const el=$(id),text=active?value.trim():'';
+  if(el.textContent!==text)el.textContent=text;
+  if(el.hidden!==!text)el.hidden=!text;
+ }
+ sync('handTurn',$('turn').textContent);
+ sync('handOpponent',lastOpponentCard?lastOpponentLine.textContent:'');
+ sync('handTrump',$('trump').textContent);
+}
 function render(previous){
  const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;$('roomCode').textContent=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;$('share').hidden=!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
@@ -386,6 +399,7 @@ function render(previous){
    lastOpponentButton.disabled=false;
   }
  }
+ updateHandReading(s);
  if(completed){
   if(document.getElementById('animalEffects')?.checked)animalQuietUntil=performance.now()+600;
   document.dispatchEvent(new CustomEvent('bisca:animal',{detail:{won:s.last_trick.winner===s.seat}}));
