@@ -44,6 +44,31 @@ const {chromium}=require('playwright');
   assert.equal(await pa.locator('#casinoOpponentName').textContent(),'Filho');
   await pb.locator('#opponentPhoto').waitFor({state:'visible'});
   assert.equal(await pb.locator('#casinoOpponentName').textContent(),'Manuel');
+  await pa.getByRole('button',{name:'Ampliar mesa'}).click();
+  assert.ok(await pa.locator('#leave').isHidden());
+  assert.ok(await pb.locator('#leave').isVisible());
+  for(const width of [320,360,390,430,768,1280]){
+   await pa.setViewportSize({width,height:820});
+   const issues=await pa.evaluate(()=>{
+    const elements=document.querySelectorAll('#tableActions button,#hand button,#score,#trump,#casinoStock');
+    return [...elements].filter(e=>{
+     const r=e.getBoundingClientRect();
+     return r.width===0||r.left<0||r.right>innerWidth+1;
+    }).map(e=>e.id||e.dataset.card);
+   });
+   assert.deepEqual(issues,[],String(width)+'px '+issues);
+  }
+  assert.ok(await pa.evaluate(()=>[...$('hand').children].every(c=>
+    c.classList.contains('isTrump')===(c.dataset.card.split(':')[0]===state.trump))));
+  assert.ok(await pa.locator('#casinoExposed .isTrump').isVisible());
+  await pa.getByRole('button',{name:'Boletim de resultados'}).click();
+  assert.ok(await pa.locator('#scoreSheet').isVisible());
+  assert.match(await pa.locator('#sheetEmpty').innerText(),/Ainda/);
+  await pa.locator('#closeSheet').click();
+  await pa.waitForFunction(()=>document.activeElement===$('showSheet'));
+  await pa.getByRole('button',{name:'Mostrar controlos'}).click();
+  assert.ok(await pa.locator('#leave').isVisible());
+  console.log('Mesa, controlos, foco do boletim e trunfos de 320 a 1280 px: OK');
   const turn=await pa.evaluate(()=>state.turn===state.seat);
   const current=turn?pa:pb;
   assert.equal(await current.locator('#turn').getAttribute('data-active'),'true');
@@ -52,7 +77,9 @@ const {chromium}=require('playwright');
   assert.equal(await current.evaluate(()=>state.table.length),0);
   const other=turn?pb:pa;
   assert.equal(await other.evaluate(()=>state.table.length),0);
+  await current.locator('#hand .picked').waitFor({state:'attached'});
   await current.locator('#no').click();
+  await current.locator('#hand .picked').waitFor({state:'detached'});
   await current.locator('#confirm').waitFor({state:'hidden'});
   assert.equal(await current.evaluate(()=>state.table.length),0);
   await current.locator('#hand button[aria-disabled=false]').first().click();
@@ -81,7 +108,11 @@ const {chromium}=require('playwright');
   await next.waitForFunction(()=>$('notice').textContent.includes('É a tua vez de jogar'),null,{timeout:22000});
   await first.setOffline(true);
   await pa.waitForTimeout(1400);
+  assert.equal(await pb.locator('#peerNotice').textContent(),'');
+  await pb.waitForFunction(()=>$('peerNotice').textContent==='Manuel perdeu a ligação.',null,{timeout:23000});
   await first.setOffline(false);
+  await pb.waitForFunction(()=>$('peerNotice').textContent==='Manuel voltou à mesa.',null,{timeout:16000});
+  console.log('Aviso de ausência e regresso: OK');
   await pa.waitForFunction(()=>!recovering,null,{timeout:10000});
   assert.equal(await pa.evaluate(()=>session.room),id);
   async function checkMedia(video){

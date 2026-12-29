@@ -89,8 +89,25 @@ def winner(cards, trump):
     return cards[int(b[0]==trump)]['seat']
 def award(n): return 4 if n==120 else 2 if n>=91 else 1 if n>=61 else 0
 
+# Presence is per authenticated seat, never inferred from the call or saved.
+PRESENCE_GRACE = 15
+
+def touch_seat(room, seat):
+    if room.get('difficulty'): return
+    now = time.monotonic()
+    room.setdefault('_seen', [now, now])[seat] = now
+
+def results_for(room):
+    if 'scoresheet' in room:
+        return room['scoresheet']
+    # A snapshot from an earlier version only contains the last finished hand.
+    last = room.get('previous_hand')
+    if not last: return []
+    a, b = last['points']
+    return [dict(number=last['number'], points=[a,b], gained=[award(a),award(b)])]
+
 def begin_dice(room):
-    room.update(rematch_note=None,ack=[False,False],wins=[0,0],match_id=secrets.token_hex(8),previous_hand=None,paused=False,proposal=None,phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
+    room.update(scoresheet=[],rematch_note=None,ack=[False,False],wins=[0,0],match_id=secrets.token_hex(8),previous_hand=None,paused=False,proposal=None,phase='dice', dice=[None,None], dice_round=1, dice_previous=None,
                 event=room['event']+1)
     if room.get('difficulty'): room['dice'][1]=RNG.randrange(1,7)
 
@@ -223,6 +240,8 @@ def collect_due(room,now=None):
         if a!=b: room['wins'][int(b>a)]+=1
         if room['match_mode'].startswith('best'):
             ended=max(room['wins'])>int(room['match_mode'][-1])//2
+        room['scoresheet'] = results_for(room) + [
+            dict(number=room['hand_no'], points=[a,b], gained=gained[:])]
         room['previous_hand']=dict(number=room['hand_no'],tricks=room['history'],points=[a,b],trump=room['trump'])
         if room.get('difficulty')=='learning' and len(room.get('practice',[]))==len(room['history']):
             room['previous_hand']['practice']=room.pop('practice')
@@ -278,6 +297,9 @@ def view(room,seat):
     data={k:room[k] for k in ('id','phase','score','hand_no','event')}; data['seat']=seat; data['match_mode']=room.get('match_mode','points'); data['difficulty']=room.get('difficulty'); data['profiles']=room['profiles']
     if room['phase']=='waiting': return data
     data.update(paused=room['paused'],proposal=room['proposal'],wins=room['wins'],match_id=room['match_id'])
+    data['scoresheet'] = results_for(room)
+    if not room.get('difficulty') and '_seen' in room:
+        data['opponent_away'] = time.monotonic() - room['_seen'][1-seat] >= PRESENCE_GRACE
     if room.get('previous_hand'): data['previous_hand']=room['previous_hand']
     if room.get('dice_previous') is not None: data['dice_previous']=room['dice_previous']
     if room['phase']=='dice':
@@ -520,6 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                     difficulty=data.get('difficulty')
                     room,token=new_room(difficulty,data.get('profile'),data.get('match_mode','points'))
                     if difficulty: begin_dice(room)
+                    touch_seat(room,0)
                     result={'token':token,'state':view(room,0)}
                 else:
                     room=ROOMS.get(data.get('room'))
@@ -531,10 +554,12 @@ class Handler(BaseHTTPRequestHandler):
                     if action=='join':
                         if room.get('difficulty') or room['tokens'][1] is not None: raise ValueError('Esta mesa já tem dois jogadores.')
                         token=secrets.token_urlsafe(24); room['profiles'][1]=profile(data.get('profile')); room['tokens'][1]=token; begin_dice(room)
+                        touch_seat(room,1)
                         result={'token':token,'state':view(room,1)}
                     else:
                         token=data.get('token'); seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None)
                         if seat is None: self.send(403,{'error':'Acesso não autorizado.'}); return
+                        touch_seat(room,seat)
                         if action=='leave':
                             if recovery.enabled(): recovery.delete(room['id'])
                             del ROOMS[room['id']]
