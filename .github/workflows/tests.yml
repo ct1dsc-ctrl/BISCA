@@ -1,7 +1,7 @@
 name: Testes Bisca
 on:
   push:
-    branches: [adversario-virtual, main, 'develop/5.3', 'develop/5.5', 'traducao-acessivel-2026-12-26']
+    branches: ['validar-mesa-58-experimental-20261229']
   pull_request:
     branches: [main]
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: for f in app.js ui53.js effects53.js locales55.js enhancements55.js call55.js; do node --check "$f" || exit; done
+      - run: for f in app.js review58.js extras58.js ui53.js effects53.js locales55.js enhancements55.js call55.js; do node --check "$f" || exit; done
       - run: node test_preferences.js
       - run: python -m unittest -v test_bisca.py test_online55.py
       - run: docker build -t bisca-test .
