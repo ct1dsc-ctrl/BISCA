@@ -10,6 +10,15 @@ const {chromium}=require('playwright');
  for(const p of [pa,pb])p.on('pageerror',e=>{errors.push(e.message);console.log('Page error:',e.message)});
  try{
   for(const p of [pa,pb])await p.addInitScript(()=>{
+   const original=AudioContext.prototype.createMediaStreamSource;
+   AudioContext.prototype.createMediaStreamSource=function(media){
+    const node=original.call(this,media);
+    if(media===document.querySelector('#remoteAudio')?.srcObject){
+     window.meter=this.createAnalyser();
+     node.connect(meter);
+    }
+    return node;
+   };
    window.RTCPeerConnection=class extends RTCPeerConnection{
     constructor(config){super(config);window.testPeer=this;}
    };
@@ -44,6 +53,46 @@ const {chromium}=require('playwright');
   assert.equal(await pa.locator('#casinoOpponentName').textContent(),'Filho');
   await pb.locator('#opponentPhoto').waitFor({state:'visible'});
   assert.equal(await pb.locator('#casinoOpponentName').textContent(),'Manuel');
+  // Scores and trump stay readable but scroll away in both layouts.
+  async function checkBar(){
+   assert.ok(await pa.evaluate(()=>{
+    $('tableBar').scrollIntoView({block:'start',behavior:'instant'});
+    const top=$('tableBar').getBoundingClientRect();
+    const info=[$('score'),$('trump')].every(e=>e.innerText.length&&e.offsetHeight);
+    $('casinoSurface').scrollIntoView({block:'start',behavior:'instant'});
+    const bottom=$('tableBar').getBoundingClientRect().bottom;
+    $('tableBar').scrollIntoView({block:'start',behavior:'instant'});
+    return info&&top.top>=-1&&top.bottom<=innerHeight&&bottom<=0&&$('tableBar').getBoundingClientRect().top>=-1;
+   }));
+  }
+  await pa.setViewportSize({width:390,height:780});
+  await checkBar();
+  await pa.getByRole('button',{name:'Ampliar mesa'}).click();
+  assert.ok(await pa.locator('#leave').isHidden());
+  assert.ok(await pb.locator('#leave').isVisible());
+  for(const width of [320,360,390,430,768,1280]){
+   await pa.setViewportSize({width,height:820});
+   if(width<=430)await checkBar();
+   const issues=await pa.evaluate(()=>{
+    const elements=document.querySelectorAll('#tableActions button,#hand button,#score,#trump,#casinoStock');
+    return [...elements].filter(e=>{
+     const r=e.getBoundingClientRect();
+     return r.width===0||r.left<0||r.right>innerWidth+1;
+    }).map(e=>e.id||e.dataset.card);
+   });
+   assert.deepEqual(issues,[],String(width)+'px '+issues);
+  }
+  assert.ok(await pa.evaluate(()=>[...$('hand').children].every(c=>
+    c.classList.contains('isTrump')===(c.dataset.card.split(':')[0]===state.trump))));
+  assert.ok(await pa.locator('#casinoExposed .isTrump').isVisible());
+  await pa.getByRole('button',{name:'Boletim de resultados'}).click();
+  assert.ok(await pa.locator('#scoreSheet').isVisible());
+  assert.match(await pa.locator('#sheetEmpty').innerText(),/Ainda/);
+  await pa.locator('#closeSheet').click();
+  await pa.waitForFunction(()=>document.activeElement===$('showSheet'));
+  await pa.getByRole('button',{name:'Mostrar controlos'}).click();
+  assert.ok(await pa.locator('#leave').isVisible());
+  console.log('Mesa, controlos, foco do boletim e trunfos de 320 a 1280 px: OK');
   const turn=await pa.evaluate(()=>state.turn===state.seat);
   const current=turn?pa:pb;
   assert.equal(await current.locator('#turn').getAttribute('data-active'),'true');
@@ -52,7 +101,9 @@ const {chromium}=require('playwright');
   assert.equal(await current.evaluate(()=>state.table.length),0);
   const other=turn?pb:pa;
   assert.equal(await other.evaluate(()=>state.table.length),0);
+  await current.locator('#hand .picked').waitFor({state:'attached'});
   await current.locator('#no').click();
+  await current.locator('#hand .picked').waitFor({state:'detached'});
   await current.locator('#confirm').waitFor({state:'hidden'});
   assert.equal(await current.evaluate(()=>state.table.length),0);
   await current.locator('#hand button[aria-disabled=false]').first().click();
@@ -81,7 +132,11 @@ const {chromium}=require('playwright');
   await next.waitForFunction(()=>$('notice').textContent.includes('É a tua vez de jogar'),null,{timeout:22000});
   await first.setOffline(true);
   await pa.waitForTimeout(1400);
+  assert.equal(await pb.locator('#peerNotice').textContent(),'');
+  await pb.waitForFunction(()=>$('peerNotice').textContent==='Manuel perdeu a ligação.',null,{timeout:23000});
   await first.setOffline(false);
+  await pb.waitForFunction(()=>$('peerNotice').textContent==='Manuel voltou à mesa.',null,{timeout:16000});
+  console.log('Aviso de ausência e regresso: OK');
   await pa.waitForFunction(()=>!recovering,null,{timeout:10000});
   assert.equal(await pa.evaluate(()=>session.room),id);
   async function checkMedia(video){
@@ -138,19 +193,45 @@ const {chromium}=require('playwright');
   assert.ok(await pa.evaluate(()=>$('remoteAudio').muted));
   await pa.locator('#callListen').click();
   await checkMedia(false);
+  await pa.getByRole('button',{name:'Recuperar som da chamada'}).click();
+  await pa.waitForFunction(()=>{
+   if(!window.meter||!$('remoteAudio').paused)return false;
+   const samples=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(samples);
+   return samples.some(v=>Math.abs(v)>.001);
+  },null,{timeout:6000});
+  await pa.locator('#callListen').click();
+  await pa.waitForFunction(()=>meter.context.state==='closed'&&$('remoteAudio').muted);
+  await pa.locator('#callListen').click();
+  await checkMedia(false);
+  for(const p of [pa,pb])await p.evaluate(()=>{
+   window.endNotices=[];
+   new MutationObserver(()=>{if($('callStatus').textContent)endNotices.push($('callStatus').textContent);})
+    .observe($('callStatus'),{childList:true});
+  });
   await pb.locator('#callEnd').click();
-  await pa.waitForFunction(()=>document.querySelector('#localVideo').srcObject===null);
-  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
+  for(const p of [pa,pb])await p.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
+  const lead=await pa.evaluate(()=>state.turn===state.seat)?pa:pb;
+  for(const p of [lead,lead===pa?pb:pa]){
+   await p.locator('#hand button[aria-disabled=false]').first().click();
+   await p.locator('#yes').click();
+  }
+  await Promise.all([pa,pb].map(p=>p.waitForFunction(()=>state.phase==='trick'&&!$('callStatus').textContent)));
+  for(const p of [pa,pb]){
+   await p.waitForFunction(()=>state.phase==='play');
+   assert.deepEqual(await p.evaluate(()=>endNotices),[p===pa?'Chamada terminada pelo adversário.':'Chamada terminada.']);
+   assert.equal(await p.locator('#callStatus').textContent(),'');
+  }
+  console.log('Som alternativo e aviso único ao terminar e jogar: OK');
   await pb.locator('#callVideo').click();
   await pa.getByRole('button',{name:'Aceitar videochamada'}).click();
   await checkMedia(true);
   await pa.locator('#callEnd').click();
-  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
+  await pb.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
   await pa.locator('#callAudio').click();
   await pb.getByRole('button',{name:'Aceitar chamada de voz'}).click();
   await checkMedia(false);
   await pa.locator('#callEnd').click();
-  await pb.waitForFunction(()=>$('localVideo').srcObject===null);
+  await pb.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
   await pa.reload();await pa.locator('#board').waitFor();
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-effects-volume')),'35');
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-voice-volume')),'60');

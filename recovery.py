@@ -32,7 +32,7 @@ def request(method, params=None, payload=None):
         raise StorageError("Snapshot storage unavailable") from None
 
 def encode(room):
-    state = {k:v for k,v in room.items() if k != "call"}
+    state = {k:v for k,v in room.items() if k not in ("call", "_seen")}
     state["bot_seen"] = sorted(state.get("bot_seen", ()))
     reference = state.get("pause_start", time.monotonic()) if state.get("paused") else time.monotonic()
     for k in ("trick_deadline", "next_deadline"):
