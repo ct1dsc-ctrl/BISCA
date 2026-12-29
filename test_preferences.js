@@ -16,14 +16,16 @@ function boot(storage=new Map(),supportsVoice=true){
   setAttribute(a,v){this.attrs.set(a,String(v))}
   getAttribute(a){return this.attrs.get(a)||null}
   after(){}
+  cloneNode(deep){const copy=new El(this.tagName);copy.textContent=this.textContent;if(deep)copy.children=this.children.map(n=>n.cloneNode?.(true)??n);return copy;}
   before(){}
   querySelector(){return new El()}
   focus(){}
   close(){this.open=false}
  }
  function get(id){if(!byId.has(id)){const e=new El();e.id=id;}return byId.get(id)}
+ get('language').options=['pt-PT','en','es','fr','de','ja','zh-CN','ar','it','pl'].map(value=>({value,textContent:value}));
  for(const id of ['leavePanel','settingsMenu','game','lobby','board'])get(id).hidden=true;
- const document={getElementById:get,createElement:tag=>new El(tag),createTextNode:t=>t,querySelector:()=>new El(),body:new El('body'),documentElement:new El('html'),hidden:false,
+ const document={getElementById:get,createElement:tag=>new El(tag),createTextNode:t=>t,querySelector:q=>q==='dialog[open]'?null:new El(),body:new El('body'),documentElement:new El('html'),hidden:false,
    addEventListener:(name,fn)=>{if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn)},
    dispatchEvent:e=>{for(const f of listeners.get(e.type)||[])f(e)}};
  class SpeechRecognition{constructor(){recognizers.push(this)}start(){this.started=true;}abort(){this.aborted=true;}}

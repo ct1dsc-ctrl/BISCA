@@ -147,3 +147,127 @@
   return true;
  };
 })();
+
+// Live table controls. Keep the same buttons, card order and Android navigation.
+(()=>{
+ const labels={
+  'pt-PT':['Ampliar mesa','Mostrar controlos','Boletim','Boletim de resultados','Ainda não terminou nenhum jogo.','Jogo','Pontos de partida','{n} perdeu a ligação.','{n} voltou à mesa.','Estão disponíveis os resultados a partir do jogo'],
+  en:['Expand table','Show controls','Results','Match results','No games completed yet.','Game','Match points','{n} lost connection.','{n} is back at the table.','Results available from game'],
+  es:['Ampliar mesa','Mostrar controles','Resultados','Resultados de la partida','Aún no ha terminado ningún juego.','Juego','Puntos de partida','{n} perdió la conexión.','{n} ha vuelto a la mesa.','Resultados desde el juego'],
+  fr:['Agrandir la table','Afficher les commandes','Résultats','Résultats de la partie','Aucune manche terminée.','Manche','Points de partie','{n} a perdu la connexion.','{n} est de retour à la table.','Résultats à partir de la manche'],
+  de:['Tisch vergrößern','Steuerung zeigen','Ergebnisse','Spielergebnisse','Noch keine Runde beendet.','Runde','Spielpunkte','{n} hat die Verbindung verloren.','{n} ist wieder am Tisch.','Ergebnisse ab Runde'],
+  ja:['テーブルを拡大','操作を表示','結果','対戦結果','終了したゲームはありません。','ゲーム','対戦ポイント','{n}の接続が切れました。','{n}が戻りました。','結果の開始ゲーム'],
+  'zh-CN':['放大牌桌','显示控件','战绩','比赛成绩','尚未完成任何一局。','局','比赛积分','{n}已断开连接。','{n}已回到牌桌。','开始记录的局数'],
+  ar:['تكبير الطاولة','إظهار أدوات التحكم','النتائج','نتائج المباراة','لم تنته أي جولة بعد.','الجولة','نقاط المباراة','انقطع اتصال {n}.','عاد {n} إلى الطاولة.','النتائج متاحة من الجولة'],
+  it:['Amplia tavolo','Mostra comandi','Risultati','Risultati della partita','Nessuna mano completata.','Mano','Punti partita','{n} ha perso la connessione.','{n} è tornato al tavolo.','Risultati dalla mano'],
+  pl:['Powiększ stół','Pokaż sterowanie','Wyniki','Wyniki meczu','Brak zakończonych rozdań.','Rozdanie','Punkty meczowe','Utracono połączenie z graczem {n}.','Gracz {n} znów jest przy stole.','Wyniki od rozdania']
+ };
+ const words=()=>labels[gameLanguage()]||labels['pt-PT'];
+ const bar=$('tableBar'),toggle=$('expandTable'),open=$('showSheet'),sheet=$('scoreSheet');
+ const peer=$('peerNotice'),shortcuts=$('callAudio').parentElement;
+ let wide=false,seenRoom=null,away=false,expiry,signature='';
+ const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+ function caption(){
+  const w=words();
+  write(toggle,w[wide?1:0]);
+  toggle.setAttribute('aria-expanded',String(!wide));
+  write(open,w[2]);open.setAttribute('aria-label',w[3]);
+  write($('sheetTitle'),w[3]);write($('closeSheet'),tr('Voltar'));
+ }
+ function layout(value){
+  wide=value;
+  document.body.classList.toggle('wideTable',wide);
+  caption();
+ }
+ toggle.onclick=()=>{
+  layout(!wide);
+  bar.scrollIntoView({block:'start',behavior:'instant'});
+  toggle.focus({preventScroll:true});
+ };
+ // Never hide confirmation, live announcements, pause requests or an active call.
+ for(const el of [lastOpponentLine,lastOpponentButton,replayTrickButton,adviceButton,
+    autoLabel,autoHelp,$('audio').parentElement,$('voice').parentElement]){
+  el.classList.add('tableExtra');
+ }
+ const name=(s,i)=>i!==s.seat&&s.difficulty?tr('Adversário virtual'):
+  s.profiles[i]?.name||tr(i===s.seat?'Tu':'Adversário');
+ function renderSheet(s){
+  const w=words(),rows=s.scoresheet||[],i=s.seat,j=1-i;
+  const key=JSON.stringify([s.match_id,s.score,s.wins,rows,gameLanguage(),i,name(s,i),name(s,j)]);
+  if(key===signature)return;
+  signature=key;
+  write($('sheetTotals'),scoreText());
+  const first=rows[0]?.number||0;
+  write($('sheetEmpty'),!first?w[4]:first>1?w[9]+' '+first+'.':'');
+  $('sheetEmpty').hidden=first===1;
+  $('sheetRows').replaceChildren(...rows.map(row=>{
+   const li=document.createElement('li'),title=document.createElement('h3');
+   const points=document.createElement('p'),gains=document.createElement('p');
+   const a=row.points[i],b=row.points[j];
+   const outcome=a===b?tr('Empate'):tr('Vencedor')+' — '+name(s,a>b?i:j);
+   title.textContent=w[5]+' '+row.number+' · '+outcome;
+   const pair=v=>name(s,i)+' '+v[i]+', '+name(s,j)+' '+v[j]+'.';
+   points.textContent=tr('Pontos')+' — '+pair(row.points);
+   gains.textContent=w[6]+' — '+pair(row.gained);
+   li.append(title,points,gains);
+   return li;
+  }));
+ }
+ open.onclick=()=>{
+  if(!state||bar.hidden||sheet.open)return;
+  stopVoice();renderSheet(state);sheet.showModal();sheet.scrollTop=0;
+ };
+ $('closeSheet').onclick=()=>sheet.close();
+ sheet.onclose=()=>{if(!bar.hidden&&!$('game').hidden)open.focus();};
+ function clearPeer(){
+  clearTimeout(expiry);write(peer,'');seenRoom=null;away=false;
+ }
+ function presence(s){
+  if(seenRoom!==s.id||s.difficulty||s.phase==='waiting')clearPeer();
+  if(s.difficulty||s.phase==='waiting')return;
+  seenRoom=s.id;
+  if(typeof s.opponent_away!=='boolean'||away===s.opponent_away)return;
+  away=s.opponent_away;
+  clearTimeout(expiry);
+  const message=words()[away?7:8].replace('{n}',()=>name(s,1-s.seat));
+  peer.dataset.away=String(away);write(peer,message);
+  if($('audio').checked)say(message,true);
+  if(!away)expiry=setTimeout(()=>write(peer,''),6000);
+ }
+ function setBoard(visible){
+  if(bar.hidden===!visible)return;
+  bar.hidden=!visible;
+  if(!visible){
+   if(sheet.open)sheet.close();
+   layout(false);signature='';
+  }
+  // Keep the original call buttons, including listeners and permission checks.
+  (visible?$('tableActions'):$('callPanel')).append(shortcuts);
+ }
+ document.addEventListener('bisca:state',e=>{
+  const s=e.detail.current;
+  presence(s);
+  setBoard(Array.isArray(s.hand));
+  if(!bar.hidden){
+   shortcuts.hidden=$('callPanel').hidden;
+   if(sheet.open)renderSheet(s);
+   if(wide&&(!s.hand.length||s.phase==='match_end'))layout(false);
+  }else shortcuts.hidden=false;
+ });
+ document.addEventListener('bisca:language',()=>{caption();if(sheet.open)renderSheet(state);});
+ document.addEventListener('bisca:return-home',()=>{clearPeer();setBoard(false);shortcuts.hidden=false;});
+ // Keep a selected card raised while its confirmation is pending, including voice.
+ const highlight=()=>{
+  const selected=$('confirm').open||!autoConfirmation.hidden?pendingCard:null;
+  for(const el of $('hand').children)el.classList.toggle('picked',!!selected&&el.dataset.card===selected);
+ };
+ const observer=new MutationObserver(highlight);
+ observer.observe($('confirm'),{attributes:true,attributeFilter:['open']});
+ observer.observe(autoConfirmation,{attributes:true,attributeFilter:['hidden']});
+ if(window.ResizeObserver)new ResizeObserver(()=>{
+  const h=bar.offsetHeight;
+  document.documentElement.style.setProperty('--tableBarHeight',h+'px');
+  bar.classList.toggle('tooTall',h>innerHeight*.44);
+ }).observe(bar);
+ caption();
+})();

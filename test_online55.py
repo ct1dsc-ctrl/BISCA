@@ -32,6 +32,45 @@ class Online55(unittest.TestCase):
         # HTML-like names are data, never server-generated markup.
         self.call(action='profile',**b,profile={'name':'<b>Olá</b>','lang':'ar'})
         self.assertEqual(self.call(action='state',**a)['state']['profiles'][1]['name'],'<b>Olá</b>')
+    def test_authenticated_presence(self):
+        a,b=self.two()
+        original=self.call(action='state',**a)['state']
+        self.assertFalse(original['opponent_away'])
+        with g.LOCK:
+            room=g.ROOMS[a['room']]
+            room['_seen'][1]-=g.PRESENCE_GRACE+1
+            self.assertNotIn('_seen',g.recovery.encode(room))
+        away=self.call(action='state',**a)['state']
+        self.assertTrue(away['opponent_away'])
+        self.assertNotIn('_seen',away)
+        self.assertEqual(away['event'],original['event'])
+        self.assertFalse(self.call(action='state',**b)['state']['opponent_away'])
+        self.assertFalse(self.call(action='state',**a)['state']['opponent_away'])
+
+    def test_scoresheet_and_recovery(self):
+        a,b=self.two()
+        with g.LOCK:
+            r=g.ROOMS[a['room']]
+            r['match_mode']='five'
+            for n,pair in enumerate(([60,60],[90,30],[21,99],[120,0],[0,120]),1):
+                g.start(r)
+                r.update(phase='trick',trick_deadline=0,trick_winner=int(pair[1]>pair[0]),
+                         stock=[],hands=[[],[]],captured=pair)
+                self.assertTrue(g.collect_due(r))
+                self.assertFalse(g.collect_due(r))
+                self.assertEqual(len(r['scoresheet']),n)
+                self.assertEqual(r['scoresheet'][-1],dict(number=n,points=pair,gained=list(map(g.award,pair))))
+            self.assertEqual(r['phase'],'match_end')
+            self.assertEqual(r['score'],[5,6])
+            snap=g.recovery.decode(json.loads(json.dumps(g.recovery.encode(r))))
+            self.assertEqual(g.view(snap,1)['scoresheet'],r['scoresheet'])
+            del snap['scoresheet']
+            self.assertEqual(g.view(snap,0)['scoresheet'],r['scoresheet'][-1:])
+        self.assertEqual(self.call(action='state',**a)['state']['scoresheet'],
+                         self.call(action='state',**b)['state']['scoresheet'])
+        self.call(action='next',**a)
+        self.assertEqual(self.call(action='next',**b)['state']['scoresheet'],[])
+
     def test_invalid_profiles(self):
         for bad in [{'name':'x'*41},{'photo':'https://example.com/image.jpg'},{'photo':'data:image/svg+xml;base64,abc'},{'lang':'broken'}]:
             with self.assertRaises(urllib.error.HTTPError):self.call(action='create',profile=bad)
