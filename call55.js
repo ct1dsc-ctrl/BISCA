@@ -11,12 +11,14 @@ const translationNote=document.createElement('p');translationNote.setAttribute('
 const translationTranscript=document.createElement('p');translationTranscript.setAttribute('aria-live','off');translationTranscript.hidden=true;
 $('callEnd').after(translationButton,translationNote,translationTranscript);
 const voice=$('remoteAudio');
+// A voice-only call must not depend on the visibility of the video panel.
+$('callMedia').before(voice);
 const retry=document.createElement('button'),soundNote=document.createElement('p');
 retry.type='button';retry.id='resumeCallSound';retry.hidden=true;
 retry.style.cssText='position:fixed;inset:auto 5% 1rem;z-index:101;max-width:90%;margin:auto;background:#105d36;color:white;border:2px solid white;padding:1rem';
 soundNote.setAttribute('role','status');soundNote.id='soundNotice';
 $('callStatus').after(soundNote,retry);
-let audioAttempt=0,playTimer,blocked=false;
+let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 function promptSound(value){
  blocked=value;
  const label=tr('Ativar som da chamada');
@@ -27,14 +29,15 @@ function promptSound(value){
  if(soundNote.textContent!==message)soundNote.textContent=message;
 }
 function resetVoice(){
- ++audioAttempt;clearTimeout(playTimer);voice.onpause=voice.onplaying=null;
+ ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);voice.onpause=voice.onplaying=null;
  voice.pause();voice.srcObject=null;voice.muted=false;promptSound(false);
 }
 // A rejected play() must have an accessible, user-activated recovery path.
 function playVoice(force=false){
  const track=voice.srcObject?.getAudioTracks()[0];
  if(!mode||!peer||!track||track.readyState!=='live'||voice.muted)return;
- if(!force&&!voice.paused&&!blocked)return;
+ if(!force&&!voice.paused&&voice.readyState>=2&&!blocked)return;
+ clearTimeout(resumeTimer);
  const seq=++audioAttempt;
  clearTimeout(playTimer);
  const valid=()=>seq===audioAttempt&&mode&&!voice.muted;
@@ -60,7 +63,15 @@ function receiveTrack(pc,track){
  if(audio){
   if(voice.srcObject)stopTranslation();
   voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
-  voice.onpause=()=>{if(current()&&!voice.muted&&!document.hidden)promptSound(true);};
+  // A mobile browser may suspend playback during a call. Try once, then
+  // leave the accessible sound button available if a gesture is required.
+  voice.onpause=()=>{
+   if(!current()||voice.muted||document.hidden||!voice.paused)return;
+   clearTimeout(resumeTimer);
+   resumeTimer=setTimeout(()=>{
+    if(current()&&voice.paused&&!voice.muted&&!document.hidden)playVoice(true);
+   },350);
+  };
  }else remote.muted=true;
  element.srcObject=new MediaStream([track]);
  track.addEventListener('unmute',resume);
@@ -306,7 +317,7 @@ const shortcuts=document.createElement('div');shortcuts.style.cssText='position:
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
 $('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
 $('callListen').onclick=()=>{voice.muted=!voice.muted;
- if(voice.muted){++audioAttempt;clearTimeout(playTimer);promptSound(false);}
+ if(voice.muted){++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);}
  else playVoice(true);
  updateButtons();};
 $('callCam').onclick=async()=>{
