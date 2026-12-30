@@ -36,13 +36,31 @@ const {chromium}=require('playwright');
   await pa.locator('#voiceVolume').evaluate(el=>{el.value='60';el.dispatchEvent(new Event('input',{bubbles:true}))});
   await pa.locator('#closeMenu').click();
   await pa.locator('#startGame').click();await pb.locator('#startGame').click();
+  for(const p of [pa,pb]){
+   assert.ok(await p.locator('#code').isHidden());
+   await p.locator('#manualTitle').click();
+   assert.ok(await p.locator('#code').isVisible());
+   await p.locator('#manualTitle').click();
+   await p.locator('#editProfile summary').click();
+  }
   await pa.locator('#profileName').fill('Manuel');await pb.locator('#profileName').fill('Filho');
   const jpg=await pa.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(0,0,64,64);return c.toDataURL('image/jpeg').split(',')[1]});
   await pa.locator('#profilePhoto').setInputFiles({name:'avatar.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpg,'base64')});
   await pa.locator('#profilePreview').waitFor({state:'visible'});
   await pa.locator('#create').click();await pa.locator('#waiting').waitFor();
   const id=await pa.evaluate(()=>session.room);
-  await pb.locator('#code').fill(id);await pb.locator('#joinForm button').click();
+  assert.ok(await pa.locator('#share').isVisible());
+  assert.ok(await pa.locator('#roomCode').isHidden());
+  await pa.locator('#gameMenu').click();
+  assert.ok((await pa.locator('#roomCode').innerText()).includes(id));
+  await pa.keyboard.press('Escape');
+  await pb.goto(origin+'/?mesa='+id);
+  assert.ok(await pb.locator('#joinButton').isVisible());
+  for(const name of ['startGame','create','code','codeLabel','profileSettings','createBot','matchMode']){
+   assert.ok(await pb.locator('#'+name).isHidden(),name);
+  }
+  assert.equal(await pb.evaluate(()=>document.activeElement.id),'joinButton');
+  await pb.locator('#joinButton').click();
   await Promise.all([pa.locator('#rollDice').waitFor(),pb.locator('#rollDice').waitFor()]);
   for(let i=0;i<20;i++){
    if(await pa.locator('#board').isVisible())break;
@@ -50,6 +68,26 @@ const {chromium}=require('playwright');
    await pa.waitForTimeout(1000);
   }
   await Promise.all([pa.locator('#board').waitFor(),pb.locator('#board').waitFor()]);
+  for(const p of [pa,pb]){
+   assert.match(await p.locator('#notice').textContent(),/tirou [1-6]\. .*tirou [1-6]\. .*ganhou o lançamento e começa a jogar/);
+   for(const name of ['startGame','openLanguage','share','roomCode','audio','autoVoice','voice','tableActions','leave','offerBreak','backgroundMusicMenu']){
+    assert.ok(await p.locator('#'+name).isHidden(),name);
+   }
+   assert.equal(await p.locator('#hand button').count(),9);
+   await p.locator('#gameMenu').click();
+   for(const name of ['audio','autoVoice','voice','tableActions','leave','offerBreak','backgroundMusicMenu','pref-detail']){
+    assert.ok(await p.locator('#'+name).isVisible(),name);
+   }
+   await p.locator('#closeMenu').click();
+   assert.equal(await p.evaluate(()=>document.activeElement.id),'gameMenu');
+  }
+  const report=await pa.evaluate(()=>[[5,3],[2,6],[4,4]].map(d=>diceReport(state,d)));
+  assert.deepEqual(report,[
+   'Manuel tirou 5. Filho tirou 3. Manuel ganhou o lançamento e começa a jogar.',
+   'Manuel tirou 2. Filho tirou 6. Filho ganhou o lançamento e começa a jogar.',
+   'Manuel tirou 4. Filho tirou 4. Empate. Novo lançamento.'
+  ]);
+  console.log('Convite direto, dados e Menu: OK');
   assert.equal(await pa.locator('#casinoOpponentName').textContent(),'Filho');
   await pb.locator('#opponentPhoto').waitFor({state:'visible'});
   assert.equal(await pb.locator('#casinoOpponentName').textContent(),'Manuel');
@@ -61,37 +99,48 @@ const {chromium}=require('playwright');
     const info=[$('score'),$('trump')].every(e=>e.innerText.length&&e.offsetHeight);
     $('casinoSurface').scrollIntoView({block:'start',behavior:'instant'});
     const bottom=$('tableBar').getBoundingClientRect().bottom;
+    const reachedEnd=scrollY+innerHeight>=document.documentElement.scrollHeight-1;
     $('tableBar').scrollIntoView({block:'start',behavior:'instant'});
-    return info&&top.top>=-1&&top.bottom<=innerHeight&&bottom<=0&&$('tableBar').getBoundingClientRect().top>=-1;
+    return info&&top.top>=-1&&top.bottom<=innerHeight&&getComputedStyle($('tableBar')).position==='static'&&(bottom<=0||reachedEnd)&&$('tableBar').getBoundingClientRect().top>=-1;
    }));
   }
   await pa.setViewportSize({width:390,height:780});
   await checkBar();
+  await pa.locator('#gameMenu').click();
   await pa.getByRole('button',{name:'Ampliar mesa'}).click();
   assert.ok(await pa.locator('#leave').isHidden());
-  assert.ok(await pb.locator('#leave').isVisible());
+  assert.ok(await pb.locator('#leave').isHidden());
   for(const width of [320,360,390,430,768,1280]){
    await pa.setViewportSize({width,height:820});
    if(width<=430)await checkBar();
    const issues=await pa.evaluate(()=>{
-    const elements=document.querySelectorAll('#tableActions button,#hand button,#score,#trump,#casinoStock');
+    const elements=document.querySelectorAll('#callAudio,#callVideo,#gameMenu,#hand button,#score,#trump,#casinoStock');
     return [...elements].filter(e=>{
      const r=e.getBoundingClientRect();
      return r.width===0||r.left<0||r.right>innerWidth+1;
     }).map(e=>e.id||e.dataset.card);
    });
    assert.deepEqual(issues,[],String(width)+'px '+issues);
+   assert.ok(await pa.evaluate(()=>{
+    const header=document.querySelector('main > header').getBoundingClientRect();
+    const [a,v]=['callAudio','callVideo'].map(id=>$(id).getBoundingClientRect());
+    return $('settingsMenu').hidden&&a.width>=44&&v.width>=44&&a.right<=v.left&&
+     v.right<=header.right&&v.right>=header.right-25&&a.top<header.top+24&&v.top===a.top;
+   }),String(width)+'px: atalhos no canto superior direito');
+   for(const name of ['Iniciar chamada de voz','Iniciar videochamada'])
+    assert.ok(await pa.getByRole('button',{name,exact:true}).isVisible());
   }
   assert.ok(await pa.evaluate(()=>[...$('hand').children].every(c=>
     c.classList.contains('isTrump')===(c.dataset.card.split(':')[0]===state.trump))));
   assert.ok(await pa.locator('#casinoExposed .isTrump').isVisible());
+  await pa.locator('#gameMenu').click();
   await pa.getByRole('button',{name:'Boletim de resultados'}).click();
   assert.ok(await pa.locator('#scoreSheet').isVisible());
   assert.match(await pa.locator('#sheetEmpty').innerText(),/Ainda/);
   await pa.locator('#closeSheet').click();
   await pa.waitForFunction(()=>document.activeElement===$('showSheet'));
   await pa.getByRole('button',{name:'Mostrar controlos'}).click();
-  assert.ok(await pa.locator('#leave').isVisible());
+  assert.ok(await pa.locator('#leave').isHidden());
   console.log('Mesa, controlos, foco do boletim e trunfos de 320 a 1280 px: OK');
   const turn=await pa.evaluate(()=>state.turn===state.seat);
   const current=turn?pa:pb;
@@ -222,8 +271,18 @@ const {chromium}=require('playwright');
    assert.equal(await p.locator('#callStatus').textContent(),'');
   }
   console.log('Som alternativo e aviso único ao terminar e jogar: OK');
+  // Exercise Android's incoming output using a real WebRTC track, not a mock track.
+  await pa.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Android'}));
   await pb.locator('#callVideo').click();
   await pa.getByRole('button',{name:'Aceitar videochamada'}).click();
+  await pa.waitForFunction(()=>{
+   if(!window.meter||meter.context.state!=='running'||!$('remoteAudio').paused)return false;
+   const samples=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(samples);
+   return samples.some(v=>Math.abs(v)>.001);
+  },null,{timeout:16000});
+  console.log('Sinal de áudio na saída Web Audio ao atender: OK');
+  await pa.locator('#repairCallSound').click();
+  await pa.waitForFunction(()=>meter.context.state==='closed');
   await checkMedia(true);
   await pa.locator('#callEnd').click();
   await pb.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);

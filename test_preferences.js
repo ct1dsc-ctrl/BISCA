@@ -88,3 +88,41 @@ for(const [locale,title,card] of [
  assert.equal(boot(box.storage).get('language').value,locale);
 }
 console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone parado e sessão independente: OK.');
+
+// Passive hand information in backward traversal order, including a hand
+// without hearts. The actual card container must only contain cards.
+{
+ const box=boot(),html=fs.readFileSync('index.html','utf8');
+ const block=html.slice(html.indexOf('id="handHint"'),html.indexOf('id="namesAccessible"'));
+ const ids=Array.from(block.matchAll(/id="([^"]+)"/g),m=>m[1]).reverse();
+ assert.deepEqual(ids,['hand','handTurn','handOpponent','handTrump','handHint']);
+ assert.match(block,/<div id="hand" class="cards"><\/div>/);
+ for(const id of ids.slice(1,4)){
+  const tag=block.match(new RegExp('<p id="'+id+'"[^>]*>'))[0];
+  assert.ok(tag.includes('visually-hidden')&&tag.includes('tabindex="-1"')&&!tag.includes('aria-live'));
+ }
+ const read=()=>ids.slice(1,4).map(box.get).filter(e=>!e.hidden).map(e=>e.textContent);
+ const refresh=()=>box.run('updateHandReading(state)');
+ const turn=box.get('turn'),trump=box.get('trump');
+ box.run("state={phase:'play',hand:['ouros:2'],trump:'paus',exposed:'paus:7'}");
+ turn.textContent='É a vez do adversário.';trump.textContent=box.run('trumpText()');
+ refresh();
+ assert.deepEqual(read(),[turn.textContent,trump.textContent]);
+ const other='Última carta do adversário: ás de ouros.';
+ box.run("lastOpponentCard='ouros:A';lastOpponentLine.textContent='"+other+"'");
+ turn.textContent='É a tua vez de jogar.';refresh();
+ assert.deepEqual(read(),[turn.textContent,other,trump.textContent]);
+ assert.equal(box.run('gameQueue.length'),0);
+ const node=box.get('handTurn');let writes=0,txt=node.textContent;
+ Object.defineProperty(node,'textContent',{get:()=>txt,set:v=>{writes++;txt=v;}});
+ refresh();assert.equal(writes,0,'Polling may not replace an unchanged reading target');
+ box.run("state.exposed=null");trump.textContent=box.run('trumpText()');
+ turn.textContent='Jogo em pausa.';refresh();
+ assert.deepEqual(read(),['Jogo em pausa.',other,'Trunfo: paus.']);
+ box.run("state.phase='trick'");turn.textContent=' ';refresh();
+ assert.deepEqual(read(),[other,'Trunfo: paus.']);
+ box.run("state.phase='hand_end'");refresh();assert.deepEqual(read(),[]);
+ box.run("state.phase='play';lastOpponentCard=null");turn.textContent='É a tua vez de jogar.';refresh();
+ assert.deepEqual(read(),[turn.textContent,trump.textContent]);
+ console.log('Leitura junto à mão, sem repetição ou avisos extra: OK.');
+}

@@ -165,12 +165,16 @@
  const words=()=>labels[gameLanguage()]||labels['pt-PT'];
  const bar=$('tableBar'),toggle=$('expandTable'),open=$('showSheet'),sheet=$('scoreSheet');
  const peer=$('peerNotice'),shortcuts=$('callAudio').parentElement;
+ shortcuts.id='callShortcuts';
+ shortcuts.removeAttribute('style');
+ shortcuts.hidden=true;
+ document.querySelector('main > header').append(shortcuts);
  let wide=false,seenRoom=null,away=false,expiry,signature='';
  const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
  function caption(){
   const w=words();
   write(toggle,w[wide?1:0]);
-  toggle.setAttribute('aria-expanded',String(!wide));
+  toggle.setAttribute('aria-pressed',String(wide));
   write(open,w[2]);open.setAttribute('aria-label',w[3]);
   write($('sheetTitle'),w[3]);write($('closeSheet'),tr('Voltar'));
  }
@@ -182,13 +186,8 @@
  toggle.onclick=()=>{
   layout(!wide);
   bar.scrollIntoView({block:'start',behavior:'instant'});
-  toggle.focus({preventScroll:true});
+  $('gameMenu').focus({preventScroll:true});
  };
- // Never hide confirmation, live announcements, pause requests or an active call.
- for(const el of [lastOpponentLine,lastOpponentButton,replayTrickButton,adviceButton,
-    autoLabel,autoHelp,$('audio').parentElement,$('voice').parentElement]){
-  el.classList.add('tableExtra');
- }
  const name=(s,i)=>i!==s.seat&&s.difficulty?tr('Adversário virtual'):
   s.profiles[i]?.name||tr(i===s.seat?'Tu':'Adversário');
  function renderSheet(s){
@@ -241,8 +240,7 @@
    if(sheet.open)sheet.close();
    layout(false);signature='';
   }
-  // Keep the original call buttons, including listeners and permission checks.
-  (visible?$('tableActions'):$('callPanel')).append(shortcuts);
+
  }
  document.addEventListener('bisca:state',e=>{
   const s=e.detail.current;
@@ -252,10 +250,10 @@
    shortcuts.hidden=$('callPanel').hidden;
    if(sheet.open)renderSheet(s);
    if(wide&&(!s.hand.length||s.phase==='match_end'))layout(false);
-  }else shortcuts.hidden=false;
+  }else shortcuts.hidden=true;
  });
  document.addEventListener('bisca:language',()=>{caption();if(sheet.open)renderSheet(state);});
- document.addEventListener('bisca:return-home',()=>{clearPeer();setBoard(false);shortcuts.hidden=false;});
+ document.addEventListener('bisca:return-home',()=>{clearPeer();setBoard(false);shortcuts.hidden=true;});
  // Keep a selected card raised while its confirmation is pending, including voice.
  const highlight=()=>{
   const selected=$('confirm').open||!autoConfirmation.hidden?pendingCard:null;
@@ -265,4 +263,56 @@
  observer.observe($('confirm'),{attributes:true,attributeFilter:['open']});
  observer.observe(autoConfirmation,{attributes:true,attributeFilter:['hidden']});
  caption();
+})();
+
+// A single disclosure keeps dormant controls out of the accessibility tree.
+// Move the original controls once so their listeners and saved choices survive.
+(()=>{
+ const menu=$('settingsMenu'),opener=$('gameMenu'),entry=$('gameEntry');
+ const tools=$('gameTools'),actions=$('tableActions'),pause=$('breakControls');
+ const options=document.createElement('div'),play=document.createElement('div');
+ options.id='gameOptions';options.hidden=true;play.id='playOptions';
+ const soundLabel=$('audio').parentElement,explanation=soundLabel.nextElementSibling;
+ const commands=$('voice').parentElement;
+ $('backgroundMusicGame').hidden=true;
+ options.append(tools,$('roomCode'),$('wakeStatus'),play);
+ play.append(actions,pause,$('voiceTitle'),commands,soundLabel,explanation,autoLabel,autoStatus,
+  autoHelp,$('voiceHelp'),$('tableQueries'),lastOpponentButton,replayTrickButton,adviceButton,
+  $('bySuit'),$('trickHistory'),$('handHint'));
+ menu.querySelector('h2').after(options);
+ const caption=()=>{opener.textContent=$('openMenu').textContent;};
+ caption();document.addEventListener('bisca:language',caption);
+ function close(restore=true){
+  menu.hidden=true;opener.setAttribute('aria-expanded','false');
+  $('privateFeedback').open=false;
+  if(restore)opener.focus();
+ }
+ opener.onclick=()=>{
+  if(!menu.hidden){close();return;}
+  menu.hidden=false;opener.setAttribute('aria-expanded','true');
+ };
+ const homeClose=$('closeMenu').onclick;
+ $('closeMenu').onclick=()=>entry.hidden?homeClose():close();
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!entry.hidden&&!menu.hidden&&!document.querySelector('dialog[open]')){
+   e.preventDefault();close();
+  }
+ });
+ for(const el of [$('callAudio'),$('callVideo'),$('expandTable'),$('leave'),$('voice'),$('offerBreak')]){
+  el.addEventListener('click',()=>close(el.id!=='leave'),true);
+ }
+ document.addEventListener('bisca:state',e=>{
+  const s=e.detail.current;
+  if(entry.hidden){
+   $('home').hidden=true;entry.hidden=false;options.hidden=false;close(false);
+  }
+  play.hidden=!Array.isArray(s.hand);
+  // A pause request or resumption is actionable directly on the table.
+  if(s.paused||s.proposal!=null){
+   if(pause.parentElement!==$('board'))$('turn').after(pause);
+  }else if(pause.parentElement!==play)actions.after(pause);
+ });
+ document.addEventListener('bisca:return-home',()=>{
+  close(false);entry.hidden=true;options.hidden=true;
+ });
 })();

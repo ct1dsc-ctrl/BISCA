@@ -106,11 +106,11 @@ document.addEventListener('bisca:state',event=>{
  if(!newlyMyTurn||!focusEnabled||lastTurnKey===key)return;
  lastTurnKey=key;
  setTimeout(()=>{
-  if(!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open]'))return;
+  if(lastTurnKey!==key||!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open]'))return;
   const hand=el('hand');
   const target=[...hand.querySelectorAll('[data-card]')].find(node=>node.getAttribute('aria-disabled')!=='true');
   if(target&&!hand.contains(document.activeElement))target.focus({preventScroll:false});
- },300);
+ },prior?.phase==='dice'?6000:300);
 });
 const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
 document.addEventListener('bisca:language',()=>{
@@ -126,9 +126,28 @@ document.addEventListener('bisca:language',()=>{
  el('helpBack').textContent=menuHelpBack.textContent=el('closeMenu').textContent;
  el('help').append(menuHelpBack);
 });
+document.addEventListener('bisca:language',()=>{el('manualTitle').textContent=el('codeLabel').textContent;});
 translate();
 const invite=new URL(location.href).searchParams.get('mesa');
-if(invite){el('home').hidden=true;el('lobby').hidden=false;}
+if(invite){
+ // A shared link already specifies the table. Preserve manual entry elsewhere.
+ const exitInvite=()=>{
+  if(!document.body.classList.contains('viaInvite'))return;
+  document.body.classList.remove('viaInvite');
+  el('manualJoin').append(el('joinForm'));
+  el('error').textContent='';
+  el('code').type='text';el('code').value='';
+  history.replaceState(null,'',location.pathname);
+ };
+ document.body.classList.add('viaInvite');
+ el('home').hidden=true;el('lobby').hidden=false;
+ el('code').type='hidden';
+ el('manualJoin').before(el('joinForm'));
+ el('backHome').addEventListener('click',exitInvite,{once:true});
+ document.addEventListener('bisca:state',exitInvite,{once:true});
+ document.addEventListener('bisca:return-home',exitInvite,{once:true});
+ if(!session)el('joinButton').focus();
+}
 try{if(localStorage.getItem('bisca-session'))el('home').hidden=true}catch{}
 document.addEventListener('bisca:return-home',home);
 // Do not claim voice gameplay is translated: the recognizer and card announcements remain pt-PT.
