@@ -439,7 +439,101 @@ async function request(action,extra={},auth=session){
   return (await response.json()).call;
  }finally{clearTimeout(timer)}
 }
+// Local check, requested by the person using this microphone. No recording,
+// playback, server upload or remote control of the microphone.
+const checkMic=document.createElement('button'),restartMic=document.createElement('button');
+const micNote=document.createElement('span');
+checkMic.id='checkMic';restartMic.id='restartMic';micNote.id='micNotice';
+checkMic.type=restartMic.type='button';
+micNote.setAttribute('role','status');micNote.setAttribute('aria-atomic','true');
+$('callMic').after(checkMic,restartMic,micNote);
+let micSender=null,micJob=null,probe=null;
+function stopMicCheck(){
+ const old=probe;probe=null;
+ if(old){
+  clearInterval(old.interval);clearTimeout(old.timer);
+  try{old.source?.disconnect();}catch{}
+  old.ctx?.close().catch(()=>{});
+ }
+ micNote.textContent='';
+}
+function cancelMicJob(){
+ stopMicCheck();
+ micJob?.track?.stop();
+ micJob=null;restartMic.disabled=false;
+}
+function testMic(){
+ const track=stream?.getAudioTracks()[0],pc=peer;
+ if(!pc||!mode||!track?.enabled||micJob)return;
+ stopMicCheck();
+ const job=probe={};
+ micNote.textContent=tr('Fala agora durante três segundos.');
+ const read=async()=>{
+  try{
+   const reports=await pc.getStats();
+   return [...reports.values()].find(s=>s.type==='media-source'&&s.kind==='audio'&&
+    (!s.trackIdentifier||s.trackIdentifier===track.id));
+  }catch{}
+ };
+ const first=read();
+ try{
+  const ctx=job.ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const meter=ctx.createAnalyser();meter.fftSize=2048;
+  job.source=ctx.createMediaStreamSource(new MediaStream([track]));
+  job.source.connect(meter);
+  const samples=new Float32Array(meter.fftSize);
+  ctx.resume().catch(()=>{});
+  job.interval=setInterval(()=>{
+   if(probe!==job||ctx.state!=='running')return;
+   meter.getFloatTimeDomainData(samples);
+   let power=0;
+   for(const v of samples)power+=v*v;
+   if(power>samples.length*minPower)job.signal=true;
+   job.readings=(job.readings||0)+1;
+  },45);
+ }catch{}
+ job.timer=setTimeout(async()=>{
+  const [a,b]=await Promise.race([Promise.all([first,read()]),new Promise(resolve=>setTimeout(()=>resolve([]),500))]);
+  if(probe!==job||pc!==peer)return;
+  stopMicCheck();
+  if(!track.enabled)return;
+  const energy=a&&b&&a.id===b.id?b.totalAudioEnergy-a.totalAudioEnergy:NaN;
+  const sound=job.signal||energy>3*minPower;
+  const known=Number.isFinite(energy)||job.readings>=20||track.muted||track.readyState==='ended';
+  micNote.textContent=tr(sound?'O microfone captou som.':known?'Não foi detetado som no microfone. Tenta reiniciar o microfone.':'Não foi possível verificar o microfone.');
+ },3000);
+}
+checkMic.onclick=testMic;
+restartMic.onclick=async()=>{
+ const pc=peer,media=stream,sender=micSender,old=media?.getAudioTracks()[0];
+ if(!pc||!mode||!old?.enabled||!sender?.replaceTrack||micJob)return;
+ stopMicCheck();
+ const job=micJob={};
+ restartMic.disabled=true;
+ const current=()=>micJob===job&&peer===pc&&stream===media&&mode;
+ let fresh;
+ try{
+  const input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  fresh=job.track=input.getAudioTracks()[0];
+  if(!current()||!old.enabled)return;
+  if(!fresh||fresh.readyState!=='live')throw Error();
+  fresh.enabled=false;
+  await sender.replaceTrack(fresh);
+  if(!current())return;
+  media.removeTrack(old);media.addTrack(fresh);
+  fresh.enabled=old.enabled;
+  old.stop();fresh=null;
+  micJob=null;restartMic.disabled=false;updateButtons();
+  testMic();
+ }catch{
+  if(current())micNote.textContent=tr('Não foi possível reiniciar o microfone.');
+ }finally{
+  fresh?.stop();
+  if(current()){micJob=null;restartMic.disabled=false;updateButtons();}
+ }
+};
 function closePeer(){
+ cancelMicJob();micSender=null;
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
  pending=[];cameraSender=null;offered=false;resetVoice();checkedPeer=checkedTrack=null;resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
 }
@@ -447,6 +541,8 @@ function updateButtons(){
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
  $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
  $('callEnd').hidden=!mode&&!joining;
+ checkMic.hidden=restartMic.hidden=!mode||!micSender?.replaceTrack;
+ checkMic.disabled=restartMic.disabled=!!micJob||!stream?.getAudioTracks().some(t=>t.enabled);
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
  $('callListen').hidden=!mode;
  repair.hidden=!mode||silenced()||!voice.srcObject?.getAudioTracks().length;
@@ -482,9 +578,12 @@ async function start(which,accept_epoch=null){
  clearEndNotice();joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
  try{
   incomingAndroid=accept_epoch!==null&&android();
-  window.biscaCallActive=true;stopVoice();prepareVoice();
+  window.biscaCallActive=true;stopVoice();
+  // On outgoing iOS calls avoid starting a separate WAV player before capture.
+  const iosCaller=accept_epoch===null&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+  if(iosCaller){voice.autoplay=true;voice.muted=false;}else prepareVoice();
   // Only an explicit click starts the microphone/camera.
-  const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
+  const media=await navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
   stream=media;mode=which;
   if(mode==='video'){local.muted=true;local.srcObject=media;local.play().catch(()=>{});}
@@ -510,8 +609,10 @@ function setupPeer(){
  for(const t of stream.getTracks()){
   const sender=pc.addTrack(t,stream);
   if(t.kind==='video')cameraSender=sender;
+  if(t.kind==='audio')micSender=sender;
  }
  pc.onicecandidate=e=>{if(e.candidate&&peer===pc)sendSignal({type:'candidate',candidate:e.candidate.toJSON()});};
+ updateButtons();
  connectPhrases(pc);
  pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
@@ -579,6 +680,7 @@ async function poll(){
 function refreshCallLabels(){
  promptSound(blocked);
  repair.textContent=tr('Recuperar som da chamada');
+ checkMic.textContent=tr('Testar microfone');restartMic.textContent=tr('Reiniciar microfone');
  heading.textContent=tr('Frases traduzidas');
  phraseButtons.forEach((b,i)=>b.textContent=tr(phrases[i]));
  $('callAudio').textContent='☎';$('callAudio').setAttribute('aria-label',tr('Iniciar chamada de voz'));
@@ -596,7 +698,7 @@ document.addEventListener('bisca:language',refreshCallLabels);
 refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
-$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);for(const t of tracks)t.enabled=enabled;updateButtons();};
+$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);stopMicCheck();for(const t of tracks)t.enabled=enabled;updateButtons();};
 $('callListen').onclick=()=>{
  if(!silenced()){
   clearReception();stopAlternate(true);voice.muted=true;

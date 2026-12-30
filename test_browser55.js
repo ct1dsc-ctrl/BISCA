@@ -307,6 +307,44 @@ const {chromium}=require('playwright');
   await pb.locator('#callEnd').click();
   await pa.waitForFunction(()=>!window.biscaCallActive&&!$('callReception').textContent);
   console.log('Voz recebida com deteção de Samsung Internet: OK');
+  // Caller starts with an enabled but silent microphone. Replace only the
+  // audio sender during the call, then verify signal on both sides.
+  await pb.evaluate(()=>{
+   Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone Safari'});
+   window.getOriginal=navigator.mediaDevices.getUserMedia;
+   window.inputs=[];
+   navigator.mediaDevices.getUserMedia=async constraints=>{
+    const audio=new AudioContext(),output=audio.createMediaStreamDestination(),tone=audio.createOscillator();
+    const gain=audio.createGain();gain.gain.value=inputs.length?0.4:0;tone.connect(gain);gain.connect(output);
+    tone.start();await audio.resume();inputs.push({audio,track:output.stream.getAudioTracks()[0],constraints});
+    return output.stream;
+   };
+  });
+  await pb.locator('#callAudio').click();
+  await pa.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await pa.waitForFunction(()=>$('callReception').textContent.includes('silêncio'),null,{timeout:12000});
+  await pb.locator('#checkMic').click();
+  await pb.waitForFunction(()=>$('micNotice').textContent.includes('Não foi detetado'),null,{timeout:6000});
+  await pb.locator('#restartMic').click();
+  await pb.waitForFunction(()=>$('micNotice').textContent==='O microfone captou som.',null,{timeout:6000});
+  assert.ok(await pb.evaluate(()=>inputs.length===2&&inputs[0].constraints.audio===true&&inputs[0].track.readyState==='ended'&&inputs[1].track.enabled&&testPeer.getSenders().some(x=>x.track===inputs[1].track)));
+  await pa.waitForFunction(async()=>[...(await testPeer.getStats()).values()].some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.totalAudioEnergy>.01),null,{timeout:5000});
+  await pb.locator('#callMic').click();
+  assert.ok(await pb.locator('#restartMic').isDisabled());
+  await pb.locator('#callMic').click();
+  await pb.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw Error('denied');};});
+  await pb.locator('#restartMic').click();
+  await pb.waitForFunction(()=>$('micNotice').textContent.includes('Não foi possível reiniciar'));
+  assert.ok(await pb.evaluate(()=>inputs[1].track.enabled&&inputs[1].track.readyState==='live'));
+  await pb.locator('#callEnd').click();
+  await pa.waitForFunction(()=>!window.biscaCallActive);
+  assert.ok(await pb.evaluate(()=>inputs.every(x=>x.track.readyState==='ended')));
+  await pb.evaluate(()=>{
+   delete navigator.userAgent;
+   navigator.mediaDevices.getUserMedia=window.getOriginal;
+   return Promise.all(inputs.map(x=>x.audio.close()));
+  });
+  console.log('Microfone silencioso, substituição, som recebido, recusa e fim: OK');
   // Check real encoded silence, including residual decoder noise, then a
   // controlled test signal on the same connection after unmuting.
   await pb.evaluate(()=>{
