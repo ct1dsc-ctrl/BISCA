@@ -67,6 +67,13 @@ const {chromium}=require('playwright');
   }
   await b.locator('#callAudio').click();await a.getByRole('button',{name:'Aceitar chamada de voz'}).click();
   for(const p of [a,b])await p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada.'&&!$('remoteAudio').paused);
+  // Both mobile clients now start automatically. Explicitly return each
+  // direction to ordinary playback before testing the manual recovery UI.
+  await waitSound();
+  for(const p of [a,b])await p.getByRole('button',{name:'Voltar ao som normal'}).click();
+  await restored();
+  await a.waitForFunction(()=>$('callBackupSend').hidden);
+  await a.evaluate(()=>{window.initialOutput=window.output;});
   // Remove only the normal audio transmission from B to A. B's microphone
   // stays enabled. Confirm the normal RTP counter actually stops advancing.
   await b.evaluate(async()=>{
@@ -82,8 +89,9 @@ const {chromium}=require('playwright');
   await request();
   assert.equal(await b.locator('#callBackupRequest').getAttribute('role'),'status');
   assert.equal(await a.locator('#callBackupNotice').getAttribute('aria-live'),'polite');
-  assert.ok(await a.evaluate(()=>!window.output&&!$('remoteAudio').muted));
+  assert.ok(await a.evaluate(()=>window.output===window.initialOutput&&!$('remoteAudio').muted));
   await accept();await waitSound();
+  assert.ok(await a.evaluate(()=>window.output!==window.initialOutput));
   assert.ok(await a.evaluate(()=>$('remoteAudio').muted&&$('callListen').getAttribute('aria-pressed')==='false'));
   assert.ok(await b.evaluate(()=>!$('remoteAudio').muted&&!$('remoteAudio').paused&&inputs.length===1));
   assert.equal((await stats(a))[0],incoming[0]);

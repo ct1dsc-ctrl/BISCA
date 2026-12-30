@@ -195,14 +195,14 @@ async function checkReception(pc,track){
  receptionNote.textContent=tr(message);
 }
 function checkAnswer(pc){
- if(!incomingAndroid||pc!==peer||pc.connectionState!=='connected'||silenced()||backup?.listening)return;
+ if(!incomingAndroid||pc!==peer||pc.connectionState!=='connected'||silenced()||backup?.active)return;
  const track=voice.srcObject?.getAudioTracks()[0];
  if(checkedPeer===pc&&(!track||checkedTrack===track))return;
  checkedPeer=pc;checkedTrack=track;
  checkReception(pc,track);
 }
 repair.onclick=()=>{
- if(backup?.listening)backup.stopReceiving();
+ backup?.useNormal();
  const media=voice.srcObject,track=media?.getAudioTracks()[0];
  if(!mode||silenced()||track?.readyState!=='live')return;
  // This tap explicitly requests playback. Restore only the remote track
@@ -276,6 +276,7 @@ function playVoice(force=false){
 retry.onclick=()=>{stopAlternate();playVoice(true);};
 function resumeMedia(){
  if(!mode||!peer||document.hidden)return;
+ backup?.resumeAudio();
  if(alternate?.samsung&&voice.paused)voice.play().catch(()=>{});
  else playVoice();
  if(remote.srcObject&&remote.paused)remote.play().catch(()=>{});
@@ -326,7 +327,7 @@ function receiveTrack(pc,track){
 document.addEventListener('visibilitychange',resumeMedia);
 window.addEventListener('pageshow',resumeMedia);
 // Fixed phrases work without speech recognition or a translation service.
-// Only a selected phrase ID travels over the call's peer connection.
+// The reliable channel also carries a single audio capability marker.
 const phrases=['Consegues ouvir-me?','Ouço-te bem.','Não te ouço.','Podes repetir?','Um momento, por favor.','Boa jogada!','Obrigado!'];
 const quick=document.createElement('details'),heading=document.createElement('summary'),received=document.createElement('p');
 quick.hidden=true;quick.id='callPhrases';received.setAttribute('role','status');
@@ -351,10 +352,12 @@ function connectPhrases(pc){
  try{
   const c=pc.createDataChannel('bisca-phrases',{negotiated:true,id:4});
   channel=c;
-  c.onopen=()=>{if(channel===c)quick.hidden=false;};
+  c.onopen=()=>{if(channel===c){quick.hidden=false;backup?.control(c);}};
   c.onclose=()=>{if(channel===c)quick.hidden=true;};
   c.onmessage=({data})=>{
-   if(channel!==c||typeof data!=='string'||!/^\d$/.test(data)||!phrases[data])return;
+   if(channel!==c||typeof data!=='string')return;
+   if(!/^\d$/.test(data)){backup?.signal(data);return;}
+   if(!phrases[data])return;
    const now=Date.now();if(now-lastPhraseAt<900)return;
    lastPhraseAt=now;
    const text=tr('Adversário')+' — '+tr(phrases[data]);
@@ -476,8 +479,8 @@ function monitorMic(track){
  for(const event of ['mute','unmute','ended'])track.addEventListener(event,check);
  check();
 }
-// A requested backup is one-way. Keep both the normal sender and the
-// opposite direction intact. Only suppress normal playout on actual signal.
+// Each direction can switch independently. Keep the ordinary sender and
+// video alive, suppressing ordinary playout only on actual incoming signal.
 const backup=window.biscaBackupAudio?.({
  canListen:()=>!!mode&&peer?.connectionState==='connected'&&!silenced(),
  microphone:()=>mode&&micSender?.track===stream?.getAudioTracks()[0]?micSender?.track:null,
@@ -627,7 +630,8 @@ async function start(which,accept_epoch=null){
   incomingAndroid=accept_epoch!==null&&android();
   window.biscaCallActive=true;stopVoice();
   // On outgoing iOS calls avoid starting a separate WAV player before capture.
-  const iosCaller=accept_epoch===null&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const iosCaller=accept_epoch===null&&ios;
   if(iosCaller){
    // Finish any queued app speech before iOS starts capture. This does
    // not change the player's preferences or control the screen reader.
@@ -636,7 +640,9 @@ async function start(which,accept_epoch=null){
    voice.autoplay=true;voice.muted=false;
   }else prepareVoice();
   // Only an explicit click starts the microphone/camera.
-  const media=await navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
+  const capture=navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
+  if(ios||android())backup?.prepare();
+  const media=await capture;
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
   stream=media;mode=which;monitorMic(media.getAudioTracks()[0]);
   if(mode==='video'){local.muted=true;local.srcObject=media;local.play().catch(()=>{});}
@@ -671,7 +677,7 @@ function setupPeer(){
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
   backup?.update();
-  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();checkAnswer(pc);}
+  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();backup?.connected();checkAnswer(pc);}
   else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
   else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
  };
@@ -760,6 +766,7 @@ $('callListen').onclick=()=>{
  }else{
   voice.muted=false;prepareCallOutput();if(!incomingAndroid)useCallOutput();playVoice(true);
   if(incomingAndroid)checkReception(peer,voice.srcObject?.getAudioTracks()[0]);
+  backup?.resumeListening();
  }
  updateButtons();};
 $('callCam').onclick=async()=>{

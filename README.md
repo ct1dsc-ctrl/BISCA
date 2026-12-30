@@ -60,13 +60,15 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 
 
-### Experimental — som num só sentido (30/12/2026)
+### Experimental — som automático nas chamadas entre telemóveis (30/12/2026)
 
-Se só um dos jogadores ouve o outro, quem está sem som pode escolher **Ouvir por outra via** durante a chamada. O outro jogador tem 45 segundos para escolher **Enviar voz por outra via** e falar. A ligação habitual mantém-se até chegar sinal pela nova via. Se também chegar silêncio, o jogador que está a falar pode usar **Reiniciar microfone**. Os avisos são lidos pelo leitor de ecrã.
+Nos dois telemóveis, atualiza a página antes de entrar na mesa. Um jogador escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Os navegadores Android e iOS compatíveis preparam a via de voz adicional nesses dois toques. Pode ser necessário autorizar o microfone e, na videochamada, a câmara.
 
-A voz segue diretamente entre os dois jogadores pelo canal de dados da mesma ligação WebRTC. O envio reutiliza o microfone já partilhado e requer confirmação local. A via adicional usa cerca de 1,9 MB por minuto de áudio, mais o tráfego de rede. Termina ao silenciar o microfone, parar o envio, silenciar a voz recebida, voltar ao som normal ou desligar. O outro sentido da conversa mantém o envio normal.
+Depois de estabelecida a chamada, o jogo usa o microfone já partilhado e a mesma ligação direta entre os jogadores. Cada telemóvel conserva a reprodução habitual até receber sinal de som pela via adicional. Só se ouve uma via de cada vez em cada sentido. O vídeo mantém a ligação habitual. A via adicional consome cerca de 1,9 MB por minuto em cada sentido, além do tráfego normal da chamada e dos cabeçalhos de rede.
 
-Com o servidor local na porta 8000, Playwright e Chromium, corre `node test_backup_audio.js`. O teste compara a atividade da via normal com o sinal medido à saída do Web Audio. Inclui interrupção num sentido, silêncio, troca de microfone e fim da chamada. Ainda é necessário validar a saída física nos dois telemóveis.
+**Silenciar microfone** interrompe os dois envios de voz. **Voltar ao som normal** e **Parar envio alternativo** permitem desativar a via adicional em cada sentido até ao fim da chamada. Se um navegador não suportar a ativação automática, a chamada habitual mantém-se. Para recuperar o som manualmente, quem não ouve pode escolher **Ouvir por outra via**. O outro jogador tem 45 segundos para escolher **Enviar voz por outra via**. Se o microfone deixou de captar, pode usar **Reiniciar microfone**.
+
+Para testar com Playwright e Chromium, inicia o servidor local na porta 8000 e executa `node test_auto_audio.js` e `node test_backup_audio.js`. Para repetir o primeiro teste com a identificação do Chrome no Android, usa `ANDROID_CHROME=1 node test_auto_audio.js`. O primeiro mede dois sinais distintos nas saídas Web Audio com voz e vídeo, alternando quem inicia a chamada. Também verifica interrupções, silêncio voluntário, regresso ao som normal e falha do processador de áudio. O segundo verifica os controlos manuais e a troca de microfone. A validação de Safari, Samsung Internet, TalkBack e dos altifalantes requer os telemóveis reais.
 
 ### Experimental — revisão da mesa e do som (22/12/2026)
 

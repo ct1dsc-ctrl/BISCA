@@ -6,8 +6,10 @@ class VoiceFrames extends AudioWorkletProcessor {
   super();
   this.phase=this.sum=this.count=this.offset=this.seq=0;
   this.frame=new Int16Array(322);
+  this.port.onmessage=({data})=>{if(data==='stop')this.done=true;};
  }
  process(inputs){
+  if(this.done)return false;
   // The output remains zero. Never play the local microphone.
   const input=inputs[0]?.[0];
   if(!input)return true;
