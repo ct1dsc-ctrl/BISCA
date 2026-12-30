@@ -54,7 +54,7 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   close(){this.closed=true;}
   async getStats(){
    reads++;if(stats==='unsupported')throw Error();
-   return new Map([[1,{type:'inbound-rtp',kind:'audio',id:'rx',packetsReceived:stats==='none'?5:reads*5,totalSamplesDuration:3*reads,totalAudioEnergy:stats==='sound'?reads:stats==='residual'?reads*3e-9:0}]]);
+   return new Map([[1,{type:'inbound-rtp',kind:'audio',id:'rx',packetsReceived:stats==='none'?5:reads*5,totalSamplesDuration:stats==='stalled-decoder'?0:3*reads,totalAudioEnergy:stats==='sound'?reads:stats==='residual'?reads*3e-9:0}]]);
   }
  }
  const window={RTCPeerConnection:Peer,addEventListener(){},AudioContext:failure==='unsupported'?undefined:Context};
@@ -152,6 +152,8 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   const f=fixture({stats});await f.connect('audio',true);
   assert.equal(await f.sample(),message);
  }
+ const decoder=fixture({stats:'stalled-decoder'});await decoder.connect('audio',true);
+ assert.equal(await decoder.sample(),'Não foi possível verificar a receção de som.');
  const late=fixture({missing:true});await late.connect('video',true);
  assert.equal(await late.sample(),'Não chegaram dados de áudio nos últimos três segundos.');
  late.lateTrack();assert.equal(await late.sample(),'O navegador recebeu som.');
@@ -161,6 +163,15 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   const f=fixture();await f.connect('audio',true);await f.get(action).onclick();
   assert.equal(await f.sample(),'');assert.equal(f.contexts[0].state,'closed');
  }
+ const interrupted=fixture({ua:'iPhone Safari'});await interrupted.connect();
+ interrupted.local.muted=true;interrupted.local.dispatchEvent(new Event('mute'));interrupted.expire();
+ assert.ok(interrupted.get('micNotice').textContent.includes('Reiniciar microfone'));
+ assert.deepEqual(interrupted.trace,['microphone']);
+ interrupted.local.muted=false;interrupted.local.dispatchEvent(new Event('unmute'));
+ assert.equal(interrupted.get('micNotice').textContent,'');
+ await interrupted.get('callEnd').onclick();
+ interrupted.local.dispatchEvent(new Event('mute'));interrupted.expire();
+ assert.equal(interrupted.get('micNotice').textContent,'');
  for(const ua of ['Android Chrome/143','iPhone Safari','Windows SamsungBrowser/31']){
   const f=fixture({ua});await f.connect();
   assert.equal(f.contexts.length,0);assert.ok(!f.get('remoteAudio').paused&&!f.get('remoteAudio').muted);

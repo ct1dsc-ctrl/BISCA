@@ -57,7 +57,7 @@ function prepareVoice(){
 let alternate=null;
 // A muted media element keeps the WebRTC receiver running. Only the graph
 // is audible in this mode. Its mute flag is not the player's mute choice.
-function silenced(){return voice.muted&&!alternate?.samsung;}
+function silenced(){return voice.muted&&!alternate?.samsung&&!backup?.active;}
 function stopAlternate(keepMuted=false){
  discardPrepared();
  const old=alternate;alternate=null;
@@ -89,7 +89,7 @@ function checkIncomingOutput(route,pc){
    let power=0;
    for(const v of levels)power+=v*v;
    if(power>levels.length*minPower){
-    route.signal=true;flow=misses=0;first=null;
+    route.signalAt=Date.now();flow=misses=0;first=null;
    }
    if(ticks%5===1){
     const stats=await pc.getStats();
@@ -162,7 +162,7 @@ function clearReception(){
 }
 async function checkReception(pc,track){
  clearReception();
- const id=receptionId,initialTime=voice.currentTime;
+ const id=receptionId,initialTime=voice.currentTime,startedAt=Date.now();
  const current=()=>id===receptionId&&pc===peer&&mode&&!silenced()&&
   voice.srcObject?.getAudioTracks()[0]===track&&(!track||track.readyState==='live');
  const read=async()=>[...(await pc.getStats()).values()].find(s=>
@@ -190,20 +190,25 @@ async function checkReception(pc,track){
  if(blocked)return;
  let message='Não foi possível verificar a receção de som.';
  if(!track||packets===0||(track.muted&&!last&&statsAvailable))message='Não chegaram dados de áudio nos últimos três segundos.';
- else if(alternate?.signal||energy>floor)message='O navegador recebeu som.';
- else if(packets>0&&energy>=0&&energy<=floor)message='Chegaram dados de áudio, mas só houve silêncio.';
+ else if(alternate?.signalAt>=startedAt||energy>floor)message='O navegador recebeu som.';
+ else if(packets>0&&duration>0&&energy>=0&&energy<=floor)message='Chegaram dados de áudio, mas só houve silêncio.';
  receptionNote.textContent=tr(message);
 }
 function checkAnswer(pc){
- if(!incomingAndroid||pc!==peer||pc.connectionState!=='connected'||silenced())return;
+ if(!incomingAndroid||pc!==peer||pc.connectionState!=='connected'||silenced()||backup?.listening)return;
  const track=voice.srcObject?.getAudioTracks()[0];
  if(checkedPeer===pc&&(!track||checkedTrack===track))return;
  checkedPeer=pc;checkedTrack=track;
  checkReception(pc,track);
 }
 repair.onclick=()=>{
+ if(backup?.listening)backup.stopReceiving();
  const media=voice.srcObject,track=media?.getAudioTracks()[0];
  if(!mode||silenced()||track?.readyState!=='live')return;
+ // This tap explicitly requests playback. Restore only the remote track
+ // and element. Never change device volume or the local microphone.
+ if(!track.enabled)track.enabled=true;
+ if(voice.volume===0)voice.volume=1;
  if(samsungAudio||incomingAndroid)checkReception(peer,track);
  if(alternate){stopAlternate();playVoice(true);return;}
  if(incomingAndroid||samsungAudio){
@@ -240,7 +245,7 @@ function promptSound(value){
  if(soundNote.textContent!==message)soundNote.textContent=message;
 }
 function resetVoice(){
- clearReception();
+ backup?.stopReceiving(false);clearReception();
  stopAlternate(true);voice.autoplay=false;voice.removeAttribute('src');
  ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);voice.onpause=voice.onplaying=null;
  voice.pause();voice.srcObject=null;voice.muted=false;promptSound(false);
@@ -284,7 +289,7 @@ function receiveTrack(pc,track){
   resumeMedia();
  };
  if(audio){
-  if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareCallOutput();}
+  if(voice.srcObject){backup?.stopReceiving();clearReception();stopTranslation();stopAlternate();prepareCallOutput();}
   voice.autoplay=incomingAndroid||!prepared;
   voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
   // A mobile browser may suspend playback during a call. Try once, then
@@ -448,6 +453,46 @@ checkMic.type=restartMic.type='button';
 micNote.setAttribute('role','status');micNote.setAttribute('aria-atomic','true');
 $('callMic').after(checkMic,restartMic,micNote);
 let micSender=null,micJob=null,probe=null;
+const interruptedMic='O navegador interrompeu o microfone. Usa «Reiniciar microfone».';
+const interrupted=t=>t?.enabled&&(t.muted||t.readyState==='ended');
+// An open sender can still be sending silence after a phone interruption.
+// Report persistent loss of capture locally. Never acquire the mic from an event.
+let micTimer;
+function monitorMic(track){
+ clearTimeout(micTimer);
+ if(!track)return;
+ const current=()=>mode&&track===stream?.getAudioTracks()[0];
+ const check=()=>{
+  if(!current())return;
+  clearTimeout(micTimer);
+  if(!interrupted(track)){
+   if(micNote.textContent===tr(interruptedMic))micNote.textContent='';
+   return;
+  }
+  micTimer=setTimeout(()=>{
+   if(current()&&interrupted(track)&&!probe&&!micJob)micNote.textContent=tr(interruptedMic);
+  },1500);
+ };
+ for(const event of ['mute','unmute','ended'])track.addEventListener(event,check);
+ check();
+}
+// A requested backup is one-way. Keep both the normal sender and the
+// opposite direction intact. Only suppress normal playout on actual signal.
+const backup=window.biscaBackupAudio?.({
+ canListen:()=>!!mode&&peer?.connectionState==='connected'&&!silenced(),
+ microphone:()=>mode&&micSender?.track===stream?.getAudioTracks()[0]?micSender?.track:null,
+ clearNotice:clearReception,
+ activate(){
+  clearReception();stopAlternate(true);
+  ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);
+  voice.muted=true;voice.autoplay=true;promptSound(false);
+  if(voice.paused)voice.play().catch(()=>{});
+  updateButtons();
+ },
+ restore(){
+  voice.muted=false;playVoice(true);updateButtons();
+ }
+});
 function stopMicCheck(){
  const old=probe;probe=null;
  if(old){
@@ -500,7 +545,7 @@ function testMic(){
   const energy=a&&b&&a.id===b.id?b.totalAudioEnergy-a.totalAudioEnergy:NaN;
   const sound=job.signal||energy>3*minPower;
   const known=Number.isFinite(energy)||job.readings>=20||track.muted||track.readyState==='ended';
-  micNote.textContent=tr(sound?'O microfone captou som.':known?'Não foi detetado som no microfone. Tenta reiniciar o microfone.':'Não foi possível verificar o microfone.');
+  micNote.textContent=tr(interrupted(track)?interruptedMic:sound?'O microfone captou som.':known?'Não foi detetado som no microfone. Tenta reiniciar o microfone.':'Não foi possível verificar o microfone.');
  },3000);
 }
 checkMic.onclick=testMic;
@@ -521,7 +566,7 @@ restartMic.onclick=async()=>{
   await sender.replaceTrack(fresh);
   if(!current())return;
   media.removeTrack(old);media.addTrack(fresh);
-  fresh.enabled=old.enabled;
+  fresh.enabled=old.enabled;monitorMic(fresh);backup?.changedMic();
   old.stop();fresh=null;
   micJob=null;restartMic.disabled=false;updateButtons();
   testMic();
@@ -533,11 +578,12 @@ restartMic.onclick=async()=>{
  }
 };
 function closePeer(){
- cancelMicJob();micSender=null;
+ backup?.reset();cancelMicJob();micSender=null;
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
  pending=[];cameraSender=null;offered=false;resetVoice();checkedPeer=checkedTrack=null;resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
 }
 function updateButtons(){
+ backup?.update();
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
  $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
  $('callEnd').hidden=!mode&&!joining;
@@ -545,7 +591,7 @@ function updateButtons(){
  checkMic.disabled=restartMic.disabled=!!micJob||!stream?.getAudioTracks().some(t=>t.enabled);
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
  $('callListen').hidden=!mode;
- repair.hidden=!mode||silenced()||!voice.srcObject?.getAudioTracks().length;
+ repair.hidden=!mode||silenced()||backup?.active||!voice.srcObject?.getAudioTracks().length;
  $('callMedia').hidden=mode!=='video';
  $('localVideo').hidden=mode!=='video';
  $('callMic').textContent=tr(stream?.getAudioTracks().some(t=>t.enabled)?'Silenciar microfone':'Ativar microfone');
@@ -564,6 +610,7 @@ function stopTranslation(){
  translationButton.textContent=tr('Ativar tradução');translationNote.hidden=true;translationTranscript.hidden=true;translationTranscript.textContent='';
 }
 function release(){
+ clearTimeout(micTimer);
  clearEndNotice();showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
  if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
  local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
@@ -581,11 +628,17 @@ async function start(which,accept_epoch=null){
   window.biscaCallActive=true;stopVoice();
   // On outgoing iOS calls avoid starting a separate WAV player before capture.
   const iosCaller=accept_epoch===null&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
-  if(iosCaller){voice.autoplay=true;voice.muted=false;}else prepareVoice();
+  if(iosCaller){
+   // Finish any queued app speech before iOS starts capture. This does
+   // not change the player's preferences or control the screen reader.
+   const speech=window.speechSynthesis;
+   if(speech?.speaking||speech?.pending)speech.cancel();
+   voice.autoplay=true;voice.muted=false;
+  }else prepareVoice();
   // Only an explicit click starts the microphone/camera.
   const media=await navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
-  stream=media;mode=which;
+  stream=media;mode=which;monitorMic(media.getAudioTracks()[0]);
   if(mode==='video'){local.muted=true;local.srcObject=media;local.play().catch(()=>{});}
   status('À espera de aceitação do adversário.');
   const result=await request('call_join',{mode,accept_epoch},auth);
@@ -613,10 +666,11 @@ function setupPeer(){
  }
  pc.onicecandidate=e=>{if(e.candidate&&peer===pc)sendSignal({type:'candidate',candidate:e.candidate.toJSON()});};
  updateButtons();
- connectPhrases(pc);
+ connectPhrases(pc);backup?.connect(pc);
  pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
+  backup?.update();
   if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();checkAnswer(pc);}
   else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
   else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
@@ -698,10 +752,10 @@ document.addEventListener('bisca:language',refreshCallLabels);
 refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
-$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);stopMicCheck();for(const t of tracks)t.enabled=enabled;updateButtons();};
+$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);stopMicCheck();for(const t of tracks)t.enabled=enabled;backup?.changedMic();updateButtons();};
 $('callListen').onclick=()=>{
  if(!silenced()){
-  clearReception();stopAlternate(true);voice.muted=true;
+  backup?.stopReceiving(false);clearReception();stopAlternate(true);voice.muted=true;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);
  }else{
   voice.muted=false;prepareCallOutput();if(!incomingAndroid)useCallOutput();playVoice(true);

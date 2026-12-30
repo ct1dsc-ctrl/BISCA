@@ -448,6 +448,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         files={'/review58.js':('review58.js','text/javascript; charset=utf-8'),'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
+        for script in ('callBackup.js','voiceFrames.js'):
+            files['/'+script]=(script,'text/javascript; charset=utf-8')
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
         elif path=='/feedback-config':

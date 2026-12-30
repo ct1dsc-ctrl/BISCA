@@ -60,6 +60,14 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 
 
+### Experimental — som num só sentido (30/12/2026)
+
+Se só um dos jogadores ouve o outro, quem está sem som pode escolher **Ouvir por outra via** durante a chamada. O outro jogador tem 45 segundos para escolher **Enviar voz por outra via** e falar. A ligação habitual mantém-se até chegar sinal pela nova via. Se também chegar silêncio, o jogador que está a falar pode usar **Reiniciar microfone**. Os avisos são lidos pelo leitor de ecrã.
+
+A voz segue diretamente entre os dois jogadores pelo canal de dados da mesma ligação WebRTC. O envio reutiliza o microfone já partilhado e requer confirmação local. A via adicional usa cerca de 1,9 MB por minuto de áudio, mais o tráfego de rede. Termina ao silenciar o microfone, parar o envio, silenciar a voz recebida, voltar ao som normal ou desligar. O outro sentido da conversa mantém o envio normal.
+
+Com o servidor local na porta 8000, Playwright e Chromium, corre `node test_backup_audio.js`. O teste compara a atividade da via normal com o sinal medido à saída do Web Audio. Inclui interrupção num sentido, silêncio, troca de microfone e fim da chamada. Ainda é necessário validar a saída física nos dois telemóveis.
+
 ### Experimental — revisão da mesa e do som (22/12/2026)
 
 - Mesa em relevo, sombras, mão própria dentro da mesa e cartas adversárias viradas para baixo. Monte e carta exposta de trunfo visíveis até se esgotarem.
