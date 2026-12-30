@@ -5,18 +5,18 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs');
 const code=fs.readFileSync('call55.js','utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure='',stats='sound',graph='normal'}={}){
+function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure='',stats='sound',graph='normal',ringtone=false,missing=false}={}){
  const nodes=new Map(),contexts=[],trace=[],timers=new Map(),events={};
- let peer,poll,seq=0,reads=0;
+ let peer,poll,seq=0,reads=0,invite;
  class El{
-  constructor(){this.style={};this.attrs={};this.children=[];this.paused=true;this.muted=false;this.readyState=3;this.classList={toggle(){}};}
+  constructor(){this.textContent='';this.style={};this.attrs={};this.children=[];this.paused=true;this.muted=false;this.currentTime=0;this.readyState=3;this.classList={toggle(){}};}
   set id(v){nodes.set(v,this);}
   append(...els){this.children.push(...els);}
   after(...els){this.afterNodes=els;}
   before(){} removeAttribute(k){delete this[k];}
   setAttribute(a,v){this.attrs[a]=v;}
   getAttribute(a){return this.attrs[a];}
-  play(){if(failure==='element')return Promise.reject(Error());this.paused=false;return Promise.resolve();}
+  play(){if(failure==='element'||(failure==='native'&&this.srcObject&&!this.muted&&!this.rejected&&(this.rejected=true)))return Promise.reject(Error());this.paused=false;return Promise.resolve();}
   pause(){this.paused=true;this.onpause?.();}
   focus(){} animate(){} contains(){return false;}
  }
@@ -36,8 +36,10 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
  class Context{
   constructor(){this.state='suspended';this.destination={};contexts.push(this);}
   resume(){trace.push('resume');if(failure==='resume')return Promise.reject(Error());if(failure==='pending')return new Promise(()=>{});this.state='running';return Promise.resolve();}
+  createOscillator(){return {frequency:{},connect(){},start(){},stop(){}};}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}
   createAnalyser(){
-   return {frequencyBinCount:8,getByteFrequencyData(levels){levels[0]=graph==='normal'?30:0;}};
+   return {getFloatTimeDomainData(levels){levels.fill(graph==='normal'?0.1:0);}};
   }
   createMediaStreamSource(stream){
    if(failure==='source')throw Error();
@@ -51,12 +53,13 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   addTrack(){}
   close(){this.closed=true;}
   async getStats(){
-   reads++;
-   return new Map([[1,{type:'inbound-rtp',kind:'audio',id:'rx',packetsReceived:stats==='none'?5:reads*5,totalAudioEnergy:stats==='sound'?reads:0}]]);
+   reads++;if(stats==='unsupported')throw Error();
+   return new Map([[1,{type:'inbound-rtp',kind:'audio',id:'rx',packetsReceived:stats==='none'?5:reads*5,totalSamplesDuration:3*reads,totalAudioEnergy:stats==='sound'?reads:stats==='residual'?reads*3e-9:0}]]);
   }
  }
  const window={RTCPeerConnection:Peer,addEventListener(){},AudioContext:failure==='unsupported'?undefined:Context};
  const navigator={userAgent:ua,userAgentData:{brands:brands.map(brand=>({brand}))},mediaDevices:{getUserMedia:async()=>{
+  if(ringtone)assert.equal(contexts[0].state,'closed');
   trace.push('microphone');if(failure==='permission')throw Error();return new MediaStream([local]);
  }}};
  const env={document,window,navigator,MediaStream,RTCPeerConnection:Peer,AbortController,btoa,tr:t=>t,stopVoice(){},
@@ -65,7 +68,7 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   requestAnimationFrame:f=>f(),matchMedia:()=>({matches:true}),
   fetch:async(_,opts)=>{
    const data=JSON.parse(opts.body);
-   if(data.action==='call_poll')return {ok:true,json:async()=>({call:{modes:['audio',null],epoch:1}})};
+   if(data.action==='call_poll')return {ok:true,json:async()=>({call:{modes:[invite,null],epoch:1}})};
    return {ok:true,json:async()=>({call:{modes:[data.mode,data.mode],messages:[],epoch:1}})};
   }};
  vm.runInNewContext(code,env);
@@ -74,11 +77,13 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   async connect(kind='audio',incoming=false){
    if(incoming){
     // Avoid creating a ringtone context in the test double while polling.
-    const C=window.AudioContext;window.AudioContext=undefined;await poll();window.AudioContext=C;
+    invite=kind;const C=window.AudioContext;if(!ringtone)window.AudioContext=undefined;await poll();window.AudioContext=C;
     document.body.children.find(e=>e.children?.length===3).children[1].onclick();
    }else await get(kind==='audio'?'callAudio':'callVideo').onclick();
-   await flush();peer?.ontrack({track:remote});await flush();
+   await flush();if(!missing)peer?.ontrack({track:remote});await flush();
+   if(peer){peer.connectionState='connected';peer.onconnectionstatechange();await flush();}
   },
+  lateTrack(){peer.ontrack({track:remote});},
   async probe(){
    for(let i=0;i<42;i++){
     const timer=[...timers].find(([,t])=>t.ms===200);
@@ -88,13 +93,14 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   },
   async sample(){
    await flush();
+   if(failure!=='stalled')get('remoteAudio').currentTime+=3;
    for(const [id,t] of timers)if(t.ms===3000){timers.delete(id);t.f();}
    await flush();return get('repairCallSound').afterNodes?.[0]?.textContent;
   }
  };
 }
 (async()=>{
- for(const [kind,incoming] of [['audio',true],['video',false],['audio',false]]){
+ for(const [kind,incoming] of [['video',false],['audio',false]]){
   const f=fixture();await f.connect(kind,incoming);
   const a=f.get('remoteAudio'),listen=f.get('callListen'),repair=f.get('repairCallSound'),ctx=f.contexts[0];
   assert.deepEqual(f.trace,['resume','microphone']);
@@ -105,13 +111,13 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   listen.onclick();assert.ok(f.contexts[1].connected&&!repair.hidden);
   repair.onclick();assert.ok(!a.muted&&!a.paused&&!f.contexts[1].connected);
   assert.equal(await f.sample(),'O navegador recebeu som.');
-  repair.onclick();await flush();assert.ok(a.paused&&f.contexts[2].connected);
+  repair.onclick();await flush();assert.ok(!a.paused&&a.muted&&f.contexts[2].connected);
   await f.get('callEnd').onclick();assert.ok(!a.srcObject&&f.contexts.every(c=>c.state==='closed'));
   assert.equal(await f.sample(),'');
   assert.equal(f.local.readyState,'ended');
  }
  for(const stats of ['sound','silent','none']){
-  const f=fixture({graph:'stalled',stats});await f.connect('audio',true);
+  const f=fixture({graph:'stalled',stats,failure:'native'});await f.connect('audio',true);
   const a=f.get('remoteAudio');
   assert.ok(a.muted&&!a.paused);
   await f.probe();
@@ -121,25 +127,45 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   assert.equal(f.local.enabled,true);
  }
  for(const action of ['callListen','callEnd','repairCallSound']){
-  const f=fixture({graph:'stalled'});await f.connect('audio',true);
+  const f=fixture({graph:'stalled',failure:'native'});await f.connect('audio',true);
   await f.get(action).onclick();await f.probe();
   assert.equal(f.contexts[0].state,'closed');
   if(action==='callListen')assert.ok(f.get('remoteAudio').muted);
   if(action==='callEnd')assert.ok(!f.get('remoteAudio').srcObject);
  }
  for(const ua of ['Android Chrome/143','Android SamsungBrowser/30.0']){
-  const f=fixture({ua});await f.connect('audio',true);
-  const a=f.get('remoteAudio');
-  assert.ok(!a.paused&&a.muted&&f.contexts[0].connected);
-  f.get('repairCallSound').onclick();await flush();
-  assert.ok(!a.paused&&!a.muted&&!f.contexts[0].connected);
-  assert.equal(await f.sample(),'O navegador recebeu som.');
+  for(const kind of ['audio','video']){
+   const f=fixture({ua,ringtone:true});await f.connect(kind,true);
+   const a=f.get('remoteAudio');
+   assert.ok(!a.paused&&!a.muted&&!f.contexts[1].connected);
+   assert.equal(await f.sample(),'O navegador recebeu som.');
+   assert.equal(f.contexts[1].state,'closed');
+   assert.equal(f.get('callReception').getAttribute('aria-live'),'polite');
+   f.get('repairCallSound').onclick();await flush();
+   assert.ok(!a.paused&&a.muted&&f.contexts[2].connected);
+   f.get('repairCallSound').onclick();await flush();
+   assert.ok(!a.paused&&!a.muted&&!f.contexts[2].connected);
+   assert.equal(await f.sample(),'O navegador recebeu som.');
+  }
+ }
+ for(const [stats,message] of [['none','Não chegaram dados de áudio nos últimos três segundos.'],['silent','Chegaram dados de áudio, mas só houve silêncio.'],['residual','Chegaram dados de áudio, mas só houve silêncio.'],['unsupported','Não foi possível verificar a receção de som.']]){
+  const f=fixture({stats});await f.connect('audio',true);
+  assert.equal(await f.sample(),message);
+ }
+ const late=fixture({missing:true});await late.connect('video',true);
+ assert.equal(await late.sample(),'Não chegaram dados de áudio nos últimos três segundos.');
+ late.lateTrack();assert.equal(await late.sample(),'O navegador recebeu som.');
+ const stalled=fixture({failure:'stalled'});await stalled.connect('audio',true);
+ await stalled.sample();assert.ok(stalled.contexts[0].connected&&stalled.get('remoteAudio').muted);
+ for(const action of ['callListen','callEnd']){
+  const f=fixture();await f.connect('audio',true);await f.get(action).onclick();
+  assert.equal(await f.sample(),'');assert.equal(f.contexts[0].state,'closed');
  }
  for(const ua of ['Android Chrome/143','iPhone Safari','Windows SamsungBrowser/31']){
   const f=fixture({ua});await f.connect();
   assert.equal(f.contexts.length,0);assert.ok(!f.get('remoteAudio').paused&&!f.get('remoteAudio').muted);
   f.get('repairCallSound').onclick();assert.ok(f.contexts[0].connected&&f.get('remoteAudio').paused);
-  assert.equal(await f.sample(),undefined);
+  assert.equal(await f.sample(),'');
  }
  for(const failure of ['resume','source','unsupported','permission']){
   const f=fixture({failure});await f.connect();

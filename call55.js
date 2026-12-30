@@ -22,8 +22,8 @@ let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 const repair=document.createElement('button');
 repair.type='button';repair.id='repairCallSound';repair.hidden=true;
 $('callListen').after(repair);
-// Keep the muted media element running in both directions. Only the
-// Web Audio output is audible until we explicitly switch back.
+// On Android answer through the unmuted media element. Prepare Web Audio
+// during the gesture as a fallback. Keep Samsung's outgoing route unchanged.
 const hints=navigator.userAgentData,ua=navigator.userAgent||'';
 const android=()=>hints?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
 const samsungAudio=android()&&
@@ -71,6 +71,7 @@ function stopAlternate(keepMuted=false){
 // A running AudioContext need not be rendering the incoming track. During
 // startup compare incoming packets and energy with the graph's signal.
 // Without a consumer even the receiver energy may stay at zero. No samples or measurements leave this page.
+const minPower=10**(-6.5);
 function checkIncomingOutput(route,pc){
  if(!incomingAndroid||!pc?.getStats||!route.ctx.createAnalyser)return;
  let meter,levels,timer,first,misses=0,flow=0,ticks=0;
@@ -84,8 +85,12 @@ function checkIncomingOutput(route,pc){
   if(!active())return;
   try{
    if(document.hidden||++ticks>40)return stop();
-   meter.getByteFrequencyData(levels);
-   if(levels.some(v=>v>0))return stop();
+   meter.getFloatTimeDomainData(levels);
+   let power=0;
+   for(const v of levels)power+=v*v;
+   if(power>levels.length*minPower){
+    route.signal=true;flow=misses=0;first=null;
+   }
    if(ticks%5===1){
     const stats=await pc.getStats();
     if(!active())return;
@@ -107,7 +112,7 @@ function checkIncomingOutput(route,pc){
  try{
   meter=route.ctx.createAnalyser();
   meter.fftSize=8192;
-  levels=new Uint8Array(meter.frequencyBinCount);
+  levels=new Float32Array(meter.fftSize);
   route.source.connect(meter);
   route.stopProbe=stop;
   timer=setTimeout(check,200);
@@ -142,46 +147,72 @@ function useCallOutput(){
   promptSound(false);
  }catch{stopAlternate();}
 }
-// Only after a deliberate repair tap. Compare two local counters, never
-// record samples or send diagnostics to the server.
-let receptionId=0,receptionNote=null;
+// Announce one local result on Android answer, or after explicit recovery.
+// Incoming energy is not proof of audible speaker output.
+let receptionId=0,checkedPeer=null,checkedTrack=null;
+const receptionNote=document.createElement('span');
+receptionNote.id='callReception';
+receptionNote.setAttribute('role','status');
+receptionNote.setAttribute('aria-live','polite');
+receptionNote.setAttribute('aria-atomic','true');
+repair.after(receptionNote);
 function clearReception(){
  ++receptionId;
- if(receptionNote)receptionNote.textContent='';
+ receptionNote.textContent='';
 }
 async function checkReception(pc,track){
  clearReception();
- const id=receptionId;
+ const id=receptionId,initialTime=voice.currentTime;
  const current=()=>id===receptionId&&pc===peer&&mode&&!silenced()&&
-  voice.srcObject?.getAudioTracks()[0]===track&&track.readyState==='live';
- if(!pc?.getStats)return;
- if(!receptionNote){
-  receptionNote=document.createElement('span');
-  receptionNote.setAttribute('role','status');
-  repair.after(receptionNote);
- }
+  voice.srcObject?.getAudioTracks()[0]===track&&(!track||track.readyState==='live');
  const read=async()=>[...(await pc.getStats()).values()].find(s=>
   s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
- try{
-  const first=await read();
-  if(!current())return;
-  await new Promise(resolve=>setTimeout(resolve,3000));
-  if(!current())return;
-  const last=await read();
-  if(!current()||blocked||!first||!last||last.id!==first.id)return;
-  if(last.totalAudioEnergy>first.totalAudioEnergy)
-   receptionNote.textContent=tr('O navegador recebeu som.');
-  else if(last.packetsReceived===first.packetsReceived&&Number.isFinite(last.packetsReceived))
-   receptionNote.textContent=tr('Não chegaram dados de áudio nos últimos três segundos.');
-  else if(last.packetsReceived>first.packetsReceived&&last.totalAudioEnergy===first.totalAudioEnergy&&Number.isFinite(last.totalAudioEnergy))
-   receptionNote.textContent=tr('Chegaram dados de áudio, mas só houve silêncio.');
- }catch{} // Statistics are optional and must never block sound recovery.
+ let first,last,statsAvailable=false;
+ try{first=await read();}catch{}
+ if(!current())return;
+ await new Promise(resolve=>setTimeout(resolve,3000));
+ if(!current())return;
+ try{last=await read();statsAvailable=true;}catch{}
+ if(!current())return;
+ const delta=key=>first&&last&&last.id===first.id?last[key]-first[key]:!first?last?.[key]:undefined;
+ const packets=delta('packetsReceived'),energy=delta('totalAudioEnergy'),duration=delta('totalSamplesDuration');
+ // Opus can decode digital silence with tiny nonzero energy. Ignore values
+ // below -65 dBFS RMS. This tests signal level, not speech intelligibility.
+ const floor=(duration>0?duration:3)*minPower;
+ if(!track)discardPrepared();
+ if(incomingAndroid&&track&&prepared&&!alternate){
+  // When the native clock stalls despite incoming data, use the backup once.
+  if(voice.paused||voice.readyState<2||(packets>0&&voice.currentTime===initialTime)){
+   useCallOutput();
+   if(!alternate)playVoice(true);
+  }else discardPrepared();
+ }
+ if(blocked)return;
+ let message='Não foi possível verificar a receção de som.';
+ if(!track||packets===0||(track.muted&&!last&&statsAvailable))message='Não chegaram dados de áudio nos últimos três segundos.';
+ else if(alternate?.signal||energy>floor)message='O navegador recebeu som.';
+ else if(packets>0&&energy>=0&&energy<=floor)message='Chegaram dados de áudio, mas só houve silêncio.';
+ receptionNote.textContent=tr(message);
+}
+function checkAnswer(pc){
+ if(!incomingAndroid||pc!==peer||pc.connectionState!=='connected'||silenced())return;
+ const track=voice.srcObject?.getAudioTracks()[0];
+ if(checkedPeer===pc&&(!track||checkedTrack===track))return;
+ checkedPeer=pc;checkedTrack=track;
+ checkReception(pc,track);
 }
 repair.onclick=()=>{
  const media=voice.srcObject,track=media?.getAudioTracks()[0];
  if(!mode||silenced()||track?.readyState!=='live')return;
  if(samsungAudio||incomingAndroid)checkReception(peer,track);
  if(alternate){stopAlternate();playVoice(true);return;}
+ if(incomingAndroid||samsungAudio){
+  // Pausing the element can stall remote decoding even as RTP arrives.
+  prepareCallOutput();useCallOutput();
+  if(!alternate)playVoice(true);
+  return;
+ }
+ discardPrepared();
  let ctx;
  try{
   ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -224,7 +255,11 @@ function playVoice(force=false){
  const seq=++audioAttempt;
  clearTimeout(playTimer);
  const valid=()=>seq===audioAttempt&&mode&&!voice.muted;
- const failed=()=>{if(valid())promptSound(true);};
+ const failed=()=>{
+  if(!valid())return;
+  if(incomingAndroid&&prepared)useCallOutput();
+  if(!alternate)promptSound(true);
+ };
  playTimer=setTimeout(()=>{if(voice.paused||voice.readyState<2)failed();},4000);
  try{
   Promise.resolve(voice.play()).then(()=>{
@@ -250,7 +285,7 @@ function receiveTrack(pc,track){
  };
  if(audio){
   if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareCallOutput();}
-  voice.autoplay=!prepared;
+  voice.autoplay=incomingAndroid||!prepared;
   voice.onplaying=()=>{if(current()){clearTimeout(playTimer);promptSound(false);}};
   // A mobile browser may suspend playback during a call. Try once, then
   // leave the accessible sound button available if a gesture is required.
@@ -269,14 +304,19 @@ function receiveTrack(pc,track){
   };
  }
  element.srcObject=new MediaStream([track]);
- if(audio)useCallOutput();
+ if(audio){
+  if(incomingAndroid)playVoice(true);
+  else useCallOutput();
+ }
  track.addEventListener('unmute',resume);
  track.addEventListener('ended',()=>{
   if(!current())return;
   if(audio){stopTranslation();resetVoice();}else remote.srcObject=null;
   updateButtons();
  });
- resume();updateButtons();
+ if(!audio||!incomingAndroid)resume();
+ updateButtons();
+ if(audio)checkAnswer(pc);
 }
 document.addEventListener('visibilitychange',resumeMedia);
 window.addEventListener('pageshow',resumeMedia);
@@ -327,7 +367,33 @@ function status(t){
  const priority=incoming?'assertive':'polite';
  if(el.getAttribute('aria-live')!==priority)el.setAttribute('aria-live',priority);
  el.textContent=out;
- if(incoming){try{navigator.vibrate?.([180,100,180]);}catch{}try{const C=window.AudioContext||window.webkitAudioContext;if(C){const a=new C();a.resume().then(()=>{for(const [i,hz] of [660,880,660].entries()){const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);}setTimeout(()=>a.close().catch(()=>{}),850);}).catch(()=>a.close().catch(()=>{}));}}catch{}}
+ if(incoming)ring();
+}
+let ringtone=null;
+function stopRing(){
+ const old=ringtone;ringtone=null;
+ if(!old)return;
+ clearTimeout(old.timer);
+ old.ctx.close().catch(()=>{});
+}
+function ring(){
+ stopRing();
+ try{navigator.vibrate?.([180,100,180]);}catch{}
+ const C=window.AudioContext||window.webkitAudioContext;
+ if(!C)return;
+ try{
+  const a=new C(),r=ringtone={ctx:a};
+  const finish=()=>{if(ringtone===r)stopRing();};
+  r.timer=setTimeout(finish,850);
+  a.resume().then(()=>{
+   if(ringtone!==r)return;
+   for(const [i,hz] of [660,880,660].entries()){
+    const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.19;
+    o.frequency.value=hz;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);
+    o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.16);
+   }
+  }).catch(finish);
+ }catch{stopRing();}
 }
 let incomingKey=null,ending=false,noticeTimer=null;
 function clearEndNotice(){
@@ -350,7 +416,7 @@ function restoreTableFocus(){
  turn.setAttribute('tabindex','-1');turn.focus({preventScroll:true});
 }
 function showIncoming(which,key){
- if(!which){incomingBox.hidden=true;incomingKey=null;return;}
+ if(!which){stopRing();incomingBox.hidden=true;incomingKey=null;return;}
  if(incomingKey===key)return;
  incomingKey=key;incomingIcon.textContent=which==='video'?'🎥':'☎';
  accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
@@ -375,7 +441,7 @@ async function request(action,extra={},auth=session){
 }
 function closePeer(){
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
- pending=[];cameraSender=null;offered=false;resetVoice();resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
+ pending=[];cameraSender=null;offered=false;resetVoice();checkedPeer=checkedTrack=null;resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
 }
 function updateButtons(){
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
@@ -450,7 +516,7 @@ function setupPeer(){
  pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
-  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();}
+  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();checkAnswer(pc);}
   else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
   else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
  };
@@ -536,7 +602,8 @@ $('callListen').onclick=()=>{
   clearReception();stopAlternate(true);voice.muted=true;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);
  }else{
-  voice.muted=false;prepareCallOutput();useCallOutput();playVoice(true);
+  voice.muted=false;prepareCallOutput();if(!incomingAndroid)useCallOutput();playVoice(true);
+  if(incomingAndroid)checkReception(peer,voice.srcObject?.getAudioTracks()[0]);
  }
  updateButtons();};
 $('callCam').onclick=async()=>{

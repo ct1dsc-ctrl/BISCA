@@ -275,15 +275,18 @@ const {chromium}=require('playwright');
   await pa.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Android'}));
   await pb.locator('#callVideo').click();
   await pa.getByRole('button',{name:'Aceitar videochamada'}).click();
+  await checkMedia(true);
+  await pa.waitForFunction(()=>$('callReception').textContent==='O navegador recebeu som.');
+  assert.equal(await pa.locator('#callReception').getAttribute('role'),'status');
+  await pa.evaluate(()=>{$('remoteVideo').pause();$('remoteAudio').pause();});
+  await pa.waitForFunction(()=>!$('remoteVideo').paused&&!$('remoteAudio').paused&&!$('remoteAudio').muted,null,{timeout:5000});
+  console.log('Receção direta, aviso acessível e retoma após pausa ao atender: OK');
+  await pa.locator('#repairCallSound').click();
   await pa.waitForFunction(()=>{
    if(!window.meter||meter.context.state!=='running'||$('remoteAudio').paused||!$('remoteAudio').muted)return false;
    const samples=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(samples);
    return samples.some(v=>Math.abs(v)>.001);
   },null,{timeout:16000});
-  await pa.waitForFunction(()=>$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
-  await pa.evaluate(()=>{$('remoteVideo').pause();$('remoteAudio').pause();});
-  await pa.waitForFunction(()=>!$('remoteVideo').paused&&!$('remoteAudio').paused&&$('remoteAudio').muted&&meter.context.state==='running',null,{timeout:5000});
-  console.log('Sinal de áudio, vídeo e recuperação após pausa ao atender: OK');
   await pa.locator('#repairCallSound').click();
   await pa.waitForFunction(()=>meter.context.state==='closed');
   await checkMedia(true);
@@ -294,8 +297,53 @@ const {chromium}=require('playwright');
   await checkMedia(false);
   await pa.locator('#callEnd').click();
   await pb.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
+  // Exercise an incoming voice-only call with Samsung browser detection.
+  await pa.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Android SamsungBrowser/30.0'}));
+  await pb.locator('#callAudio').click();
+  await pa.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await checkMedia(false);
+  await pa.waitForFunction(()=>$('callReception').textContent==='O navegador recebeu som.',null,{timeout:8000});
+  assert.equal(await pa.locator('#remoteAudio').evaluate(a=>a.muted||a.paused),false);
+  await pb.locator('#callEnd').click();
+  await pa.waitForFunction(()=>!window.biscaCallActive&&!$('callReception').textContent);
+  console.log('Voz recebida com deteção de Samsung Internet: OK');
+  // Check real encoded silence, including residual decoder noise, then a
+  // controlled test signal on the same connection after unmuting.
+  await pb.evaluate(()=>{
+   window.realMedia=navigator.mediaDevices.getUserMedia;
+   navigator.mediaDevices.getUserMedia=async()=>{
+    const audio=new AudioContext(), output=audio.createMediaStreamDestination(), tone=audio.createOscillator();
+    tone.connect(output);tone.start();await audio.resume();window.testAudio=audio;
+    return output.stream;
+   };
+  });
+  await pb.locator('#callAudio').click();
+  await pb.locator('#callMic').click();
+  await pa.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await pa.waitForFunction(()=>$('callReception').textContent.length,null,{timeout:16000});
+  console.log('Caller muted:',await pa.locator('#callReception').textContent());
+  assert.equal(await pa.locator('#callReception').textContent(),'Chegaram dados de áudio, mas só houve silêncio.');
+  await pb.locator('#callMic').click();
+  await pa.locator('#repairCallSound').click();
+  await pa.waitForFunction(()=>$('callReception').textContent==='O navegador recebeu som.',null,{timeout:10000});
+  await pa.waitForFunction(()=>{
+   const samples=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(samples);
+   return samples.some(v=>Math.abs(v)>.01);
+  },null,{timeout:5000});
+  await pb.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.realMedia;return testAudio.close();});
+  console.log('Caller unmuted + recovery: OK');
+  await pa.locator('#callEnd').click();
+  await pb.waitForFunction(()=>!window.biscaCallActive);
   // Simulate a silent Web Audio path while real RTP keeps delivering sound.
   await pa.evaluate(()=>{
+   const a=$('remoteAudio');
+   a.play=function(){
+    if(this.srcObject&&!this.muted){
+     delete this.play;
+     return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+    }
+    return HTMLMediaElement.prototype.play.call(this);
+   };
    const create=AudioContext.prototype.createMediaStreamSource;
    AudioContext.prototype.createMediaStreamSource=function(media){
     if(media===$('remoteAudio').srcObject)return this.createGain();
