@@ -22,8 +22,8 @@ let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 const repair=document.createElement('button');
 repair.type='button';repair.id='repairCallSound';repair.hidden=true;
 $('callListen').after(repair);
-// Preserve Samsung's outgoing route. On incoming Android calls use the
-// Web Audio graph alone, without a second playing HTML audio output.
+// Keep the muted media element running in both directions. Only the
+// Web Audio output is audible until we explicitly switch back.
 const hints=navigator.userAgentData,ua=navigator.userAgent||'';
 const android=()=>hints?.platform==='Android'||/Android/i.test(navigator.userAgent||'');
 const samsungAudio=android()&&
@@ -63,9 +63,55 @@ function stopAlternate(keepMuted=false){
  const old=alternate;alternate=null;
  if(!old)return;
  clearTimeout(old.startTimer);
+ old.stopProbe?.();
  old.source.disconnect();old.ctx.onstatechange=null;
  if(old.samsung&&!keepMuted)voice.muted=false;
  old.ctx.close().catch(()=>{});
+}
+// A running AudioContext need not be rendering the incoming track. During
+// startup compare incoming packets and energy with the graph's signal.
+// Without a consumer even the receiver energy may stay at zero. No samples or measurements leave this page.
+function checkIncomingOutput(route,pc){
+ if(!incomingAndroid||!pc?.getStats||!route.ctx.createAnalyser)return;
+ let meter,levels,timer,first,misses=0,flow=0,ticks=0;
+ const stop=()=>{
+  clearTimeout(timer);
+  try{route.source.disconnect(meter);}catch{}
+  route.stopProbe=null;
+ };
+ const active=()=>alternate===route&&route.stopProbe===stop&&peer===pc&&mode;
+ const check=async()=>{
+  if(!active())return;
+  try{
+   if(document.hidden||++ticks>40)return stop();
+   meter.getByteFrequencyData(levels);
+   if(levels.some(v=>v>0))return stop();
+   if(ticks%5===1){
+    const stats=await pc.getStats();
+    if(!active())return;
+    const rx=[...stats.values()].find(s=>s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
+    if(rx&&first&&rx.id===first.id&&rx.packetsReceived>first.packetsReceived){
+     flow++;
+     misses=rx.totalAudioEnergy>first.totalAudioEnergy?misses+1:0;
+     // Switch once after two seconds of lost sound or five seconds of
+     // continuous packets with no signal. Never override a user mute.
+     if(misses>=2||flow>=5){
+      stopAlternate();playVoice(true);return;
+     }
+    }else{flow=0;misses=0;}
+    first=rx;
+   }
+   timer=setTimeout(check,200);
+  }catch{stop();}
+ };
+ try{
+  meter=route.ctx.createAnalyser();
+  meter.fftSize=8192;
+  levels=new Uint8Array(meter.frequencyBinCount);
+  route.source.connect(meter);
+  route.stopProbe=stop;
+  timer=setTimeout(check,200);
+ }catch{if(meter)stop();}
 }
 function useCallOutput(){
  const ctx=prepared;
@@ -77,8 +123,7 @@ function useCallOutput(){
   const source=ctx.createMediaStreamSource(voice.srcObject);
   alternate={ctx,source,samsung:true};prepared=null;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);
-  voice.muted=true;voice.autoplay=!incomingAndroid;
-  if(incomingAndroid)voice.pause();
+  voice.muted=true;voice.autoplay=true;
   source.connect(ctx.destination);
   const fallback=()=>{
    if(alternate?.ctx!==ctx||ctx.state==='running')return;
@@ -92,7 +137,8 @@ function useCallOutput(){
    else if(started||ctx.state==='closed')fallback();
   };
   if(!started)alternate.startTimer=setTimeout(fallback,1500);
-  if(!incomingAndroid)voice.play().catch(()=>{});
+  voice.play().catch(()=>{});
+  checkIncomingOutput(alternate,peer);
   promptSound(false);
  }catch{stopAlternate();}
 }
@@ -188,14 +234,19 @@ function playVoice(force=false){
  }catch{failed();}
 }
 retry.onclick=()=>{stopAlternate();playVoice(true);};
+function resumeMedia(){
+ if(!mode||!peer||document.hidden)return;
+ if(alternate?.samsung&&voice.paused)voice.play().catch(()=>{});
+ else playVoice();
+ if(remote.srcObject&&remote.paused)remote.play().catch(()=>{});
+}
 function receiveTrack(pc,track){
  const audio=track.kind==='audio',element=audio?voice:remote;
  if(element.srcObject?.getTracks()[0]===track)return;
  const current=()=>peer===pc&&element.srcObject?.getTracks()[0]===track;
  const resume=()=>{
   if(!current())return;
-  if(audio)playVoice();
-  else remote.play().catch(()=>{});
+  resumeMedia();
  };
  if(audio){
   if(voice.srcObject){clearReception();stopTranslation();stopAlternate();prepareCallOutput();}
@@ -204,13 +255,19 @@ function receiveTrack(pc,track){
   // A mobile browser may suspend playback during a call. Try once, then
   // leave the accessible sound button available if a gesture is required.
   voice.onpause=()=>{
-   if(alternate||!current()||voice.muted||document.hidden||!voice.paused)return;
+   if(!current()||silenced()||document.hidden||!voice.paused)return;
    clearTimeout(resumeTimer);
    resumeTimer=setTimeout(()=>{
-    if(current()&&voice.paused&&!voice.muted&&!document.hidden)playVoice(true);
+    if(current()&&voice.paused&&!silenced())resumeMedia();
    },350);
   };
- }else remote.muted=true;
+ }else{
+  remote.muted=true;
+  remote.onpause=()=>{
+   if(current()&&!document.hidden&&remote.paused)
+    setTimeout(()=>{if(current())resumeMedia();},350);
+  };
+ }
  element.srcObject=new MediaStream([track]);
  if(audio)useCallOutput();
  track.addEventListener('unmute',resume);
@@ -221,8 +278,8 @@ function receiveTrack(pc,track){
  });
  resume();updateButtons();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)playVoice();});
-window.addEventListener('pageshow',()=>playVoice());
+document.addEventListener('visibilitychange',resumeMedia);
+window.addEventListener('pageshow',resumeMedia);
 // Fixed phrases work without speech recognition or a translation service.
 // Only a selected phrase ID travels over the call's peer connection.
 const phrases=['Consegues ouvir-me?','Ouço-te bem.','Não te ouço.','Podes repetir?','Um momento, por favor.','Boa jogada!','Obrigado!'];
@@ -318,7 +375,7 @@ async function request(action,extra={},auth=session){
 }
 function closePeer(){
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
- pending=[];cameraSender=null;offered=false;resetVoice();resetPhrases();remote.srcObject=null;stopTranslation();
+ pending=[];cameraSender=null;offered=false;resetVoice();resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
 }
 function updateButtons(){
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
@@ -393,7 +450,7 @@ function setupPeer(){
  pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
-  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');playVoice();}
+  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();}
   else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
   else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
  };

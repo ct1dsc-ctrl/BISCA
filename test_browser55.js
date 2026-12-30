@@ -276,11 +276,14 @@ const {chromium}=require('playwright');
   await pb.locator('#callVideo').click();
   await pa.getByRole('button',{name:'Aceitar videochamada'}).click();
   await pa.waitForFunction(()=>{
-   if(!window.meter||meter.context.state!=='running'||!$('remoteAudio').paused)return false;
+   if(!window.meter||meter.context.state!=='running'||$('remoteAudio').paused||!$('remoteAudio').muted)return false;
    const samples=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(samples);
    return samples.some(v=>Math.abs(v)>.001);
   },null,{timeout:16000});
-  console.log('Sinal de áudio na saída Web Audio ao atender: OK');
+  await pa.waitForFunction(()=>$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
+  await pa.evaluate(()=>{$('remoteVideo').pause();$('remoteAudio').pause();});
+  await pa.waitForFunction(()=>!$('remoteVideo').paused&&!$('remoteAudio').paused&&$('remoteAudio').muted&&meter.context.state==='running',null,{timeout:5000});
+  console.log('Sinal de áudio, vídeo e recuperação após pausa ao atender: OK');
   await pa.locator('#repairCallSound').click();
   await pa.waitForFunction(()=>meter.context.state==='closed');
   await checkMedia(true);
@@ -291,6 +294,21 @@ const {chromium}=require('playwright');
   await checkMedia(false);
   await pa.locator('#callEnd').click();
   await pb.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
+  // Simulate a silent Web Audio path while real RTP keeps delivering sound.
+  await pa.evaluate(()=>{
+   const create=AudioContext.prototype.createMediaStreamSource;
+   AudioContext.prototype.createMediaStreamSource=function(media){
+    if(media===$('remoteAudio').srcObject)return this.createGain();
+    return create.call(this,media);
+   };
+  });
+  await pb.locator('#callAudio').click();
+  await pa.getByRole('button',{name:'Aceitar chamada de voz'}).click();
+  await pa.waitForFunction(()=>$('remoteAudio').muted&&!!$('remoteAudio').srcObject);
+  await checkMedia(false);
+  console.log('Recuperação automática com receção de som e saída muda: OK');
+  await pb.locator('#callEnd').click();
+  await pa.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
   await pa.reload();await pa.locator('#board').waitFor();
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-effects-volume')),'35');
   assert.equal(await pa.evaluate(()=>localStorage.getItem('bisca-voice-volume')),'60');
