@@ -13,7 +13,14 @@ const {chromium}=require('playwright');
  for(const p of both){
   p.setDefaultTimeout(16000);
   await p.context().grantPermissions(['microphone','camera']);
+  p.on('console',m=>{if(m.text().startsWith('probe '))console.log(p===a?'A':'B',m.text());});
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  await p.route('**/callBackup.js*',async route=>{
+   const response=await route.fetch();
+   const js=await response.text();
+   await route.fulfill({response,body:js.replace('const result=health(a,report);',\`const result=health(a,report);
+    if(window.trace)console.log('probe '+JSON.stringify([result,report?.packetsReceived,report?.totalAudioEnergy,playback(),a.hits,a.misses,a.attempted,rx?.active,tx?.auto,document.getElementById('remoteAudio').muted]));\`)});
+  });
   await p.addInitScript(({android,androidUA})=>{
    Object.defineProperty(navigator,'userAgent',{value:android?androidUA:'iPhone Safari'});
    window.inputHz=android?440:730;
@@ -164,9 +171,13 @@ const {chromium}=require('playwright');
     assert.ok(await a.evaluate(()=>!$('remoteAudio').muted&&$('callBackupListen').textContent==='Ouvir por outra via'));
     await sound(b);
    }else{
+    await Promise.all(both.map(p=>p.evaluate(()=>{window.trace=true;})));
     await Promise.all(both.map(p=>rtp(p,true)));
+    console.log('RTP enabled');
     await Promise.all(both.map(nativeSound));
+    console.log('Native sample',await Promise.all(both.map(p=>p.evaluate(()=>[$('remoteAudio').muted,window.nativeMeter?.context.state,$('callBackupNormal').hidden]))));
     for(const p of both)await p.waitForFunction(()=>$('callBackupSend').hidden);
+    await Promise.all(both.map(p=>p.evaluate(()=>{window.trace=false;})));
    }
    await end(caller);
   }
