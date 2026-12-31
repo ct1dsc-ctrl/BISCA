@@ -15,8 +15,10 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  for(const el of [note,request]){
   el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.setAttribute('aria-atomic','true');
  }
- document.getElementById('repairCallSound').after(listen,normal,note);
- document.getElementById('callMic').after(send,request);
+ // Put the requested action first in reading order, next to call status.
+ // A manual voice channel still needs a working data connection.
+ listen.setAttribute('aria-describedby','callStatus');
+ document.getElementById('retryConnection').after(send,request,listen,normal,note);
  let peer=null,rx=null,tx=null,automatic=null;
  // No extra audio session while the phone obtains its mic, rings or
  // plays a healthy call. The handshake sends no samples or device details.
@@ -98,13 +100,15 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  }
  function update(){
   const manual=rx&&!rx.auto;
-  listen.hidden=!manual&&(!Audio||!peer?.createDataChannel||!canListen());
+  const pending=peer&&peer.connectionState!=='connected';
+  listen.hidden=!manual&&(!Audio||!peer?.createDataChannel||!pending&&!canListen());
+  listen.disabled=!manual&&!canListen();
   const action=tr(manual?'Voltar ao som normal':'Ouvir por outra via');
   if(listen.textContent!==action)listen.textContent=action;
   normal.hidden=!(rx?.auto&&rx.active);
   normal.textContent=tr('Voltar ao som normal');
   send.hidden=!tx||(tx.auto&&!tx.ctx);
-  send.disabled=!!tx&&!tx.ctx&&!microphone()?.enabled;
+  send.disabled=!!tx&&!tx.ctx&&(!microphone()?.enabled||tx.channel.readyState!=='open');
   send.textContent=tr(tx?.ctx?'Parar envio alternativo':'Enviar voz por outra via');
  }
  function dispose(job){
@@ -168,9 +172,10 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    job.decoder?.disconnect();job.zero?.disconnect();job.meter?.disconnect();job.meter=null;
   }
  }
- // Release a quiet route even if 50 valid packets per second keep arriving.
- // A manual session survives a pause. The speaker can resume without a tap.
+ // A deliberate selection stays in effect through pauses as long as
+ // frames arrive and the output clock moves. Still detect transport loss.
  function quiet(job){
+  if(!job.auto&&job.active)return;
   if(job.silence)return;
   job.silence=setTimeout(()=>{
    if(rx!==job)return;
@@ -228,7 +233,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
     note.textContent=tr('Recebi som pela outra via.');
   }
   // An endless stream of packets must not hide a stopped playout clock.
-  if(job.clock!==now){job.clock=now;watch(job,job.fail,1800);}
+  if(job.clock!==now){job.clock=now;watch(job,job.fail,job.auto?1800:3000);}
  }
  function beginListening(auto,confirmDecoder=false){
   if(rx||!peer||!canListen())return;
@@ -285,6 +290,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    return;
   }
   watch(job,cancel,45000);
+  if(channel.readyState!=='open')channel.onopen=update;
   request.textContent=tr('O outro jogador não te ouve. Escolhe «Enviar voz por outra via».');
   update();
  }

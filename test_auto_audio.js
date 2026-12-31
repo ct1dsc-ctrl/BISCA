@@ -8,14 +8,15 @@ const {chromium}=require('playwright');
   args:['--no-sandbox','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const origin='http://127.0.0.1:8000',errors=[];
  const androidUA=process.env.ANDROID_CHROME?'Android Chrome/145':'Android SamsungBrowser/30.0';
- console.log(process.env.CHROME?'Google Chrome':'Chromium', browser.version(),'simulated profiles:',androidUA,'and iPhone Safari');
+ const callerUA=process.env.TWO_ANDROID?'Android Chrome/145':'iPhone Safari';
+ console.log(process.env.CHROME?'Google Chrome':'Chromium', browser.version(),'simulated profiles:',androidUA,'and',callerUA);
  const a=await browser.newPage({viewport:{width:360,height:800}}),b=await browser.newPage(),both=[a,b];
  for(const p of both){
   p.setDefaultTimeout(16000);
   await p.context().grantPermissions(['microphone','camera']);
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
-  await p.addInitScript(({android,androidUA})=>{
-   Object.defineProperty(navigator,'userAgent',{value:android?androidUA:'iPhone Safari'});
+  await p.addInitScript(({android,androidUA,callerUA})=>{
+   Object.defineProperty(navigator,'userAgent',{value:android?androidUA:callerUA});
    window.inputHz=android?440:730;
    window.inputs=[];window.output=null;window.contexts=[];window.frames=0;
    window.RTCPeerConnection=class extends RTCPeerConnection{
@@ -57,7 +58,7 @@ const {chromium}=require('playwright');
     }
     return connect.call(this,destination,...args);
    };
-  },{android:p===a,androidUA});
+  },{android:p===a,androidUA,callerUA});
  }
  const sound=p=>p.waitForFunction(()=>{
   if(!window.output||output.context.state!=='running'||!$('remoteAudio').muted)return false;
@@ -120,7 +121,7 @@ const {chromium}=require('playwright');
     $('callListen').getAttribute('aria-pressed')==='false'));
    if(video)await p.waitForFunction(()=>!$('remoteVideo').paused&&$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
   }
-  console.log(video?'Video':'Voice',caller===a?'Android profile calls':'iPhone profile calls','ordinary audio decoded in both directions');
+  console.log(video?'Video':'Voice',caller===a?androidUA:callerUA,'calls, ordinary audio decoded in both directions');
  };
  const end=async p=>{
   await p.locator('#callEnd').click();
@@ -138,6 +139,31 @@ const {chromium}=require('playwright');
    for(const p of both)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await p.locator('#rollDice').click();
    await a.waitForTimeout(800);
   }
+  // Both players explicitly select the manual route. Neither a pause nor
+  // restored RTP should switch either one away from their chosen output.
+  await start(b,true);
+  const tapBoth=name=>Promise.all(both.map(p=>p.getByRole('button',{name,exact:true}).click()));
+  await tapBoth('Ouvir por outra via');
+  await tapBoth('Enviar voz por outra via');
+  await voice();
+  await Promise.all(both.map(p=>rtp(p,false)));
+  await voice();
+  await Promise.all(both.map(p=>p.evaluate(()=>{inputs.at(-1).gain.gain.value=0;})));
+  await a.waitForTimeout(3600);
+  for(const p of both){
+   assert.ok(await p.evaluate(()=>$('remoteAudio').muted&&$('callBackupListen').textContent==='Voltar ao som normal'&&
+    !$('remoteVideo').paused&&$('remoteVideo').videoWidth>0));
+   await p.evaluate(()=>{inputs.at(-1).gain.gain.value=.25;});
+  }
+  await voice();
+  await Promise.all(both.map(p=>rtp(p,true)));
+  await a.waitForTimeout(2600);await voice();
+  await tapBoth('Voltar ao som normal');
+  await Promise.all(both.map(nativeSound));
+  await end(b);
+  console.log('Both manual directions: 440 and 730 Hz after pause, video, normal return and hangup OK');
+  if(process.env.MANUAL_ONLY){assert.deepEqual(errors,[]);return;}
+  await Promise.all(both.map(p=>p.evaluate(()=>{window.frames=0;})));
   // No extra stream or muted native element in a healthy call.
   await start(b,false);
   await a.waitForTimeout(4200);

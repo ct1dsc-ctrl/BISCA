@@ -95,6 +95,62 @@ class Online55(unittest.TestCase):
         r=self.call(action='call_leave',**a)['call'];self.assertEqual(r['modes'],[None,None])
         self.assertEqual(self.call(action='call_poll',**b)['call']['modes'],[None,None])
         self.assertEqual(self.call(action='call_poll',**b)['call']['messages'],[])
+    def test_reliable_signaling_and_restart(self):
+        a,b=self.two()
+        def poll(auth,ep,**kw):
+            return self.call(action='call_poll',epoch=ep,**auth,**kw)['call']
+        def signal(ep,**kw):
+            return self.call(action='call_signal',epoch=ep,signal_no=1,**a,**kw)
+        first=self.call(action='call_join',mode='video',**b)['call']['epoch']
+        self.assertEqual(poll(a,first,retry='manual')['modes'],[None,'video'])
+        ep=self.call(action='call_join',mode='video',accept_epoch=first,**a)['call']['epoch']
+        msg={'type':'offer','sdp':'v=0'+'x'*18000}
+        signal(ep,message=msg)
+        signal(ep,message=msg)
+        pending=poll(b,ep)['messages']
+        self.assertEqual([m['message'] for m in pending],[msg])
+        poll(b,ep,ack=pending[0]['id'])
+        signal(ep,message=msg)
+        self.assertFalse(poll(b,ep)['messages'])
+        retried=poll(a,ep,retry='auto')
+        self.assertEqual((retried['epoch'],retried['attempt'],retried['modes']),(ep+1,1,['video','video']))
+        self.assertEqual(poll(b,ep,retry='auto'),retried)
+        self.assertEqual(poll(b,ep+1,retry='auto'),retried)
+        signal(ep,message=msg)
+        self.assertFalse(poll(b,ep+1)['messages'])
+        signal(ep+1,message=msg)
+        self.assertEqual(len(poll(b,ep+1)['messages']),1)
+        manual=poll(b,ep+1,retry='manual')
+        self.assertEqual((manual['epoch'],manual['messages']),(ep+2,[]))
+        self.call(action='call_leave',**a)
+        self.assertEqual(poll(b,ep+2,retry='manual')['modes'],[None,None])
+
+    def test_stale_cancel_and_late_accept(self):
+        a,b=self.two()
+        e=self.call(action='call_join',mode='video',**b)['call']['epoch']
+        cancelled=self.call(action='call_leave',accept_epoch=e,**a)['call']
+        self.assertEqual(cancelled['modes'],[None,None])
+        current=self.call(action='call_join',mode='audio',**b)['call']
+        with self.assertRaises(urllib.error.HTTPError):
+            self.call(action='call_join',mode='video',accept_epoch=e,**a)
+        self.assertEqual(self.call(action='call_leave',accept_epoch=e,**a)['call'],current)
+        self.assertEqual(self.call(action='call_join',mode='audio',accept_epoch=current['epoch'],**a)['call']['modes'],['audio','audio'])
+        self.assertEqual(self.call(action='call_leave',accept_epoch=e,**a)['call']['modes'],['audio','audio'])
+
+    def test_signaling_bounds_and_timeout(self):
+        a,b=self.two()
+        self.call(action='call_join',mode='audio',**a)
+        ep=self.call(action='call_join',mode='audio',**b)['call']['epoch']
+        for msg,num in [({'type':'offer','sdp':'x'*51000},1),
+                        ({'type':'candidate','candidate':{'candidate':'x'*9300}},2),
+                        ({'type':'offer','sdp':'v=0'},False)]:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                self.call(action='call_signal',epoch=ep,signal_no=num,message=msg,**a)
+            self.assertEqual(err.exception.code,400)
+        self.assertFalse(self.call(action='call_poll',epoch=ep,**b)['call']['messages'])
+        with g.LOCK:g.ROOMS[a['room']]['call']['last'][1]-=21
+        self.assertEqual(self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['modes'],[None,None])
+
     def test_no_call_to_computer(self):
         a=self.call(action='create',difficulty='medium');self.rooms=[a['state']['id']]
         with self.assertRaises(urllib.error.HTTPError):self.call(action='call_join',room=a['state']['id'],token=a['token'],mode='video')

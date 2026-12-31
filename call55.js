@@ -22,6 +22,14 @@ let audioAttempt=0,playTimer,resumeTimer,blocked=false;
 const repair=document.createElement('button');
 repair.type='button';repair.id='repairCallSound';repair.hidden=true;
 $('callListen').after(repair);
+const reconnect=document.createElement('button');
+reconnect.type='button';reconnect.id='retryConnection';reconnect.hidden=true;
+$('callStatus').after(reconnect);
+let attempt=0,deadline=0,manualRetry=false,signalNo=0,pollErrors=0,sentDescription=false;
+const signalingError='Falhou a troca de dados para iniciar a chamada.';
+const directError='Chamada aceite, mas a ligação direta entre os dois aparelhos falhou.';
+const retrying='A tentar ligar a chamada de novo…';
+const serverError='Sem resposta do servidor da chamada. A tentar novamente…';
 // On Android answer through the unmuted media element. Prepare Web Audio
 // during the gesture as a fallback. Keep Samsung's outgoing route unchanged.
 const hints=navigator.userAgentData,ua=navigator.userAgent||'';
@@ -486,7 +494,7 @@ async function request(action,extra={},auth=session){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
  try{
   const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...auth,...extra}),signal:controller.signal});
-  if(!response.ok)throw Error('Chamada indisponível.');
+  if(!response.ok)throw Object.assign(Error('Chamada indisponível.'),{status:response.status});
   return (await response.json()).call;
  }finally{clearTimeout(timer)}
 }
@@ -637,6 +645,8 @@ restartMic.onclick=async()=>{
  }
 };
 function closePeer(){
+ deadline=0;manualRetry=false;signalNo=0;signalQueue=Promise.resolve();
+ reconnect.hidden=true;sentDescription=false;
  backup?.reset();cancelMicJob();micSender=null;
  if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.onconnectionstatechange=null;peer.close();peer=null;}
  pending=[];cameraSender=null;offered=false;resetVoice();checkedPeer=checkedTrack=null;resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
@@ -672,7 +682,7 @@ function release(){
  clearTimeout(micTimer);
  clearEndNotice();showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
  if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
- local.srcObject=null;epoch=-1;ack=0;failed=false;callSession=null;updateButtons();
+ local.srcObject=null;epoch=-1;ack=0;failed=false;attempt=0;pollErrors=0;callSession=null;updateButtons();
 }
 async function end(silent=false){
  if(ending)return;
@@ -680,6 +690,21 @@ async function end(silent=false){
  try{if(auth)await request('call_leave',{},auth)}catch{if(!silent&&auth?.room===session?.room)endNotice('Não foi possível confirmar o fim da chamada.');}finally{ending=false;updateButtons();if(restore&&!$('callPanel').hidden&&(!document.activeElement||document.activeElement===document.body||$('callPanel').contains(document.activeElement)))restoreTableFocus();}
 }
 let micPreferences=true;
+async function joinCall(auth,accept_epoch,g){
+ const options={mode,accept_epoch};
+ try{return await request('call_join',options,auth);}
+ catch(e){
+  if(g!==gen||!mode||e.status>=400&&e.status<500&&![408,429].includes(e.status))throw e;
+  // The server might already have accepted the call. Check first so a
+  // lost HTTP response doesn't reject a previously accepted invitation.
+  const current=await request('call_poll',{},auth);
+  if(g!==gen||!mode)throw e;
+  if(current.modes[state.seat]===mode)return current;
+  if(current.modes[state.seat]||accept_epoch!==null&&current.epoch!==accept_epoch||
+     accept_epoch===null&&current.ended_by!=null)throw e;
+  return request('call_join',options,auth);
+ }
+}
 async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
  clearEndNotice();joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
@@ -706,29 +731,58 @@ async function start(which,accept_epoch=null){
   stream=media;mode=which;monitorMic(media.getAudioTracks()[0]);
   if(mode==='video'){local.muted=true;local.srcObject=media;local.play().catch(()=>{});}
   status('À espera de aceitação do adversário.');
-  const result=await request('call_join',{mode,accept_epoch},auth);
+  const result=await joinCall(auth,accept_epoch,g);
   if(g!==gen)return;
-  joining=false;await process(result);updateButtons();
- }catch{if(g===gen){release();endNotice('Não foi possível ligar a chamada. Podes continuar a jogar.');try{await request('call_leave',{},auth)}catch{}}}
+  await process(result);
+  if(g===gen){joining=false;updateButtons();}
+ }catch{
+  if(g!==gen)return;
+  const reason=mode?signalingError:which==='video'?'Não foi possível abrir o microfone ou a câmara.':'Não foi possível abrir o microfone.';
+  release();endNotice(reason);
+  try{await request('call_leave',{accept_epoch},auth);}catch{}
+ }
 }
 function sendSignal(message,expected=epoch){
- const auth=callSession,g=gen;
- signalQueue=signalQueue.catch(()=>{}).then(async()=>{
-  if(g!==gen||!auth||!mode||expected!==epoch)return;
-  await request('call_signal',{epoch:expected,ack,message},auth);
- }).catch(()=>{if(g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}});
- return signalQueue;
+ const auth=callSession,g=gen,pc=peer,signal_no=++signalNo;
+ const current=()=>g===gen&&auth&&mode&&expected===epoch&&pc===peer;
+ // Keep polling while sending. Reuse the same number if the POST succeeded
+ // but the acknowledgement never reached us. Do not retry a rejected payload.
+ signalQueue=signalQueue.then(async()=>{
+  for(const wait of [0,250,750]){
+   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+   if(!current())return;
+   try{
+    const result=await request('call_signal',{epoch:expected,ack,message,signal_no},auth);
+    if(current()&&result?.epoch===expected&&message.type!=='candidate')sentDescription=true;
+    return;
+   }
+   catch(e){if(e.status>=400&&e.status<500&&![408,429].includes(e.status))break;}
+  }
+  if(current()&&message.type!=='candidate'&&pc.connectionState!=='connected')deadline=Date.now();
+ });
 }
+function connectionFailed(pc){
+ if(pc!==peer||pc.connectionState==='connected')return;
+ deadline=0;failed=true;reconnect.hidden=false;
+ status(sentDescription&&pc.remoteDescription?directError:signalingError);
+}
+reconnect.onclick=()=>{
+ if(!mode||!peer||!failed||ending)return;
+ manualRetry=true;reconnect.disabled=true;status(retrying);poll();
+};
 function setupPeer(){
  if(peer||!mode||!stream)return;
  // No mandatory paid relay. Some NAT/firewall combinations will not connect.
  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
- peer=pc;
+ peer=pc;deadline=Date.now()+12000;
  for(const t of stream.getTracks()){
   const sender=pc.addTrack(t,stream);
   if(t.kind==='video')cameraSender=sender;
   if(t.kind==='audio')micSender=sender;
  }
+ // Keep a negotiated sender if the user paused the camera before a retry.
+ if(mode==='video'&&!cameraSender&&pc.addTransceiver)
+  cameraSender=pc.addTransceiver('video',{direction:'sendrecv',streams:[stream]}).sender;
  pc.onicecandidate=e=>{if(e.candidate&&peer===pc)sendSignal({type:'candidate',candidate:e.candidate.toJSON()});};
  updateButtons();
  connectPhrases(pc);backup?.connect(pc);
@@ -736,14 +790,21 @@ function setupPeer(){
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
   backup?.update();
-  if(pc.connectionState==='connected'){failed=false;status('Chamada ligada.');resumeMedia();backup?.connected();checkAnswer(pc);}
-  else if(['failed','closed'].includes(pc.connectionState)){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
-  else if(pc.connectionState==='disconnected')status('A ligar a chamada…');
+  if(pc.connectionState==='connected'){
+   failed=manualRetry=false;deadline=0;reconnect.hidden=true;
+   status('Chamada ligada.');resumeMedia();backup?.connected();checkAnswer(pc);
+  }else if(pc.connectionState==='failed'||pc.connectionState==='closed')deadline=Date.now();
+  else if(pc.connectionState==='disconnected'){deadline=Date.now()+6000;status('A ligar a chamada…');}
  };
 }
-async function flushCandidates(){
- if(!peer?.remoteDescription)return;
- const pc=peer;for(const c of pending.splice(0)){if(pc===peer)await pc.addIceCandidate(c);}
+async function addCandidate(pc,candidate){
+ // One unusable address must not keep the next address or the answer
+ // stuck behind the same unacknowledged message on every poll.
+ try{await pc.addIceCandidate(candidate);}catch{}
+}
+async function flushCandidates(pc){
+ if(pc!==peer||!pc.remoteDescription)return;
+ for(const c of pending.splice(0)){if(pc===peer)await addCandidate(pc,c);}
 }
 async function process(data){
  if(!data||!session||!state)return;
@@ -760,7 +821,20 @@ async function process(data){
   status('O adversário quer iniciar uma chamada. '+(incoming==='video'?'Videochamada.':'Chamada de voz.')+' Escolhe Aceitar ou Recusar.');
   return;
  }
- if(data.epoch!==epoch){if(peer)closePeer();epoch=data.epoch;ack=0;failed=false;}
+ if(data.epoch!==epoch){
+  if(peer){
+   const muted=silenced();
+   closePeer();
+   if(data.attempt){
+    // Reuse only the tracks already granted for this call. Do not reopen
+    // a camera switched off by the player or undo either mute setting.
+    voice.muted=muted;
+    if(!muted)prepareCallOutput();
+    if(android()||/iPhone|iPad|iPod/.test(ua))backup?.prepare();
+   }
+  }
+  epoch=data.epoch;attempt=data.attempt||0;ack=0;failed=false;reconnect.disabled=false;
+ }
  if(modes[state.seat]!==mode){
   // If the server expired our heartbeat, do not silently reopen the microphone or call.
   const restore=$('callPanel').contains(document.activeElement);
@@ -772,32 +846,52 @@ async function process(data){
  if(!modes[1-state.seat]){status('À espera de aceitação do adversário.');return;}
  setupPeer();const pc=peer;
  if(!pc)return;
- if(pc.connectionState!=='connected'&&!failed)status('A ligar a chamada…');
+ if(pc.connectionState!=='connected'&&!failed)status(attempt?retrying:'A ligar a chamada…');
  if(state.seat===0&&!offered){
   offered=true;await pc.setLocalDescription(await pc.createOffer());if(g!==gen||peer!==pc)return;
-  await sendSignal({type:'offer',sdp:pc.localDescription.sdp});
+  sendSignal({type:'offer',sdp:pc.localDescription.sdp});
  }
  for(const item of data.messages){
   if(g!==gen||peer!==pc)return;
   if(item.id<=ack)continue;
   const msg=item.message;
-  if(msg.type==='candidate'){if(pc.remoteDescription)await pc.addIceCandidate(msg.candidate);else pending.push(msg.candidate);}
+  if(msg.type==='candidate'){if(pc.remoteDescription)await addCandidate(pc,msg.candidate);else pending.push(msg.candidate);}
   else if(msg.type==='offer'&&state.seat===1){
-   await pc.setRemoteDescription({type:'offer',sdp:msg.sdp});await flushCandidates();
-   await pc.setLocalDescription(await pc.createAnswer());await sendSignal({type:'answer',sdp:pc.localDescription.sdp});
-  }else if(msg.type==='answer'&&state.seat===0){await pc.setRemoteDescription({type:'answer',sdp:msg.sdp});await flushCandidates();}
+   await pc.setRemoteDescription({type:'offer',sdp:msg.sdp});await flushCandidates(pc);
+   if(g!==gen||peer!==pc)return;
+   await pc.setLocalDescription(await pc.createAnswer());
+   if(g!==gen||peer!==pc)return;
+   sendSignal({type:'answer',sdp:pc.localDescription.sdp});
+  }else if(msg.type==='answer'&&state.seat===0){await pc.setRemoteDescription({type:'answer',sdp:msg.sdp});await flushCandidates(pc);}
+  if(g!==gen||peer!==pc)return;
   ack=item.id;
  }
 }
 async function poll(){
  if(busyPoll||ending||joining||!session||!state||state.difficulty||state.phase==='waiting'||$('callPanel').hidden)return;
  busyPoll=true;const g=gen,auth={...session};
- try{const data=await request('call_poll',{epoch,ack},auth);if(g===gen&&session?.room===auth.room)await process(data);}
- catch{if(mode&&g===gen){failed=true;status('Não foi possível ligar a chamada. Podes continuar a jogar.');}}
+ try{
+  const due=peer&&deadline&&Date.now()>=deadline&&peer.connectionState!=='connected'&&!document.hidden;
+  const retry=manualRetry?'manual':due&&!attempt?'auto':undefined;
+  if(due&&!retry)connectionFailed(peer);
+  const data=await request('call_poll',{epoch,ack,retry},auth);
+  if(g!==gen||session?.room!==auth.room)return;
+  pollErrors=0;
+  try{await process(data);}
+  catch{
+   if(g!==gen||!mode)return;
+   if(peer&&!attempt)deadline=Date.now();
+   else if(peer)connectionFailed(peer);
+   else status(signalingError);
+  }
+ }catch{
+  if(mode&&g===gen&&++pollErrors>=2&&peer?.connectionState!=='connected')status(serverError);
+ }
  finally{busyPoll=false}
 }
 function refreshCallLabels(){
  promptSound(blocked);
+ reconnect.textContent=tr('Tentar ligar novamente');
  repair.textContent=tr('Recuperar som da chamada');
  checkMic.textContent=tr('Testar microfone');restartMic.textContent=tr('Reiniciar microfone');
  heading.textContent=tr('Frases traduzidas');

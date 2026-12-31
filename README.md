@@ -64,6 +64,10 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 Antes do teste, ambos os jogadores devem atualizar a página da experimental. Um escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Pode ser necessário autorizar o microfone e, para vídeo, a câmara. Falem à vez durante alguns segundos.
 
+**Se a chamada não ligar**, a aplicação volta a enviar as mensagens de arranque que ficaram por confirmar. Se a tentativa continuar sem resultado, os dois aparelhos fazem uma nova tentativa automática, sem abrir outra vez a câmara ou o microfone. O aviso indica se a troca de dados ficou incompleta ou se, após a troca, a ligação direta falhou. Nesse caso, um dos jogadores pode escolher **Tentar ligar novamente**. Uma rede que impeça a ligação direta pode continuar a bloquear a chamada.
+
+**Se a chamada ligar mas faltar a voz**, o botão **Ouvir por outra via** fica junto ao estado da chamada. Só pode transmitir som depois de estabelecida a ligação. A escolha manual mantém-se durante as pausas da conversa enquanto continuam a chegar dados e a reprodução avança. A opção **Testar microfone** verifica apenas o som captado nesse aparelho.
+
 A conversa começa pela via normal. Nos telemóveis compatíveis, se a receção ficar bloqueada ou se no início só houver silêncio, o jogo tenta recuperar o sentido afetado. A segunda via só assume a reprodução quando recebe vários blocos de som seguidos e o relógio de áudio avança. Um ruído isolado não chega. Se a segunda via ficar silenciosa, a reprodução normal volta a ficar disponível. As medições no navegador não permitem confirmar que se ouve o altifalante do telemóvel.
 
 Ao atender, o jogo espera por duas medições consecutivas com som antes de considerar que a via normal funciona. Um breve ruído seguido de silêncio ainda permite a recuperação automática. Uma pausa depois de a conversa estar estabelecida não desencadeia essa recuperação. Se o sistema interromper e retomar a captação do mesmo microfone, o jogo volta a verificar a receção. A opção de silenciar continua sob controlo de cada jogador.
@@ -75,6 +79,8 @@ Para recuperar manualmente, mesmo durante uma tentativa automática, quem não o
 As duas vias usam a mesma ligação direta entre os jogadores. A recuperação depende dessa ligação e do suporte do navegador. Quando transmite, a via adicional usa cerca de 1,9 MB por minuto em cada sentido, além dos cabeçalhos e do tráfego normal da chamada. O jogo não grava nem envia a conversa ao servidor.
 
 Para testar a escolha da via com áudio e relógios simulados, executa `node test_audio_routes.js` e `node test_samsung_audio.js`. Com Playwright e o servidor local na porta 8000, executa `node test_auto_audio.js`, `ANDROID_CHROME=1 node test_auto_audio.js` e `node test_backup_audio.js`. Define `CHROME=1` para usar o Google Chrome instalado.
+
+Para testar perdas de mensagens e da ligação direta em dois processos Chromium, executa `node test_call_connection.js`. Para testar a escolha manual nos dois sentidos em dois perfis de Chrome para Android, executa `ANDROID_CHROME=1 TWO_ANDROID=1 MANUAL_ONLY=1 node test_auto_audio.js`. A variável `CHROMIUM` pode indicar o caminho do executável local.
 
 Para cruzar dois motores, instala o WebKit do Playwright e usa o Google Chrome instalado. Executa `node test_webkit_chrome.js`, depois repete com `ANDROID_PROFILE=AndroidChrome` e `ANDROID_PROFILE=Samsung`. Os perfis móveis simulam a identificação do navegador. Quando o WebKit inicia a chamada, o teste móvel interrompe a receção normal num sentido, mede a frequência do som recuperado e verifica o regresso à via normal.
 

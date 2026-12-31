@@ -37,8 +37,15 @@ def profile(data):
 def call_signal(room,seat,data,now):
     if room.get('difficulty') or not room['tokens'][1]: raise ValueError('Chamada indisponível.')
     call=room['call']
+    ack=data.get('ack',0)
+    if type(ack) is not int or ack<0: raise ValueError('Sinal inválido.')
+    def reset_exchange(attempt=0):
+        # A retry changes only the signaling generation, never permissions,
+        # the two seats, their chosen modes or the game state.
+        call.update(messages=[[],[]], epoch=call['epoch']+1, sent=[0,0], attempt=attempt)
     def disconnect(by):
-        call.update(mode=[None,None], messages=[[],[]], epoch=call['epoch']+1, ended_by=by, declined=False)
+        reset_exchange()
+        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False)
     # Ephemeral per-room signaling, never store the audio or video.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
@@ -50,33 +57,54 @@ def call_signal(room,seat,data,now):
         mode=data.get('mode')
         if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
         if call['mode'][seat]!=mode:
-            call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode;call['epoch']+=1;call['messages']=[[],[]]
+            reset_exchange()
+            call.setdefault('accepted',[None,None])[seat]=data.get('accept_epoch')
+            call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode
         call['last'][seat]=now
     elif action=='call_decline':
         if data.get('epoch')==call['epoch'] and not call['mode'][seat] and call['mode'][1-seat]:
             disconnect(seat)
             call['declined']=True
     elif action=='call_leave':
-        if call['mode'][seat] is not None:
+        # If capture failed while accepting, cancel only that invitation.
+        invitation=data.get('accept_epoch')
+        active=call['mode'][seat] is not None
+        if (active and (invitation is None or invitation==call.get('accepted',[None,None])[seat])) or (
+                not active and invitation==call['epoch'] and call['mode'][1-seat]):
             disconnect(seat)
     elif action=='call_signal':
         if not all(call['mode']) or data.get('epoch')!=call['epoch']: return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':[]}}
         msg=data.get('message')
-        if not isinstance(msg,dict) or msg.get('type') not in ('offer','answer','candidate') or len(json.dumps(msg))>16000: raise ValueError('Sinal inválido.')
+        if not isinstance(msg,dict) or msg.get('type') not in ('offer','answer','candidate'): raise ValueError('Sinal inválido.')
+        # Allow long codec lists, but keep both request and per-seat queue bounded.
+        size=len(json.dumps(msg))
+        if size>(8192 if msg['type']=='candidate' else 49152): raise ValueError('Sinal inválido.')
         if msg['type'] in ('offer','answer'):
             if not isinstance(msg.get('sdp'),str) or (msg['type']=='offer' and seat!=0) or (msg['type']=='answer' and seat!=1): raise ValueError('Sinal inválido.')
         elif not isinstance(msg.get('candidate'),dict): raise ValueError('Sinal inválido.')
         q=call['messages'][1-seat]
-        if len(q)>=128: raise ValueError('Demasiados sinais.')
-        call['seq']+=1;q.append({'id':call['seq'],'message':msg})
+        number=data.get('signal_no')
+        sent=call.setdefault('sent',[0,0])
+        if number is not None and (type(number) is not int or not 1<=number<=2147483647):
+            raise ValueError('Sinal inválido.')
+        # One ordered queue per sender. The reply to a successful POST may
+        # have been lost even after the recipient consumed the message.
+        if number is None or number>sent[seat]:
+            if len(q)>=128 or size+len(json.dumps(q))>131072: raise ValueError('Demasiados sinais.')
+            call['seq']+=1;q.append({'id':call['seq'],'message':msg})
+            if number is not None: sent[seat]=number
         call['last'][seat]=now
     elif action=='call_poll':
         if call['mode'][seat]: call['last'][seat]=now
-    ack=data.get('ack',0)
-    if type(ack) is not int or ack<0: raise ValueError('Sinal inválido.')
+        # If both clients time out, only the first poll can restart this
+        # generation. A delayed poll cannot reopen a declined or ended call.
+        if data.get('epoch')==call['epoch'] and all(call['mode']):
+            attempt=call.get('attempt',0)
+            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt):
+                reset_exchange(attempt+1)
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
-    return {'call':{'epoch':call['epoch'],'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
+    return {'call':{'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
 
 RNG = secrets.SystemRandom()
 

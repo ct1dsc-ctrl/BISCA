@@ -135,6 +135,10 @@ function fixture({worklet=true,decoder=false}={}){
  assert.equal(a.controls.callBackupListen.textContent,'Voltar ao som normal');
  await a.normal('sound',600);await a.frames(20,7000);
  assert.ok(a.muted,'manual selection takes priority');
+ await a.frames(225,0);
+ assert.ok(a.c.active&&a.muted,'a pause in conversation must not undo the manual choice');
+ await a.frames(10,7000);
+ assert.ok(a.c.active&&a.muted);
  a.controls.callBackupListen.onclick();assert.ok(!a.muted);
  await a.normal('stalled');assert.equal(a.outputs.length,2,'respect manual return to normal');
  const b=fixture(),auto=b.offer('bisca-listen-auto-v2');
