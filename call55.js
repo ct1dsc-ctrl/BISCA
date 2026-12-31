@@ -483,6 +483,7 @@ function monitorMic(track){
 // video alive, suppressing ordinary playout only on actual incoming signal.
 const backup=window.biscaBackupAudio?.({
  canListen:()=>!!mode&&peer?.connectionState==='connected'&&!silenced(),
+ remoteStream:()=>voice.srcObject,
  playback(){
   const track=voice.srcObject?.getAudioTracks()[0];
   if(alternate)return {stalled:alternate.ctx.state!=='running',time:alternate.ctx.currentTime};

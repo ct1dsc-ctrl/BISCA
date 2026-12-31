@@ -2,7 +2,7 @@
 // Keep ordinary WebRTC first. A manual request always gets a new audio
 // context in each player's tap, independent of any automatic test.
 // No device acquisition, unmuting of microphones, storage or server relay.
-window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNotice,playback}){
+window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNotice,playback,remoteStream}){
  const label='bisca-listen-pcm-v1',Audio=window.AudioContext||window.webkitAudioContext;
  const automaticLabel='bisca-listen-auto-v2',ready='bisca-voice-ready-v2';
  const listen=document.createElement('button'),send=document.createElement('button');
@@ -103,6 +103,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    job.node.onprocessorerror=null;job.node.disconnect();
   }
   job.input?.disconnect();job.silent?.disconnect();
+  job.decoder?.disconnect();job.zero?.disconnect();
   if(job.ctx){
    job.ctx.onstatechange=null;
    job.ctx.close().catch(()=>{});
@@ -127,6 +128,22 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  function watch(job,fail,delay){
   clearTimeout(job.timeout);
   job.timeout=setTimeout(fail,delay);
+ }
+ // Some browsers stop decoding the muted WebRTC element. Keep a silent
+ // consumer in the existing receive context, so inbound energy can advance
+ // when ordinary audio returns. Never connect the mic or play both routes.
+ function keepDecoderRunning(job){
+  if(!job.auto||job.decoder)return;
+  const media=remoteStream?.();
+  if(!media?.getAudioTracks().length)return;
+  try{
+   const ctx=job.ctx;
+   job.zero=ctx.createGain();job.zero.gain.value=0;
+   job.decoder=ctx.createMediaStreamSource(media);
+   job.decoder.connect(job.zero);job.zero.connect(ctx.destination);
+  }catch{
+   job.decoder?.disconnect();job.zero?.disconnect();
+  }
  }
  // Release a quiet route even if 50 valid packets per second keep arriving.
  // A manual session survives a pause. The speaker can resume without a tap.
@@ -182,6 +199,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   if(!job.active){
    clearTimeout(job.startup);
    job.active=true;
+   keepDecoderRunning(job);
    activate();
    if(!job.auto&&note.textContent!==tr('Recebi som pela outra via.'))
     note.textContent=tr('Recebi som pela outra via.');
