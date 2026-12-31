@@ -1,0 +1,35 @@
+name: Verify experimental audio release
+on:
+  push:
+    branches: [validar-som-2026-12-31]
+    paths: ['.github/workflows/check-bisca-experimental.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python - <<'PY'
+          import json, pathlib, urllib.request, time
+          base = 'https://bisca-experimental.onrender.com'
+          for i in range(6):
+              try:
+                  with urllib.request.urlopen(base+'/health',timeout=28) as r:
+                      assert r.status==200 and json.load(r)['ok']
+                  for name in ['index.html','call55.js','callBackup.js','voiceFrames.js']:
+                      path='/' if name=='index.html' else '/'+name
+                      with urllib.request.urlopen(base+path,timeout=10) as r:
+                          assert r.status==200
+                          assert r.read()==pathlib.Path(name).read_bytes(), name
+                  print('Experimental HTTP health, page and three call scripts match the tested files')
+                  break
+              except (OSError,ValueError,AssertionError) as e:
+                  if i==5: raise
+                  print(type(e).__name__,'retrying')
+                  time.sleep(6)
+          PY
