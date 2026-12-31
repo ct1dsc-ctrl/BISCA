@@ -52,7 +52,10 @@ const origin='http://127.0.0.1:8000';
     // Do not request a real capture device, even after WebKit collects wrappers.
     const input=window.testInput=async constraints=>{
      console.log('audio: starting synthetic capture');
-     const ctx=window.testCtx=new AudioContext(),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
+     // Keep the synthetic input mono and clocked at the Opus rate.
+     // This avoids making the test microphone depend on a stereo mixer.
+     const ctx=window.testCtx=new AudioContext({sampleRate:48000}),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
+     sink.channelCount=1;
      source.frequency.value=hz;gain.gain.value=.18;source.connect(gain);gain.connect(sink);source.start();await ctx.resume();
      window.inputMeter=ctx.createAnalyser();gain.connect(inputMeter);
      window.testSource=source;
@@ -115,7 +118,20 @@ const origin='http://127.0.0.1:8000';
      return x&&x.rms>.01&&Math.abs(x.peakHz-hz)<45;
     };});
     await p.waitForFunction(hz=>hasTone(inputMeter,hz),p===a?440:730);
-    await p.waitForFunction(hz=>hasTone(wave,hz),p===a?730:440);
+    try{
+     await p.waitForFunction(hz=>hasTone(wave,hz),p===a?730:440);
+    }catch(error){
+     // Diagnose a distorted connection without declaring the primary
+     // route successful when only the separate PCM route worked.
+     if(mobile&&p===a&&caller===b){
+      console.log('Original signal mismatch',await a.evaluate(()=>JSON.stringify(readTone(wave))));
+      await a.locator('#callBackupListen').click();
+      await b.locator('#callBackupSend').click();
+      await a.waitForFunction(()=>hasTone(window.output,730));
+      console.log('Manual PCM preserved 730 Hz after original signal mismatch');
+     }
+     throw error;
+    }
     console.log(side,'measured inbound tone',await p.evaluate(()=>JSON.stringify(readTone(wave))));
    }));
    console.log(caller===a?'Chrome calls':'WebKit calls',video?'video':'voice','bidirectional tones OK');
