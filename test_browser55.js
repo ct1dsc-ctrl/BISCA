@@ -327,7 +327,14 @@ const {chromium}=require('playwright');
   await pb.waitForFunction(()=>$('micNotice').textContent.includes('Não foi detetado'),null,{timeout:6000});
   await pb.locator('#restartMic').click();
   await pb.waitForFunction(()=>$('micNotice').textContent==='O microfone captou som.',null,{timeout:6000});
-  assert.ok(await pb.evaluate(()=>inputs.length===2&&inputs[0].constraints.audio===true&&inputs[0].track.readyState==='ended'&&inputs[1].track.enabled&&testPeer.getSenders().some(x=>x.track===inputs[1].track)));
+  // Both user gestures should prefer the same format without making
+  // any value mandatory. This simulated device uses its own defaults.
+  const iosMic={channelCount:{ideal:1},sampleRate:{ideal:48000}};
+  assert.deepEqual(await pb.evaluate(()=>inputs.map(x=>x.constraints)),[
+   {audio:iosMic,video:false},{audio:iosMic,video:false}
+  ]);
+  assert.ok(await pb.evaluate(()=>inputs[0].track.readyState==='ended'&&inputs[1].track.enabled&&
+   inputs[1].track.readyState==='live'&&testPeer.getSenders().some(x=>x.track===inputs[1].track)));
   await pa.waitForFunction(async()=>[...(await testPeer.getStats()).values()].some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.totalAudioEnergy>.01),null,{timeout:5000});
   await pb.locator('#callMic').click();
   assert.ok(await pb.locator('#restartMic').isDisabled());
