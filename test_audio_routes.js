@@ -4,9 +4,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const code=fs.readFileSync('callBackup.js','utf8');
-function fixture(){
+function fixture({worklet=true}={}){
  const controls={},timers=new Map(),outputs=[],contexts=[];
- let clock=0,serial=0,muted=false,seconds=0,energy=0,packets=0,health='sound',ready;
+ let clock=0,serial=0,muted=false,seconds=0,energy=0,packets=0,health='sound',announcements=0;
  const track={enabled:true,readyState:'live'};
  const timeout=(fn,ms)=>{timers.set(++serial,{fn,due:clock+ms});return serial;};
  async function tick(ms){
@@ -29,7 +29,7 @@ function fixture(){
  const document={createElement:()=>({setAttribute(){}}),getElementById:()=>({
   after(...items){for(const i of items)controls[i.id]=i;}
  })};
- const window={AudioContext:Context,AudioWorkletNode:class{}};
+ const window={AudioContext:Context,AudioWorkletNode:worklet?class{}:undefined};
  const channel=label=>({label,readyState:'connecting',close(){this.closed=true;}});
  const pc={connectionState:'connected',createDataChannel(label){
   const c=channel(label);outputs.push(c);return c;
@@ -42,8 +42,11 @@ function fixture(){
  vm.runInNewContext(code,{document,window,tr:s=>s,ArrayBuffer,Int16Array,setTimeout:timeout,clearTimeout:i=>timers.delete(i)});
  const c=window.biscaBackupAudio({canListen:()=>true,playback:()=>({time:clock/1000}),
   microphone:()=>track,activate:()=>{muted=true;c.update();},restore:()=>{muted=false;c.update();},clearNotice(){}});
- c.prepare();c.connect(pc);c.control({readyState:'open',send:v=>ready=v});c.connected();c.signal(ready);
+ c.prepare();c.connect(pc);c.control({readyState:'open',send:v=>{
+  assert.equal(v,'bisca-voice-ready-v2');announcements++;
+ }});c.connected();c.signal('bisca-voice-ready-v2');
  return {c,controls,outputs,contexts,tick,track,pc,get muted(){return muted;},
+  get announcements(){return announcements;},
   async normal(value,ms=4000){health=value;await tick(ms);},
   offer(label){const ch=channel(label);pc.ondatachannel({channel:ch});return ch;},
   async frames(count,level){
@@ -64,6 +67,41 @@ function fixture(){
  await good.frames(1,8000);await good.frames(600,0);
  assert.ok(!good.muted&&!good.c.listening,'one pulse followed by zeros must never take over or hold the channel');
  assert.equal(good.controls.callBackupListen.textContent,'Ouvir por outra via');
+ // A tap at pickup is not sustained speech. The ordinary route may
+ // deliver one non-zero report and then keep sending only zeros.
+ const click=fixture();
+ await click.normal('sound',1600);
+ await click.normal('quiet',3200);
+ assert.equal(click.outputs.length,1,'one initial pulse must not disable silent-start recovery');
+ await click.frames(6,7000);
+ assert.ok(click.muted&&click.c.active);
+ await click.normal('sound',800);
+ assert.ok(click.c.active,'one good reading must not interrupt a working fallback');
+ await click.normal('sound',800);
+ assert.ok(!click.muted&&!click.c.listening,'sustained ordinary sound must release the fallback');
+ // A silent, timed-out first attempt must not disable a later, distinct
+ // failure of the normal decoder. Do not retry uninterrupted silence.
+ const delayed=fixture();
+ await delayed.normal('quiet',24000);
+ assert.ok(!delayed.c.listening&&delayed.outputs.length===1);
+ await delayed.normal('stalled',3200);
+ assert.equal(delayed.outputs.length,2,'a fresh stall can recover after a silent start');
+ await delayed.frames(6,7000);assert.ok(delayed.c.active);
+ await delayed.frames(600,0);
+ assert.ok(!delayed.c.listening&&delayed.outputs.length===2,'bounded retry during a prolonged outage');
+ const listener=fixture({worklet:false});
+ await listener.normal('quiet');await listener.frames(8,7000);
+ assert.ok(listener.muted&&listener.c.active,'receiving PCM does not require the sending worklet');
+ assert.equal(listener.announcements,0);
+ assert.ok(listener.offer('bisca-listen-auto-v2').closed);
+ const resume=fixture();
+ assert.equal(resume.announcements,1);
+ resume.track.muted=true;resume.c.changedMic();resume.c.connected();
+ assert.equal(resume.announcements,1,'no readiness indication during a capture interruption');
+ resume.track.muted=false;resume.c.changedMic();resume.c.changedMic();
+ assert.equal(resume.announcements,2,'a single fresh readiness marker on same-track recovery');
+ resume.track.enabled=false;resume.c.changedMic();resume.c.connected();
+ assert.equal(resume.announcements,2,'never reactivate a user-muted microphone');
  const a=fixture();await a.normal('quiet');await a.frames(5,7000);
  assert.ok(a.muted&&a.c.active);
  assert.equal(a.controls.callBackupListen.textContent,'Ouvir por outra via');
@@ -99,7 +137,7 @@ function fixture(){
  assert.equal(missing.outputs.length,0);
  const reset=fixture();await reset.normal('stalled',2000);reset.c.reset();await reset.tick(6000);
  assert.equal(reset.outputs.length,0,'pending probe cannot reactivate a terminated call');
- for(const f of [a,b,good,frozen,missing,reset]){
+ for(const f of [a,b,good,frozen,missing,reset,click,delayed,listener,resume]){
   f.c.reset();
   assert.ok(f.contexts.every(ctx=>ctx.state==='closed'));
   assert.ok(f.controls.callBackupListen.hidden&&f.controls.callBackupNormal.hidden&&f.controls.callBackupSend.hidden);

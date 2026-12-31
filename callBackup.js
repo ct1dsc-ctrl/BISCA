@@ -21,13 +21,15 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  // No extra audio session while the phone obtains its mic, rings or
  // plays a healthy call. The handshake sends no samples or device details.
  function prepare(){
-  if(!automatic&&Audio&&window.AudioWorkletNode)
-   automatic={send:true,listen:true,misses:0,hits:0};
+  // Only the sender needs an AudioWorklet. A phone without one can
+  // still play the other player's frames in an AudioContext.
+  if(!automatic&&Audio)
+   automatic={send:!!window.AudioWorkletNode,listen:true,misses:0,hits:0};
  }
  function announce(){
   const a=automatic,track=microphone();
   if(!a?.send||a.control?.readyState!=='open'||peer?.connectionState!=='connected'||
-     !track?.enabled||track.readyState!=='live'||a.announced)return;
+     !track?.enabled||track.muted||track.readyState!=='live'||a.announced)return;
   try{a.control.send(ready);a.announced=true;a.lastMic=track;}catch{}
  }
  // The counters are cumulative. Compare only successive samples from the
@@ -62,15 +64,24 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
     const report=[...stats.values()].find(s=>s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
     const result=health(a,report);
     if(result==='sound'){
-     a.heard=true;a.attempted=false;a.misses=0;a.hits++;
-     if(rx?.auto&&(!rx.active||a.hits>=2))stopReceiving();
+     a.misses=0;
+     // A short tap when accepting can give a whole stats interval
+     // non-zero energy. Require a second interval before trusting it.
+     if(++a.hits>=2){
+      a.heard=true;a.attempted=false;
+      if(rx?.auto)stopReceiving();
+     }
     }else if(result){
      a.hits=0;
      // An ordinary conversational pause after successful playback should
      // not open a second stream. Allow a new attempt on a real stall.
      if(result==='stalled'||!a.heard){
-      if(++a.misses>=3&&!rx&&!a.attempted){
-       a.attempted=true;beginListening(true);
+      // One startup attempt for quiet audio, plus a separate opportunity
+      // if the decoder later stalls. Never loop while the fault persists.
+      if(a.lastMiss!==result)a.misses=0;
+      a.lastMiss=result;
+      if(++a.misses>=3&&!rx&&(!a.attempted||a.attempted==='quiet'&&result==='stalled')){
+       a.attempted=result;beginListening(true);
       }
      }else a.misses=0;
     }else a.misses=a.hits=0;
@@ -283,7 +294,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  }
  function changedMic(){
   if(automatic){
-   if(!microphone()?.enabled)automatic.announced=false;
+   if(!microphone()?.enabled||microphone()?.muted||microphone()?.readyState!=='live')automatic.announced=false;
    else{
     if(automatic.lastMic!==microphone())automatic.announced=false;
     announce();

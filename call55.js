@@ -476,7 +476,12 @@ function monitorMic(track){
    if(current()&&interrupted(track)&&!probe&&!micJob)micNote.textContent=tr(interruptedMic);
   },1500);
  };
- for(const event of ['mute','unmute','ended'])track.addEventListener(event,check);
+ // iOS can interrupt capture without replacing the track. Tell the
+ // receiver when this same live mic resumes so it can recheck the route.
+ for(const event of ['mute','unmute','ended'])track.addEventListener(event,()=>{
+  if(!current())return;
+  check();backup?.changedMic();
+ });
  check();
 }
 // Each direction can switch independently. Keep the ordinary sender and
