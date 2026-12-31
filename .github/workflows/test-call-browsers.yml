@@ -2,6 +2,7 @@ name: Bisca experimental - Safari and Chrome
 on:
   push:
     branches: [validar-som-2026-12-31]
+    paths: [test_safari_chrome.py, call55.js, callBackup.js]
   workflow_dispatch:
 permissions:
   contents: read

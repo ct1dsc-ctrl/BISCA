@@ -1,0 +1,39 @@
+name: Bisca experimental - Chrome and mobile profiles
+on:
+  push:
+    branches: [validar-som-2026-12-31]
+    paths: [test_auto_audio.js, test_backup_audio.js, test_audio_routes.js, call55.js, callBackup.js]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [Samsung, AndroidChrome, Manual]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node test_samsung_audio.js && node test_audio_routes.js
+      - run: npm install --no-save --no-package-lock playwright
+      - run: |
+          google-chrome --version
+          python server.py > "$RUNNER_TEMP/bisca.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          export CHROME=1
+          case "${{ matrix.profile }}" in
+            Samsung) node test_auto_audio.js ;;
+            AndroidChrome) ANDROID_CHROME=1 node test_auto_audio.js ;;
+            Manual) node test_backup_audio.js ;;
+          esac
