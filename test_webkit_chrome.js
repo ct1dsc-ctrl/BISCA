@@ -9,14 +9,19 @@ const origin='http://127.0.0.1:8000';
  const a=await chrome.newPage(),b=await apple.newPage({...devices['iPhone 13']});
  const pages=[a,b];
  try{
-  for(const p of pages){
+  async function setup(p){
    p.setDefaultTimeout(18000);
    p.on('pageerror',e=>console.error(e.message));
-   await p.addInitScript(hz=>{
+   p.on('console',m=>{if(m.text().startsWith('audio:'))console.log(p===a?'Chrome':'WebKit',m.text());});
+   await p.evaluate(hz=>{
+    new MutationObserver(()=>console.log('audio:',document.getElementById('callStatus').textContent))
+     .observe(document.getElementById('callStatus'),{childList:true});
+    document.addEventListener('click',e=>console.log('audio: click',e.target.id),true);
     if(!window.RTCPeerConnection||!navigator.mediaDevices)return;
     const RTC=window.RTCPeerConnection;
     window.RTCPeerConnection=function(config){return window.pc=new RTC({...config,iceServers:[]});};
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async constraints=>{
+     console.log('audio: starting synthetic capture');
      const ctx=window.testCtx=new AudioContext(),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
      source.frequency.value=hz;gain.gain.value=.18;source.connect(gain);gain.connect(sink);source.start();await ctx.resume();
      window.testSource=source;
@@ -37,12 +42,14 @@ const origin='http://127.0.0.1:8000';
   const supports=await b.evaluate(()=>[!!window.RTCPeerConnection,!!navigator.mediaDevices,!!window.AudioWorkletNode]);
   console.log('WebKit peer, devices and worklet',supports);
   assert.ok(supports.every(Boolean));
+  for(const p of pages)await setup(p);
   await b.locator('#joinButton').click();
   for(let i=0;i<24&&!await a.locator('#board').isVisible();i++){
    for(const p of pages)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await p.locator('#rollDice').click();
    await a.waitForTimeout(800);
   }
-  for(const video of [false,true])for(const [caller,callee] of [[b,a],[a,b]]){
+  for(const p of pages)await p.locator('#board').waitFor();
+  for(const video of [false,true])for(const [caller,callee] of [[a,b],[b,a]]){
    await caller.locator(video?'#callVideo':'#callAudio').click();
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
    for(const p of pages){
@@ -68,7 +75,8 @@ const origin='http://127.0.0.1:8000';
   }
  }catch(e){
   for(const p of pages)console.log(await p.evaluate(()=>[window.pc?.connectionState,window.pc?.iceConnectionState,
-    window.testCtx?.state,document.getElementById('callStatus')?.innerText]));
+    window.testCtx?.state,document.getElementById('callStatus')?.innerText,window.biscaCallActive,
+    document.getElementById('callAudio')?.disabled,document.getElementById('remoteAudio')?.paused]));
   throw e;
  }finally{await apple.close();await chrome.close();}
 })().catch(err=>{console.error(err);process.exit(1);});
