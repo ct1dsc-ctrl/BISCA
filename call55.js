@@ -37,6 +37,7 @@ function prepareCallOutput(){
  }catch{discardPrepared();}
 }
 function discardPrepared(){
+ stopMeter();
  const ctx=prepared;prepared=null;
  if(ctx)ctx.close().catch(()=>{});
 }
@@ -121,6 +122,7 @@ function checkIncomingOutput(route,pc){
 function useCallOutput(){
  const ctx=prepared;
  if(!ctx)return;
+ stopMeter();
  if(ctx.state==='closed'||voice.muted||!voice.srcObject){
   discardPrepared();return;
  }
@@ -149,7 +151,39 @@ function useCallOutput(){
 }
 // Announce one local result on Android answer, or after explicit recovery.
 // Incoming energy is not proof of audible speaker output.
-let receptionId=0,checkedPeer=null,checkedTrack=null;
+let receptionId=0,checkedPeer=null,checkedTrack=null,answerMeter=null;
+// Sample only the remote stream during the existing reception check.
+// The analyser is silent and uses the context unlocked by the Accept tap.
+function stopMeter(){
+ const m=answerMeter;answerMeter=null;
+ if(!m)return;
+ clearTimeout(m.timer);
+ for(const node of [m.input,m.meter,m.zero])try{node?.disconnect();}catch{}
+}
+function measureAnswer(ctx){
+ if(!ctx||!Number.isFinite(ctx.currentTime)||!voice.srcObject)return;
+ const m=answerMeter={count:0,hits:0,time:ctx.currentTime,ticks:0};
+ try{
+  m.input=ctx.createMediaStreamSource(voice.srcObject);
+  m.meter=ctx.createAnalyser();
+  m.zero=ctx.createGain();m.zero.gain.value=0;
+  m.input.connect(m.meter);m.meter.connect(m.zero);m.zero.connect(ctx.destination);
+  const data=new Float32Array(m.meter.fftSize);
+  const tick=()=>{
+   if(answerMeter!==m)return;
+   if(ctx.state==='running'&&ctx.currentTime>m.time&&!document.hidden){
+    m.time=ctx.currentTime;
+    try{m.meter.getFloatTimeDomainData(data);}catch{return stopMeter();}
+    let power=0;
+    for(const sample of data)power+=sample*sample;
+    if(power>data.length*minPower)m.hits++;
+    m.count++;
+   }
+   if(++m.ticks<32&&ctx.state!=='closed')m.timer=setTimeout(tick,100);
+  };
+  m.timer=setTimeout(tick,100);
+ }catch{stopMeter();}
+}
 const receptionNote=document.createElement('span');
 receptionNote.id='callReception';
 receptionNote.setAttribute('role','status');
@@ -157,11 +191,13 @@ receptionNote.setAttribute('aria-live','polite');
 receptionNote.setAttribute('aria-atomic','true');
 repair.after(receptionNote);
 function clearReception(){
+ stopMeter();
  ++receptionId;
  receptionNote.textContent='';
 }
 async function checkReception(pc,track){
  clearReception();
+ if(incomingAndroid&&track&&prepared&&!alternate)measureAnswer(prepared);
  const id=receptionId,initialTime=voice.currentTime,startedAt=Date.now();
  const current=()=>id===receptionId&&pc===peer&&mode&&!silenced()&&
   voice.srcObject?.getAudioTracks()[0]===track&&(!track||track.readyState==='live');
@@ -179,6 +215,8 @@ async function checkReception(pc,track){
  // Opus can decode digital silence with tiny nonzero energy. Ignore values
  // below -65 dBFS RMS. This tests signal level, not speech intelligibility.
  const floor=(duration>0?duration:3)*minPower;
+ const measured=answerMeter?.count>=12?answerMeter.hits:null;
+ stopMeter();
  if(!track)discardPrepared();
  if(incomingAndroid&&track&&prepared&&!alternate){
   // When the native clock stalls despite incoming data, use the backup once.
@@ -190,7 +228,12 @@ async function checkReception(pc,track){
  if(blocked)return;
  let message='Não foi possível verificar a receção de som.';
  if(!track||packets===0||(track.muted&&!last&&statsAvailable))message='Não chegaram dados de áudio nos últimos três segundos.';
- else if(alternate?.signalAt>=startedAt||energy>floor)message='O navegador recebeu som.';
+ else if(alternate?.signalAt>=startedAt||measured>=2||(measured===null&&energy>floor))message='O navegador recebeu som.';
+ else if(measured===0&&packets>0&&energy>floor){
+  // Packet statistics disagree with the decoded stream. Check the
+  // other route before claiming that sound reached this device.
+  backup?.checkDecoder();
+ }
  else if(packets>0&&duration>0&&energy>=0&&energy<=floor)message='Chegaram dados de áudio, mas só houve silêncio.';
  receptionNote.textContent=tr(message);
 }
@@ -476,7 +519,12 @@ function monitorMic(track){
    if(current()&&interrupted(track)&&!probe&&!micJob)micNote.textContent=tr(interruptedMic);
   },1500);
  };
- for(const event of ['mute','unmute','ended'])track.addEventListener(event,check);
+ // iOS can interrupt capture without replacing the track. Tell the
+ // receiver when this same live mic resumes so it can recheck the route.
+ for(const event of ['mute','unmute','ended'])track.addEventListener(event,()=>{
+  if(!current())return;
+  check();backup?.changedMic();
+ });
  check();
 }
 // Each direction can switch independently. Keep the ordinary sender and
@@ -569,7 +617,7 @@ restartMic.onclick=async()=>{
  const current=()=>micJob===job&&peer===pc&&stream===media&&mode;
  let fresh;
  try{
-  const input=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  const input=await navigator.mediaDevices.getUserMedia({audio:micPreferences,video:false});
   fresh=job.track=input.getAudioTracks()[0];
   if(!current()||!old.enabled)return;
   if(!fresh||fresh.readyState!=='live')throw Error();
@@ -631,6 +679,7 @@ async function end(silent=false){
  const auth=callSession||session,restore=$('callPanel').contains(document.activeElement);ending=true;release();if(!silent)endNotice('Chamada terminada.');
  try{if(auth)await request('call_leave',{},auth)}catch{if(!silent&&auth?.room===session?.room)endNotice('Não foi possível confirmar o fim da chamada.');}finally{ending=false;updateButtons();if(restore&&!$('callPanel').hidden&&(!document.activeElement||document.activeElement===document.body||$('callPanel').contains(document.activeElement)))restoreTableFocus();}
 }
+let micPreferences=true;
 async function start(which,accept_epoch=null){
  if(mode||joining||ending||!session||state?.difficulty||!supported())return;
  clearEndNotice();joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
@@ -648,7 +697,10 @@ async function start(which,accept_epoch=null){
    voice.autoplay=true;voice.muted=false;
   }else prepareVoice();
   // Only an explicit click starts the microphone/camera.
-  const media=await navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
+  // An ideal constraint leaves the hardware free to use its own rate.
+  micPreferences=iosCaller?{channelCount:{ideal:1},sampleRate:{ideal:48000}}:true;
+  const audio=iosCaller?micPreferences:{echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+  const media=await navigator.mediaDevices.getUserMedia({audio,video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
   if(ios||android())backup?.prepare();
   stream=media;mode=which;monitorMic(media.getAudioTracks()[0]);

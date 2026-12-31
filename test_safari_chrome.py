@@ -1,9 +1,39 @@
 """Desktop Safari and Chrome with generated audio and video. Uses a local game server only."""
 import os
+import json
 import shutil
+import subprocess
 import time
 import platform
 from contextlib import ExitStack
+
+
+def boot_iphone():
+    """Wait for a specific iOS Simulator before SafariDriver's own short timeout."""
+    devices = json.loads(subprocess.check_output(
+        ['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], timeout=30
+    ))['devices']
+    available = []
+    for runtime, entries in devices.items():
+        if '.iOS-' not in runtime:
+            continue
+        version = tuple(map(int, runtime.split('.iOS-')[1].split('-')))
+        for dev in entries:
+            if dev['name'].startswith('iPhone') and dev.get('isAvailable', True):
+                available.append((dev['state'] == 'Booted', version, dev['name'], dev['udid']))
+    if not available:
+        raise RuntimeError('No iPhone simulator installed on this runner')
+    booted, version, name, udid = max(available)
+    print('Preparing', name, 'iOS', '.'.join(map(str, version)), flush=True)
+    if not booted:
+        subprocess.run(['xcrun', 'simctl', 'boot', udid], check=True, timeout=90)
+    subprocess.run(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', udid],
+                   check=True, timeout=30)
+    subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], check=True, timeout=200)
+    subprocess.run(['xcrun', 'simctl', 'openurl', udid, 'http://127.0.0.1:8000/health'],
+                   check=True, timeout=30)
+    print('Simulator booted, Safari launch requested', flush=True)
+    return udid
 
 
 def main():
@@ -37,7 +67,7 @@ def main():
         };
         // Feed two distinct tones and a moving canvas through the real peer
         // connections. Never request a physical microphone or camera.
-        Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async constraints=>{
+        const testInput=window.testInput=async constraints=>{
           const ctx=window.captureCtx=new AudioContext(),tone=ctx.createOscillator();
           const stream=ctx.createMediaStreamDestination(),gain=ctx.createGain();
           tone.frequency.value=frequency;gain.gain.value=.18;
@@ -52,7 +82,8 @@ def main():
           }
           window.testMedia=stream.stream;
           return stream.stream;
-        }});
+        };
+        Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:testInput}});
         const connect=AudioNode.prototype.connect;
         AudioNode.prototype.connect=function(target,...rest){
           if(this instanceof AudioBufferSourceNode&&this.buffer?.sampleRate===16000&&this.buffer.length===320){
@@ -95,6 +126,8 @@ def main():
         driver.execute_script('clearInterval(window.measure);window.remoteTap.disconnect();')
 
     def check_call(caller, callee, video):
+        for driver in (caller, callee):
+            assert driver.execute_script('return !!window.testInput && navigator.mediaDevices.getUserMedia === window.testInput')
         click(caller, 'callVideo' if video else 'callAudio')
         click(callee, 'Aceitar videochamada' if video else 'Aceitar chamada de voz')
         for d in (caller, callee):
@@ -117,6 +150,7 @@ def main():
             wait(d, """!window.biscaCallActive&&!document.getElementById('remoteAudio').srcObject&&
                    testMedia.getTracks().every(t=>t.readyState==='ended')""")
             d.execute_script('clearInterval(window.videoTick);captureCtx.close();')
+    device = boot_iphone() if os.environ.get('SAFARI_IOS') else None
     with ExitStack() as stack:
         options=webdriver.ChromeOptions()
         options.add_argument('--headless=new')
@@ -126,10 +160,11 @@ def main():
         chrome=stack.enter_context(webdriver.Chrome(options=options,service=Service(driver_path)))
         print('Chrome',chrome.capabilities.get('browserVersion'),flush=True)
         safari_options=webdriver.SafariOptions()
-        if os.environ.get('SAFARI_IOS'):
+        if device:
             safari_options.set_capability('platformName','iOS')
             safari_options.set_capability('safari:useSimulator',True)
             safari_options.set_capability('safari:deviceType','iPhone')
+            safari_options.set_capability('safari:deviceUDID',device)
         safari=stack.enter_context(webdriver.Safari(options=safari_options))
         print('Safari',safari.capabilities.get('browserVersion'),flush=True)
         try:

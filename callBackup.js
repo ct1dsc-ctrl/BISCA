@@ -21,13 +21,15 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  // No extra audio session while the phone obtains its mic, rings or
  // plays a healthy call. The handshake sends no samples or device details.
  function prepare(){
-  if(!automatic&&Audio&&window.AudioWorkletNode)
-   automatic={send:true,listen:true,misses:0,hits:0};
+  // Only the sender needs an AudioWorklet. A phone without one can
+  // still play the other player's frames in an AudioContext.
+  if(!automatic&&Audio)
+   automatic={send:!!window.AudioWorkletNode,listen:true,misses:0,hits:0};
  }
  function announce(){
   const a=automatic,track=microphone();
   if(!a?.send||a.control?.readyState!=='open'||peer?.connectionState!=='connected'||
-     !track?.enabled||track.readyState!=='live'||a.announced)return;
+     !track?.enabled||track.muted||track.readyState!=='live'||a.announced)return;
   try{a.control.send(ready);a.announced=true;a.lastMic=track;}catch{}
  }
  // The counters are cumulative. Compare only successive samples from the
@@ -40,6 +42,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   // The Web Audio mixer can have actual samples while the muted media
   // element's totalAudioEnergy stays at zero.
   if(media.signal||rx?.meter&&hasSignal(rx))return 'sound';
+  if(rx?.confirmDecoder&&rx.meter)return 'quiet';
   if(!report)return 'stalled';
   const prev=old.report;
   if(!prev||prev.id!==report.id)return;
@@ -62,15 +65,24 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
     const report=[...stats.values()].find(s=>s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
     const result=health(a,report);
     if(result==='sound'){
-     a.heard=true;a.attempted=false;a.misses=0;a.hits++;
-     if(rx?.auto&&(!rx.active||a.hits>=2))stopReceiving();
+     a.misses=0;
+     // A short tap when accepting can give a whole stats interval
+     // non-zero energy. Require a second interval before trusting it.
+     if(++a.hits>=2){
+      a.heard=true;a.attempted=false;
+      if(rx?.auto)stopReceiving();
+     }
     }else if(result){
      a.hits=0;
      // An ordinary conversational pause after successful playback should
      // not open a second stream. Allow a new attempt on a real stall.
-     if(result==='stalled'||!a.heard){
-      if(++a.misses>=3&&!rx&&!a.attempted){
-       a.attempted=true;beginListening(true);
+     // Count mixed silent / stalled intervals at startup. After a
+     // silent attempt only a sustained decoder stall earns a retry.
+     const initial=!a.heard&&!a.attempted;
+     const stalled=result==='stalled'&&a.attempted!=='stalled';
+     if(!rx&&(initial||stalled)){
+      if(++a.misses>=3){
+       a.misses=0;a.attempted=result;beginListening(true);
       }
      }else a.misses=0;
     }else a.misses=a.hits=0;
@@ -218,7 +230,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   // An endless stream of packets must not hide a stopped playout clock.
   if(job.clock!==now){job.clock=now;watch(job,job.fail,1800);}
  }
- function beginListening(auto){
+ function beginListening(auto,confirmDecoder=false){
   if(rx||!peer||!canListen())return;
   if(!auto)clearNotice();
   let job;
@@ -226,12 +238,13 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   try{
    // The existing phrases channel already negotiated the data transport.
    const channel=peer.createDataChannel(auto?automaticLabel:label,{ordered:false,maxRetransmits:0});
-   job=rx={channel,auto,last:-1,playing:new Set()};
+   job=rx={channel,auto,confirmDecoder,last:-1,playing:new Set()};
    channel.binaryType='arraybuffer';
    channel.onclose=channel.onerror=fail;
    const ctx=job.ctx=new Audio();
    job.fail=fail;
    ctx.resume().catch(fail);
+   if(confirmDecoder)keepDecoderRunning(job);
    ctx.onstatechange=()=>{
     if(rx===job&&job.active&&ctx.state!=='running')fail();
    };
@@ -282,14 +295,14 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   job.track=track;
  }
  function changedMic(){
+  const track=microphone();
   if(automatic){
-   if(!microphone()?.enabled)automatic.announced=false;
+   if(!track?.enabled||track.muted||track.readyState!=='live')automatic.announced=false;
    else{
-    if(automatic.lastMic!==microphone())automatic.announced=false;
+    if(automatic.lastMic!==track)automatic.announced=false;
     announce();
    }
   }
-  const track=microphone();
   if(tx?.auto&&!track?.enabled)return stopSending();
   if(!tx?.ctx)return update();
   if(!track?.enabled||track.readyState!=='live')return stopSending();
@@ -344,6 +357,12 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  }
  update();
  return {update,reset,changedMic,stopReceiving,prepare,connected,
+  checkDecoder(){
+   const a=automatic;
+   if(!a?.listen||!a.compatible||rx||a.attempted||!canListen())return;
+   a.attempted='quiet';a.misses=a.hits=0;
+   beginListening(true,true);
+  },
   control(c){
    if(automatic){automatic.control=c;announce();}
   },
