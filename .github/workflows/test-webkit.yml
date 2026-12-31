@@ -1,0 +1,25 @@
+name: Bisca experimental - WebKit and Chrome
+on:
+  push:
+    branches: [validar-som-2026-12-31]
+    paths: [test_webkit_chrome.js]
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps webkit
+      - run: |
+          python3 server.py > "$RUNNER_TEMP/bisca.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          sleep 1
+          node test_webkit_chrome.js
