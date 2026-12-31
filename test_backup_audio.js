@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,
+ const browser=await chromium.launch({...(process.env.CHROME?{channel:'chrome'}:{}),...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,
   args:['--no-sandbox','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const origin='http://127.0.0.1:8000',errors=[];
  const a=await browser.newPage({viewport:{width:360,height:800}}),b=await browser.newPage();
@@ -67,10 +67,8 @@ const {chromium}=require('playwright');
   }
   await b.locator('#callAudio').click();await a.getByRole('button',{name:'Aceitar chamada de voz'}).click();
   for(const p of [a,b])await p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada.'&&!$('remoteAudio').paused);
-  // Both mobile clients now start automatically. Explicitly return each
-  // direction to ordinary playback before testing the manual recovery UI.
-  await waitSound();
-  for(const p of [a,b])await p.getByRole('button',{name:'Voltar ao som normal'}).click();
+  // The working route stays selected. No preliminary tap should be needed.
+  for(const p of [a,b])await p.getByRole('button',{name:'Ouvir por outra via'}).waitFor();
   await restored();
   await a.waitForFunction(()=>$('callBackupSend').hidden);
   await a.evaluate(()=>{window.initialOutput=window.output;});

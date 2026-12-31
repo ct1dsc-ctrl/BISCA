@@ -60,15 +60,17 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 
 
-### Experimental — som automático nas chamadas entre telemóveis (30/12/2026)
+### Experimental — recuperação de som em chamadas (31/12/2026)
 
-Nos dois telemóveis, atualiza a página antes de entrar na mesa. Um jogador escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Os navegadores Android e iOS compatíveis preparam a via de voz adicional nesses dois toques. Pode ser necessário autorizar o microfone e, na videochamada, a câmara.
+Antes do teste, ambos os jogadores devem atualizar a página da experimental. Um escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Pode ser necessário autorizar o microfone e, para vídeo, a câmara. Falem à vez durante alguns segundos.
 
-Depois de estabelecida a chamada, o jogo usa o microfone já partilhado e a mesma ligação direta entre os jogadores. Cada telemóvel conserva a reprodução habitual até receber sinal de som pela via adicional. Só se ouve uma via de cada vez em cada sentido. O vídeo mantém a ligação habitual. A via adicional consome cerca de 1,9 MB por minuto em cada sentido, além do tráfego normal da chamada e dos cabeçalhos de rede.
+A conversa começa pela via normal. Nos telemóveis compatíveis, se a receção ficar bloqueada ou se no início só houver silêncio, o jogo tenta recuperar o sentido afetado. A segunda via só assume a reprodução quando recebe vários blocos de som seguidos e o relógio de áudio avança. Um ruído isolado não chega. Se a segunda via ficar silenciosa, a reprodução normal volta a ficar disponível. As medições no navegador não permitem confirmar que se ouve o altifalante do telemóvel.
 
-**Silenciar microfone** interrompe os dois envios de voz. **Voltar ao som normal** e **Parar envio alternativo** permitem desativar a via adicional em cada sentido até ao fim da chamada. Se um navegador não suportar a ativação automática, a chamada habitual mantém-se. Para recuperar o som manualmente, quem não ouve pode escolher **Ouvir por outra via**. O outro jogador tem 45 segundos para escolher **Enviar voz por outra via**. Se o microfone deixou de captar, pode usar **Reiniciar microfone**.
+Para recuperar manualmente, mesmo durante uma tentativa automática, quem não ouve escolhe **Ouvir por outra via**. No outro telemóvel, o jogador que já partilha o microfone escolhe **Enviar voz por outra via** dentro de 45 segundos. Se também faltar o som no sentido inverso, invertam esses dois passos. Para terminar só esta alternativa, escolhe **Voltar ao som normal** ou **Parar envio alternativo**. **Silenciar microfone** interrompe os dois envios. **Reiniciar microfone** permite substituir um microfone que deixou de captar.
 
-Para testar com Playwright e Chromium, inicia o servidor local na porta 8000 e executa `node test_auto_audio.js` e `node test_backup_audio.js`. Para repetir o primeiro teste com a identificação do Chrome no Android, usa `ANDROID_CHROME=1 node test_auto_audio.js`. O primeiro mede dois sinais distintos nas saídas Web Audio com voz e vídeo, alternando quem inicia a chamada. Também verifica interrupções, silêncio voluntário, regresso ao som normal e falha do processador de áudio. O segundo verifica os controlos manuais e a troca de microfone. A validação de Safari, Samsung Internet, TalkBack e dos altifalantes requer os telemóveis reais.
+As duas vias usam a mesma ligação direta entre os jogadores. A recuperação depende dessa ligação e do suporte do navegador. Quando transmite, a via adicional usa cerca de 1,9 MB por minuto em cada sentido, além dos cabeçalhos e do tráfego normal da chamada. O jogo não grava nem envia a conversa ao servidor.
+
+Para testar a escolha da via com áudio e relógios simulados, executa `node test_audio_routes.js` e `node test_samsung_audio.js`. Com Playwright e o servidor local na porta 8000, executa `node test_auto_audio.js`, `ANDROID_CHROME=1 node test_auto_audio.js` e `node test_backup_audio.js`. Define `CHROME=1` para usar o Google Chrome instalado. Os perfis móveis destes testes simulam a identificação do navegador. No macOS, `python test_safari_chrome.py` usa Selenium, Safari com WebDriver e Chrome, com sinais de áudio e vídeo gerados localmente. O teste em telemóveis com TalkBack, Safari para iPhone e Samsung Internet continua a ser necessário.
 
 ### Experimental — revisão da mesa e do som (22/12/2026)
 

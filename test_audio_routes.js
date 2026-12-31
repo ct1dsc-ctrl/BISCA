@@ -1,0 +1,108 @@
+'use strict';
+// Exercise the production controller with deterministic timers and samples.
+// No real microphone, permissions, server, or dependency on a UA string.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const code=fs.readFileSync('callBackup.js','utf8');
+function fixture(){
+ const controls={},timers=new Map(),outputs=[],contexts=[];
+ let clock=0,serial=0,muted=false,seconds=0,energy=0,packets=0,health='sound',ready;
+ const track={enabled:true,readyState:'live'};
+ const timeout=(fn,ms)=>{timers.set(++serial,{fn,due:clock+ms});return serial;};
+ async function tick(ms){
+  const limit=clock+ms;
+  for(;;){
+   const next=[...timers].filter(([,t])=>t.due<=limit).sort((a,b)=>a[1].due-b[1].due)[0];
+   if(!next)break;
+   timers.delete(next[0]);clock=next[1].due;await next[1].fn();
+  }
+  clock=limit;
+ }
+ class Context{
+  constructor(){this.state='running';contexts.push(this);}
+  get currentTime(){return this.frozen??clock/1000;}
+  resume(){return Promise.resolve();}
+  close(){this.state='closed';return Promise.resolve();}
+  createBuffer(){return {getChannelData:()=>new Float32Array(320)};}
+  createBufferSource(){return {connect(){},disconnect(){},stop(){},start(){timeout(()=>this.onended?.(),110);}};}
+ }
+ const document={createElement:()=>({setAttribute(){}}),getElementById:()=>({
+  after(...items){for(const i of items)controls[i.id]=i;}
+ })};
+ const window={AudioContext:Context,AudioWorkletNode:class{}};
+ const channel=label=>({label,readyState:'connecting',close(){this.closed=true;}});
+ const pc={connectionState:'connected',createDataChannel(label){
+  const c=channel(label);outputs.push(c);return c;
+ },async getStats(){
+  if(health==='missing')throw Error('stats unavailable');
+  if(health!=='stalled'){seconds+=.8;packets+=40;}
+  if(health==='sound')energy+=.04;
+  return new Map([[0,{id:'voice',type:'inbound-rtp',kind:'audio',packetsReceived:packets,totalAudioEnergy:energy,totalSamplesDuration:seconds}]]);
+ }};
+ vm.runInNewContext(code,{document,window,tr:s=>s,ArrayBuffer,Int16Array,setTimeout:timeout,clearTimeout:i=>timers.delete(i)});
+ const c=window.biscaBackupAudio({canListen:()=>true,playback:()=>({time:clock/1000}),
+  microphone:()=>track,activate:()=>{muted=true;c.update();},restore:()=>{muted=false;c.update();},clearNotice(){}});
+ c.prepare();c.connect(pc);c.control({readyState:'open',send:v=>ready=v});c.connected();c.signal(ready);
+ return {c,controls,outputs,contexts,tick,track,pc,get muted(){return muted;},
+  async normal(value,ms=4000){health=value;await tick(ms);},
+  offer(label){const ch=channel(label);pc.ondatachannel({channel:ch});return ch;},
+  async frames(count,level){
+   const out=outputs.at(-1);
+   for(let i=0;i<count;i++){
+    const frame=new Int16Array(322);frame.fill(level,2);frame[0]=out.seq=(out.seq||0)+1;
+    out.onmessage?.({data:frame.buffer});await tick(20);
+   }
+  }};
+}
+(async()=>{
+ const good=fixture();
+ await good.normal('sound');await good.normal('quiet');
+ assert.equal(good.outputs.length,0,'normal speech followed by a pause must stay on the original route');
+ assert.equal(good.contexts.length,0);
+ await good.normal('stalled');
+ assert.equal(good.outputs.length,1);
+ await good.frames(1,8000);await good.frames(600,0);
+ assert.ok(!good.muted&&!good.c.listening,'one pulse followed by zeros must never take over or hold the channel');
+ assert.equal(good.controls.callBackupListen.textContent,'Ouvir por outra via');
+ const a=fixture();await a.normal('quiet');await a.frames(5,7000);
+ assert.ok(a.muted&&a.c.active);
+ assert.equal(a.controls.callBackupListen.textContent,'Ouvir por outra via');
+ assert.equal(a.controls.callBackupNormal.hidden,false);
+ await a.frames(100,0);
+ assert.ok(!a.muted&&!a.c.active,'continuous silent frames must release ordinary sound');
+ await a.frames(6,7000);
+ assert.ok(a.muted);
+ const late=a.outputs[0].onclose;
+ a.controls.callBackupListen.onclick();
+ assert.equal(a.outputs[1].label,'bisca-listen-pcm-v1');
+ assert.ok(a.outputs[0].closed&&!a.muted);
+ late();await a.frames(80,7000);
+ assert.ok(a.muted);
+ assert.equal(a.controls.callBackupListen.textContent,'Voltar ao som normal');
+ await a.normal('sound',600);await a.frames(20,7000);
+ assert.ok(a.muted,'manual selection takes priority');
+ a.controls.callBackupListen.onclick();assert.ok(!a.muted);
+ await a.normal('stalled');assert.equal(a.outputs.length,2,'respect manual return to normal');
+ const b=fixture(),auto=b.offer('bisca-listen-auto-v2');
+ const oldClose=auto.onclose;
+ const manual=b.offer('bisca-listen-pcm-v1');
+ oldClose();
+ assert.ok(auto.closed&&!manual.closed&&!b.controls.callBackupSend.hidden);
+ assert.equal(b.controls.callBackupSend.textContent,'Enviar voz por outra via');
+ assert.ok(b.offer('bisca-listen-auto-v2').closed,'automatic request cannot displace manual consent');
+ b.track.enabled=false;b.c.changedMic();assert.ok(b.controls.callBackupSend.disabled);
+ const frozen=fixture();await frozen.normal('stalled');await frozen.frames(7,9000);
+ assert.ok(frozen.muted);
+ frozen.contexts[0].frozen=frozen.contexts[0].currentTime;await frozen.frames(110,9000);
+ assert.ok(!frozen.muted&&!frozen.c.listening);
+ const missing=fixture();await missing.normal('missing');
+ assert.equal(missing.outputs.length,0);
+ const reset=fixture();await reset.normal('stalled',2000);reset.c.reset();await reset.tick(6000);
+ assert.equal(reset.outputs.length,0,'pending probe cannot reactivate a terminated call');
+ for(const f of [a,b,good,frozen,missing,reset]){
+  f.c.reset();
+  assert.ok(f.contexts.every(ctx=>ctx.state==='closed'));
+  assert.ok(f.controls.callBackupListen.hidden&&f.controls.callBackupNormal.hidden&&f.controls.callBackupSend.hidden);
+ }
+ console.log('Audio routes: native sound, silence, pulse, stopped clock, manual priority, mute and teardown OK');
+})().catch(err=>{console.error(err);process.exitCode=1;});

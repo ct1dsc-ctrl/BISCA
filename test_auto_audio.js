@@ -4,10 +4,11 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 (async()=>{
- const browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,
+ const browser=await chromium.launch({...(process.env.CHROME?{channel:'chrome'}:{}),...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,
   args:['--no-sandbox','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const origin='http://127.0.0.1:8000',errors=[];
  const androidUA=process.env.ANDROID_CHROME?'Android Chrome/145':'Android SamsungBrowser/30.0';
+ console.log(process.env.CHROME?'Google Chrome':'Chromium', browser.version(),'simulated profiles:',androidUA,'and iPhone Safari');
  const a=await browser.newPage({viewport:{width:360,height:800}}),b=await browser.newPage(),both=[a,b];
  for(const p of both){
   p.setDefaultTimeout(16000);
@@ -67,6 +68,41 @@ const {chromium}=require('playwright');
   return squares/samples.length>.01&&Math.abs(hz-(inputHz===440?730:440))<50;
  });
  const voice=()=>Promise.all(both.map(sound));
+ const rtp=(p,active)=>p.evaluate(async active=>{
+  const sender=pc.getSenders().find(x=>x.track?.kind==='audio');
+  const params=sender.getParameters();params.encodings[0].active=active;await sender.setParameters(params);
+ },active);
+ async function nativeSound(p){
+  // Check real boolean results, including the first time a muted element
+  // is sampled. A promise alone is never evidence of speaker output.
+  for(let i=0;i<120;i++){
+   const ready=await p.evaluate(async()=>{
+    if(!window.pc||pc.connectionState!=='connected')return false;
+    const el=$('remoteAudio');
+    if(!el.srcObject||el.paused||el.currentTime<=0||el.srcObject.getAudioTracks()[0].muted)return false;
+    if(el.muted){
+     if(window.nativeMeter?.context.state!=='running')return false;
+     const samples=new Float32Array(nativeMeter.fftSize);nativeMeter.getFloatTimeDomainData(samples);
+     let power=0,crossings=0;
+     for(let j=1;j<samples.length;j++){
+      power+=samples[j]**2;if(samples[j]>0&&samples[j-1]<=0)crossings++;
+     }
+     return power/samples.length>.001&&Math.abs(crossings*nativeMeter.context.sampleRate/samples.length-(inputHz===440?730:440))<65;
+    }
+    const audio=[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='audio');
+    const last=window.lastEnergy;window.lastEnergy=audio?.totalAudioEnergy;
+    return audio?.packetsReceived>5&&audio.totalAudioEnergy>last+.00001;
+   });
+   if(ready===true)return;
+   await p.waitForTimeout(100);
+  }
+  console.log('Native route',await p.evaluate(async()=>{
+   const el=$('remoteAudio');
+   const r=[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='audio');
+   return [el.paused,el.muted,el.currentTime,el.srcObject?.getAudioTracks()[0]?.muted,window.nativeMeter?.context.state,r?.totalAudioEnergy,r?.packetsReceived];
+  }));
+  throw Error('No advancing native receive energy on '+(p===a?'A':'B'));
+ }
  const start=async(caller,video)=>{
   const callee=caller===a?b:a;
   const counts=await Promise.all(both.map(p=>p.evaluate(()=>inputs.length)));
@@ -76,14 +112,15 @@ const {chromium}=require('playwright');
   assert.ok(await caller.evaluate(()=>!window.pc||pc.connectionState==='closed'));
   await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
   await Promise.all(both.map(p=>p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada.')));
-  await voice();
+  await Promise.all(both.map(nativeSound));
   for(const p of both){
    assert.equal(await p.evaluate(()=>inputs.length),counts[both.indexOf(p)]+1);
    assert.ok(await p.evaluate(()=>!$('callBackupNotice').textContent&&!$('callBackupRequest').textContent&&
-    $('callBackupSend').textContent==='Parar envio alternativo'&&$('callListen').getAttribute('aria-pressed')==='false'));
+    $('callBackupSend').hidden&&$('callBackupListen').textContent==='Ouvir por outra via'&&
+    $('callListen').getAttribute('aria-pressed')==='false'));
    if(video)await p.waitForFunction(()=>!$('remoteVideo').paused&&$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
   }
-  console.log(video?'Video':'Voice',caller===a?'Android calls':'iPhone calls','440 Hz and 730 Hz heard on opposite outputs after Call/Accept');
+  console.log(video?'Video':'Voice',caller===a?'Android profile calls':'iPhone profile calls','ordinary audio decoded in both directions');
  };
  const end=async p=>{
   await p.locator('#callEnd').click();
@@ -101,72 +138,76 @@ const {chromium}=require('playwright');
    for(const p of both)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await p.locator('#rollDice').click();
    await a.waitForTimeout(800);
   }
+  // No extra stream or muted native element in a healthy call.
   await start(b,false);
-  await b.evaluate(async()=>{
-   const sender=pc.getSenders().find(x=>x.track?.kind==='audio');
-   const p=sender.getParameters();p.encodings[0].active=false;await sender.setParameters(p);
-  });
-  const packets=()=>a.evaluate(async()=>[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='audio')?.packetsReceived||0);
-  await a.waitForTimeout(550);
-  const old=await packets();await a.waitForTimeout(500);await voice();
-  assert.equal(await packets(),old);
-  await b.locator('#callMic').click();
-  await a.waitForFunction(()=>!$('remoteAudio').muted&&$('callBackupListen').textContent==='Ouvir por outra via');
-  const sent=await b.evaluate(()=>frames);
-  await b.waitForTimeout(400);await sound(b);
-  assert.equal(await b.evaluate(()=>frames),sent);
-  assert.ok(await b.evaluate(()=>!inputs.at(-1).track.enabled));
-  await b.locator('#callMic').click();await voice();
-  await b.locator('#callListen').click();
-  await a.waitForFunction(()=>$('callBackupSend').hidden);
-  assert.ok(await b.evaluate(()=>$('remoteAudio').muted&&$('callListen').getAttribute('aria-pressed')==='true'));
-  await sound(a);await b.locator('#callListen').click();await voice();
-  console.log('One-way RTP loss, microphone mute, listener mute and independent recovery OK');
+  await a.waitForTimeout(4200);
+  for(const p of both)assert.ok(await p.evaluate(()=>frames===0&&!$('remoteAudio').paused&&!$('remoteAudio').muted));
+  // Disable just B's audio encoding. Measure the opposite waveform on A
+  // and make sure B continues to decode ordinary audio throughout.
+  await rtp(b,false);await sound(a);await nativeSound(b);
+  assert.equal(await a.evaluate(()=>frames),0);
+  await a.getByRole('button',{name:'Ouvir por outra via'}).click();
+  await b.getByRole('button',{name:'Enviar voz por outra via'}).click();
+  await sound(a);await nativeSound(b);
   await a.getByRole('button',{name:'Voltar ao som normal'}).click();
   await b.waitForFunction(()=>$('callBackupSend').hidden);
-  await b.locator('#callMic').click();await b.locator('#callMic').click();await a.waitForTimeout(450);
-  assert.ok(await a.evaluate(()=>!$('remoteAudio').muted&&$('callBackupListen').textContent==='Ouvir por outra via'));
-  await end(b);
-  await start(a,true);await end(a);
-  await start(b,true);await end(a);
-  await start(a,false);await end(b);
-  // Keep the caller's mic muted through negotiation, then turn it on.
+  await rtp(b,true);await nativeSound(a);await end(b);
+  console.log('One-way failure, automatic and manual recovery without disrupting reverse audio OK');
+  for(const [caller,video] of [[a,true],[b,true],[a,false],[b,false]]){
+   await start(caller,video);
+   await Promise.all(both.map(p=>rtp(p,false)));
+   await voice();
+   if(video)for(const p of both)assert.ok(await p.evaluate(()=>!$('remoteVideo').paused&&$('remoteVideo').videoWidth>0));
+   console.log('440 Hz and 730 Hz measured at opposite backup outputs',video?'with video':'voice only');
+   if(video&&caller===a){
+    await b.locator('#callMic').click();
+    await a.waitForFunction(()=>!$('remoteAudio').muted&&$('callBackupListen').textContent==='Ouvir por outra via');
+    const sent=await b.evaluate(()=>frames);
+    await b.waitForTimeout(450);await sound(b);
+    assert.equal(await b.evaluate(()=>frames),sent);
+    assert.ok(await b.evaluate(()=>!inputs.at(-1).track.enabled));
+    await b.locator('#callMic').click();await voice();
+    await b.locator('#callListen').click();
+    await a.waitForFunction(()=>$('callBackupSend').hidden);
+    assert.ok(await b.evaluate(()=>$('remoteAudio').muted&&$('callListen').getAttribute('aria-pressed')==='true'));
+    await sound(a);await b.locator('#callListen').click();await voice();
+    console.log('Independent mute and unmute on outgoing and incoming audio OK');
+   }
+   if(!video&&caller===a){
+    await a.getByRole('button',{name:'Voltar ao som normal'}).click();
+    await b.waitForFunction(()=>$('callBackupSend').hidden);
+    await b.locator('#callMic').click();await b.locator('#callMic').click();await a.waitForTimeout(3800);
+    assert.ok(await a.evaluate(()=>!$('remoteAudio').muted&&$('callBackupListen').textContent==='Ouvir por outra via'));
+    await sound(b);
+   }else{
+    await Promise.all(both.map(p=>rtp(p,true)));
+    await Promise.all(both.map(nativeSound));
+    for(const p of both)await p.waitForFunction(()=>$('callBackupSend').hidden);
+   }
+   await end(caller);
+  }
   await b.locator('#callAudio').click();await b.locator('#callMic').click();
   const mutedFrames=await b.evaluate(()=>frames);
   await a.getByRole('button',{name:'Aceitar chamada de voz'}).click();
-  await sound(b);await a.waitForTimeout(500);
+  await nativeSound(b);await a.waitForTimeout(3700);
   assert.equal(await b.evaluate(()=>frames),mutedFrames);
   assert.ok(await a.evaluate(()=>!$('remoteAudio').muted));
-  await b.locator('#callMic').click();await voice();
-  await b.locator('#callBackupSend').click();
+  await b.locator('#callMic').click();await nativeSound(a);
+  await rtp(b,false);await sound(a);await b.locator('#callBackupSend').click();
   await a.waitForFunction(()=>!$('remoteAudio').muted);
   await b.locator('#callMic').click();await b.locator('#callMic').click();
-  await a.waitForTimeout(500);
+  await a.waitForTimeout(3600);
   assert.ok(await b.evaluate(()=>$('callBackupSend').hidden));
-  await sound(b);await end(a);
-  // An unavailable processor on just one phone must leave that direction
-  // on the enabled media element and keep the opposite direction working.
+  await nativeSound(b);await end(a);
   await b.evaluate(()=>{
    const proto=Object.getPrototypeOf(inputs[0].ctx.audioWorklet);
    proto.addModule=()=>{window.loadFailed=true;return Promise.reject(Error('unsupported'));};
   });
-  await a.locator('#callAudio').click();
-  await b.getByRole('button',{name:'Aceitar chamada de voz'}).click();
-  await sound(b);await b.waitForFunction(()=>window.loadFailed);
-  await a.waitForFunction(()=>{
-   const el=$('remoteAudio');
-   if(el.paused||$('callBackupListen').textContent!=='Ouvir por outra via')return false;
-   if(!el.muted)return el.currentTime>0;
-   // Outgoing Samsung calls normally render the WebRTC stream through
-   // Web Audio while keeping the HTML audio element muted.
-   if(window.nativeMeter?.context.state!=='running')return false;
-   const samples=new Float32Array(nativeMeter.fftSize);nativeMeter.getFloatTimeDomainData(samples);
-   return samples.some(v=>Math.abs(v)>.01);
-  });
-  await a.waitForFunction(async()=>[...(await pc.getStats()).values()].some(x=>
-   x.type==='inbound-rtp'&&x.kind==='audio'&&x.totalAudioEnergy>.001));
-  await end(b);
-  console.log('Pre-call mute, explicit stop and fallback on failed processor OK');
+  await start(b,false);await rtp(b,false);
+  await b.waitForFunction(()=>window.loadFailed);
+  await a.waitForFunction(()=>!$('remoteAudio').muted&&!$('callBackupListen').hidden);
+  await rtp(b,true);await nativeSound(a);await nativeSound(b);await end(b);
+  console.log('Pre-call mute, explicit stop and unavailable worklet OK');
   assert.deepEqual(errors,[]);
   console.log('Manual return, call teardown and repeat calls OK');
  }catch(e){
