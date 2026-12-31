@@ -19,6 +19,7 @@ const assert=require('node:assert/strict');
    p.on('pageerror',e=>{errors.push(e.message);console.log('Error',i,e.message);});
    p.on('console',m=>{if(m.text().startsWith('test:'))console.log(i,m.text());});
    await p.addInitScript(seat=>{
+    if(window.top!==window)return;
     const f=fetch;
     window.sent=window.captures=window.shown=window.played=window.cameras=0;
     window.fetch=async(u,o)=>{
@@ -82,6 +83,7 @@ const assert=require('node:assert/strict');
      if(seat?r>b+150:b>r+150)window.shown++;
     },true);
     document.addEventListener('DOMContentLoaded',()=>{
+     if(!document.getElementById('callStatus'))return;
      new MutationObserver(()=>console.log('test:',document.getElementById('callStatus').textContent))
       .observe(document.getElementById('callStatus'),{childList:true});
     });
@@ -131,7 +133,15 @@ const assert=require('node:assert/strict');
     const n=await a.evaluate(()=>played);
     await a.waitForTimeout(850);assert.equal(await a.evaluate(()=>played),n);
     await b.waitForFunction(()=>tone()&&!$('relayVideo').hidden);
-    await click(b,'callMic');await click(b,'callCam');
+    await click(b,'callMic');
+    await a.waitForFunction(()=>tone());
+    console.log('Microphone resumed, remote tone detected');
+    await click(b,'callCam');
+    await b.waitForTimeout(1200);
+    console.log('Camera resumed',await b.evaluate(()=>{
+     const v=$('localVideo'),t=v.srcObject.getVideoTracks()[0];
+     return [v.paused,v.readyState,v.videoWidth,t?.readyState,t?.enabled,t?.muted,cameras];
+    }));
     await a.waitForFunction(()=>tone()&&!$('relayVideo').hidden);
     await click(a,'callListen');await a.waitForFunction(()=>!tone());
     await click(a,'callListen');await a.waitForFunction(()=>tone());

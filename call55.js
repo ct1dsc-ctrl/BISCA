@@ -72,7 +72,14 @@ via.onclick=()=>{
   job.route=window.biscaCallRelay({
    seat:state.seat,video:relayVideo,local,remote,
    microphone:()=>stream?.getAudioTracks()[0],muted:silenced,
-   exchange:(seq,packet)=>request('call_relay',{epoch:at,link:job.id,seq,packet},auth),
+   async exchange(seq,packet){
+    try{return await request('call_relay',{epoch:at,link:job.id,seq,packet},auth);}
+    catch(error){
+     // A normal hang-up invalidates the media path before the next poll.
+     if(relay===job&&error.status===400)await poll();
+     throw error;
+    }
+   },
    onReady(key){
     if(relay!==job)return;
     job.key=key;poll();
@@ -855,7 +862,8 @@ function connectionFailed(pc){
  if(pc!==peer||pc.connectionState==='connected')return;
  deadline=0;failed=true;reconnect.hidden=false;
  updateButtons();
- if(!relayInvite)status(sentDescription&&pc.remoteDescription?directError:signalingError);
+ const reason=sentDescription&&pc.remoteDescription?directError:signalingError;
+ if(!relayInvite)status(canRelay?tr(reason)+' '+tr('Escolhe «Tentar por outra via».'):reason);
 }
 reconnect.onclick=()=>{
  if(!mode||!failed||ending||manualRetry)return;
@@ -1035,7 +1043,12 @@ $('callCam').onclick=async()=>{
   if(cameraSender)await cameraSender.replaceTrack(null).catch(()=>{});
  }else{
   try{const media=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:480},height:{ideal:360},facingMode:'user'},audio:false});const track=media.getVideoTracks()[0];
-   if(g!==gen||!stream){track.stop();return;}stream.addTrack(track);if(cameraSender)await cameraSender.replaceTrack(track);else if(peer)cameraSender=peer.addTrack(track,stream);
+   if(g!==gen||!stream||stream.getVideoTracks().some(t=>t.readyState==='live')){track.stop();return;}
+   stream.addTrack(track);
+   // WebKit can leave the preview on the ended track after remove/add.
+   // Bind the new live track before the relay samples the preview again.
+   local.srcObject=null;local.srcObject=stream;local.play().catch(()=>{});
+   if(cameraSender)await cameraSender.replaceTrack(track);else if(peer)cameraSender=peer.addTrack(track,stream);
   }catch{status('Não foi possível ligar a chamada. Podes continuar a jogar.');}
  }
  updateButtons();
