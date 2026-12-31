@@ -1,6 +1,6 @@
 'use strict';
 // Block direct ICE even on loopback. Verify the *other* player's signal in
-// each direction after both clicks, independent of status messages/counters.
+// each direction without recovery clicks, or with a manual opt-out.
 const {chromium,webkit,devices}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -10,6 +10,7 @@ const assert=require('node:assert/strict');
  // Only run against the public *experimental* service by explicit opt-in.
  // Fresh browser contexts, generated test media, one private test room.
  const online=process.env.BISCA_EXPERIMENTAL==='1';
+ const manual=process.env.MANUAL_ONLY==='1',pauseCamera=process.env.PAUSE_CAMERA==='1';
  let cleanup;
  try{
   browsers.push(await (process.env.WEBKIT?webkit.launch():chromium.launch(options)));
@@ -31,7 +32,7 @@ const assert=require('node:assert/strict');
    await p.addInitScript(seat=>{
     if(window.top!==window)return;
     const f=fetch;
-    window.sent=window.captures=window.shown=window.played=window.cameras=0;
+    window.sent=window.captures=window.shown=window.played=window.cameras=window.switched=0;
     window.fetch=async(u,o)=>{
      if(o?.body&&u==='/api'&&JSON.parse(o.body).action==='call_relay'){
       window.sent++;
@@ -94,7 +95,11 @@ const assert=require('node:assert/strict');
     },true);
     document.addEventListener('DOMContentLoaded',()=>{
      if(!document.getElementById('callStatus'))return;
-     new MutationObserver(()=>console.log('test:',document.getElementById('callStatus').textContent))
+     new MutationObserver(()=>{
+      const t=document.getElementById('callStatus').textContent;
+      if(t.includes('automaticamente'))window.switched++;
+      console.log('test:',t);
+     })
       .observe(document.getElementById('callStatus'),{childList:true});
     });
    },i);
@@ -120,26 +125,41 @@ const assert=require('node:assert/strict');
    for(const p of pages)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await click(p,'rollDice');
    await a.waitForTimeout(800);
   }
-  for(const video of [true,false]){
+  for(const video of (process.env.VOICE_ONLY? [false]:[true,false])){
    const [caller,callee]=video!==!!process.env.REVERSE?[b,a]:[a,b];
-   await both(p=>p.evaluate(()=>{window.sent=window.shown=window.played=window.cameras=window.captures=0;}));
+   await both(p=>p.evaluate(()=>{window.sent=window.shown=window.played=window.cameras=window.captures=window.switched=0;}));
+   await caller.locator('#autoRelay').waitFor();
+   await caller.locator('#autoRelay').setChecked(!manual||video);
+   assert.equal(await caller.locator(video?'#callVideo':'#callAudio').getAttribute('aria-describedby'),
+    manual&&!video?'relayChoiceOff':'relayChoiceText');
    await click(caller,video?'callVideo':'callAudio');
+   await callee.locator('#incomingCall #autoRelay').waitFor();
+   await callee.locator('#autoRelay').setChecked(!manual||!video);
+   assert.deepEqual(await callee.evaluate(()=>[sent,captures]),[0,0]);
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
-   await both(p=>p.waitForFunction(()=>!$('tryRelay').hidden&&$('callStatus').textContent.includes('ligação direta'),null,{timeout:42000}));
-   for(const p of pages){
-    assert.ok(await p.locator('#callBackupListen').isHidden());
-    assert.ok(await p.getByRole('button',{name:'Tentar por outra via'}).isEnabled());
-    assert.deepEqual(await p.evaluate(()=>[sent,captures,shown,played]),[0,1,0,0]);
-   }
    if(!video){await click(a,'callMic');await click(b,'callListen');}
-   const via=callee.getByRole('button',{name:'Tentar por outra via'});
-   await via.focus();await via.press('Enter');
-   const accept=caller.getByRole('button',{name:'Aceitar por outra via'});
-   await accept.waitFor();
-   await caller.waitForTimeout(1100);
-   assert.deepEqual(await both(p=>p.evaluate(()=>sent)),[0,0]);
-   await accept.click();
-   await both(p=>p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada por outra via.'));
+   if(video&&pauseCamera)await click(b,'callCam');
+   const manualSwitch=async()=>{
+    const previous=await both(p=>p.evaluate(()=>sent));
+    const via=callee.getByRole('button',{name:'Tentar por outra via'});
+    await via.focus();await via.press('Enter');
+    const accept=caller.getByRole('button',{name:'Aceitar por outra via'});
+    await accept.waitFor();
+    await caller.waitForTimeout(1100);
+    assert.deepEqual(await both(p=>p.evaluate(()=>sent)),previous);
+    await accept.click();
+   };
+   if(manual){
+    await both(p=>p.waitForFunction(()=>!$('tryRelay').hidden&&$('callStatus').textContent.includes('ligação direta'),null,{timeout:42000}));
+    for(const p of pages){
+     assert.ok(await p.locator('#callBackupListen').isHidden());
+     assert.ok(await p.getByRole('button',{name:'Tentar por outra via'}).isEnabled());
+     assert.deepEqual(await p.evaluate(()=>[sent,captures,shown,played]),[0,1,0,0]);
+    }
+    await manualSwitch();
+   }
+   await both(p=>p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada por outra via.',null,{timeout:42000}));
+   assert.deepEqual(await both(p=>p.evaluate(()=>switched)),manual?[0,0]:[1,1]);
    assert.deepEqual(await both(p=>p.evaluate(()=>[pc.connectionState,captures])),[['closed',1],['closed',1]]);
    if(!video){
     await a.waitForTimeout(900);
@@ -151,6 +171,12 @@ const assert=require('node:assert/strict');
    }
    await both(p=>p.waitForFunction(()=>tone()&&played>=5));
    if(video){
+    if(pauseCamera){
+     await b.waitForFunction(()=>shown>=6);
+     assert.equal(await a.evaluate(()=>shown),0);
+     assert.equal(await b.evaluate(()=>$('localVideo').srcObject.getVideoTracks().length),0);
+     await click(b,'callCam');
+    }
     await both(p=>p.waitForFunction(()=>shown>=6&&!$('relayVideo').hidden&&$('relayVideo').naturalWidth>0));
     await click(b,'callMic');await click(b,'callCam');
     await a.waitForFunction(()=>$('relayVideo').hidden&&!tone());
@@ -172,6 +198,13 @@ const assert=require('node:assert/strict');
    }else{
     await a.evaluate(()=>{window.offline=true;});
     await both(p=>p.waitForFunction(()=>!$('retryConnection').hidden&&$('callStatus').textContent.includes('falhou')));
+    await both(p=>p.getByRole('button',{name:'Tentar por outra via'}).waitFor());
+    await a.evaluate(()=>{window.offline=false;});
+    await both(p=>p.evaluate(()=>{window.played=0;}));
+    await manualSwitch();
+    await both(p=>p.waitForFunction(()=>tone()&&played>=5&&$('callStatus').textContent==='Chamada ligada por outra via.'));
+    assert.deepEqual(await both(p=>p.evaluate(()=>[captures,cameras,switched])),Array(2).fill([1,0,manual?0:1]));
+    console.log('Manual recovery after interruption, two-way sound, no new capture or automatic loop OK');
    }
    await click(caller,'callEnd');
    await both(p=>p.waitForFunction(()=>!window.biscaCallActive&&!$('relayVideo')&&!$('localVideo').srcObject&&$('tryRelay').hidden));

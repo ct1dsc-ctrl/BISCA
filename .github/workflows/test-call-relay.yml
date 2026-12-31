@@ -1,4 +1,4 @@
-name: Bisca experimental - validação das chamadas publicadas
+name: Bisca experimental - Android e iPhone com mudança automática
 on:
   push:
     branches: [validar-chamada-2026-12-31]
@@ -12,7 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [android, webkit]
+        android: [samsung, chrome]
+    env:
+      BISCA_EXPERIMENTAL: '1'
+      CHROME: '1'
+      WEBKIT: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,16 +24,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: |
+      - name: Preparar Chrome e WebKit
+        run: |
           npm install --no-save --no-package-lock playwright
           google-chrome --version
-          if [[ "${{ matrix.test }}" == webkit ]]; then npx playwright install --with-deps webkit; fi
-      - name: Confirmar som e imagem numa mesa de teste, sem dispositivos reais
-        env:
-          BISCA_EXPERIMENTAL: '1'
-          CHROME: '1'
-        run: |
-          case "${{ matrix.test }}" in
-            android) TWO_ANDROID=1 node test_call_relay.js ;;
-            webkit) WEBKIT=1 ANDROID_CHROME=1 node test_call_relay.js ;;
-          esac
+          npx playwright install --with-deps webkit
+          if [[ "${{ matrix.android }}" == chrome ]]; then echo "ANDROID_CHROME=1" >> "$GITHUB_ENV"; fi
+      - name: iPhone inicia vídeo e Android inicia voz
+        run: node test_call_relay.js
+      - name: Android inicia vídeo e iPhone inicia voz
+        if: success() || failure()
+        run: REVERSE=1 node test_call_relay.js
