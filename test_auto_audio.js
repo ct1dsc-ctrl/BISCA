@@ -18,8 +18,8 @@ const {chromium}=require('playwright');
   await p.route('**/callBackup.js*',async route=>{
    const response=await route.fetch();
    const js=await response.text();
-   await route.fulfill({response,body:js.replace('const result=health(a,report);',\`const result=health(a,report);
-    if(window.trace)console.log('probe '+JSON.stringify([result,report?.packetsReceived,report?.totalAudioEnergy,playback(),a.hits,a.misses,a.attempted,rx?.active,tx?.auto,document.getElementById('remoteAudio').muted]));\`)});
+   await route.fulfill({response,body:js.replace('const result=health(a,report);',`const result=health(a,report);
+    if(window.trace)console.log('probe '+JSON.stringify([result,report?.packetsReceived,report?.totalAudioEnergy,playback(),a.hits,a.misses,a.attempted,rx?.active,tx?.auto,document.getElementById('remoteAudio').muted]));`)});
   });
   await p.addInitScript(({android,androidUA})=>{
    Object.defineProperty(navigator,'userAgent',{value:android?androidUA:'iPhone Safari'});
