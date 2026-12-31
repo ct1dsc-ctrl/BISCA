@@ -1,0 +1,25 @@
+name: Bisca experimental - Safari and Chrome
+on:
+  push:
+    branches: [validar-som-2026-12-31]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'selenium>=4.28,<5'
+      - run: sudo safaridriver --enable
+      - run: |
+          python server.py > "$RUNNER_TEMP/bisca.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          python -u test_safari_chrome.py

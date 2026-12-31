@@ -327,7 +327,7 @@ function receiveTrack(pc,track){
 document.addEventListener('visibilitychange',resumeMedia);
 window.addEventListener('pageshow',resumeMedia);
 // Fixed phrases work without speech recognition or a translation service.
-// The reliable channel also carries a single audio capability marker.
+// The reliable channel also carries a capability marker for audio recovery.
 const phrases=['Consegues ouvir-me?','Ouço-te bem.','Não te ouço.','Podes repetir?','Um momento, por favor.','Boa jogada!','Obrigado!'];
 const quick=document.createElement('details'),heading=document.createElement('summary'),received=document.createElement('p');
 quick.hidden=true;quick.id='callPhrases';received.setAttribute('role','status');
@@ -483,6 +483,12 @@ function monitorMic(track){
 // video alive, suppressing ordinary playout only on actual incoming signal.
 const backup=window.biscaBackupAudio?.({
  canListen:()=>!!mode&&peer?.connectionState==='connected'&&!silenced(),
+ playback(){
+  const track=voice.srcObject?.getAudioTracks()[0];
+  if(alternate)return {stalled:alternate.ctx.state!=='running',time:alternate.ctx.currentTime};
+  return {stalled:!track?.enabled||track.muted||voice.paused||voice.readyState<2||voice.volume===0||blocked,
+   time:voice.currentTime};
+ },
  microphone:()=>mode&&micSender?.track===stream?.getAudioTracks()[0]?micSender?.track:null,
  clearNotice:clearReception,
  activate(){
@@ -640,10 +646,9 @@ async function start(which,accept_epoch=null){
    voice.autoplay=true;voice.muted=false;
   }else prepareVoice();
   // Only an explicit click starts the microphone/camera.
-  const capture=navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
-  if(ios||android())backup?.prepare();
-  const media=await capture;
+  const media=await navigator.mediaDevices.getUserMedia({audio:iosCaller?true:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:which==='video'?{width:{ideal:480},height:{ideal:360},facingMode:'user'}:false});
   if(g!==gen||!session||session.room!==auth.room){media.getTracks().forEach(t=>t.stop());return;}
+  if(ios||android())backup?.prepare();
   stream=media;mode=which;monitorMic(media.getAudioTracks()[0]);
   if(mode==='video'){local.muted=true;local.srcObject=media;local.play().catch(()=>{});}
   status('À espera de aceitação do adversário.');
