@@ -19,8 +19,14 @@ const origin='http://127.0.0.1:8000';
     document.addEventListener('click',e=>console.log('audio: click',e.target.id),true);
     if(!window.RTCPeerConnection||!navigator.mediaDevices)return;
     const RTC=window.RTCPeerConnection;
-    window.RTCPeerConnection=function(config){return window.pc=new RTC({...config,iceServers:[]});};
-    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async constraints=>{
+    window.RTCPeerConnection=function(config){
+     const pc=window.pc=new RTC({...config,iceServers:[]});
+     pc.addEventListener('iceconnectionstatechange',()=>console.log('audio: ICE',pc.iceConnectionState));
+     return pc;
+    };
+    // Keep a strong reference to the synthetic input for the whole call.
+    // Do not request a real capture device, even after WebKit collects wrappers.
+    const input=window.testInput=async constraints=>{
      console.log('audio: starting synthetic capture');
      const ctx=window.testCtx=new AudioContext(),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
      source.frequency.value=hz;gain.gain.value=.18;source.connect(gain);gain.connect(sink);source.start();await ctx.resume();
@@ -33,7 +39,10 @@ const origin='http://127.0.0.1:8000';
       sink.stream.addTrack(canvas.captureStream(12).getVideoTracks()[0]);
      }
      return sink.stream;
-    }});
+    };
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:input}});
+    document.addEventListener('click',()=>console.log('audio: test input installed',
+      navigator.mediaDevices.getUserMedia===window.testInput),true);
    },p===a?440:730);
   }
   console.log('Chrome',chrome.version(),'and Playwright WebKit',apple.version());
@@ -49,7 +58,8 @@ const origin='http://127.0.0.1:8000';
    await a.waitForTimeout(800);
   }
   for(const p of pages)await p.locator('#board').waitFor();
-  for(const video of [false,true])for(const [caller,callee] of [[a,b],[b,a]]){
+  for(const video of [false,true])for(const [caller,callee] of [[b,a],[a,b]]){
+   for(const p of pages)assert.ok(await p.evaluate(()=>!!window.testInput&&navigator.mediaDevices.getUserMedia===window.testInput));
    await caller.locator(video?'#callVideo':'#callAudio').click();
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
    for(const p of pages){
