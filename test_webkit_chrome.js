@@ -4,11 +4,13 @@ const {chromium,webkit,devices}=require('playwright');
 const assert=require('node:assert/strict');
 const origin='http://127.0.0.1:8000';
 (async()=>{
- const chrome=await chromium.launch({channel:'chrome',args:['--allow-loopback-in-peer-connection']});
+ const chrome=await chromium.launch({channel:'chrome',args:['--allow-loopback-in-peer-connection',
+  '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const apple=await webkit.launch();
  const a=await chrome.newPage(),b=await apple.newPage({...devices['iPhone 13']});
  const pages=[a,b];
  try{
+  await a.context().grantPermissions(['microphone','camera'],{origin});
   async function setup(p){
    p.setDefaultTimeout(18000);
    p.on('pageerror',e=>console.error(e.message));
@@ -22,6 +24,11 @@ const origin='http://127.0.0.1:8000';
     window.RTCPeerConnection=function(config){
      const pc=window.pc=new RTC({...config,iceServers:[]});
      pc.addEventListener('iceconnectionstatechange',()=>console.log('audio: ICE',pc.iceConnectionState));
+     pc.addEventListener('icegatheringstatechange',()=>console.log('audio: gathering',pc.iceGatheringState));
+     pc.addEventListener('signalingstatechange',()=>console.log('audio: signaling',pc.signalingState));
+     pc.addEventListener('icecandidate',({candidate:c})=>console.log('audio: candidate',
+      c?c.type:'done',c?.protocol,c?.address?.endsWith('.local')?'mdns':''));
+     pc.addEventListener('track',({track:t})=>console.log('audio: remote track',t.kind));
      return pc;
     };
     // Keep a strong reference to the synthetic input for the whole call.
@@ -63,7 +70,8 @@ const origin='http://127.0.0.1:8000';
    await caller.locator(video?'#callVideo':'#callAudio').click();
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
    for(const p of pages){
-    await p.waitForFunction(()=>window.pc?.connectionState==='connected'&&!$('remoteAudio').paused&&$('remoteAudio').currentTime>0);
+    await p.waitForFunction(()=>window.pc?.connectionState==='connected');
+    await p.waitForFunction(()=>!$('remoteAudio').paused&&$('remoteAudio').currentTime>0);
     if(video)await p.waitForFunction(()=>$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
     await p.evaluate(()=>{
      const node=window.tap=testCtx.createMediaStreamSource($('remoteAudio').srcObject);
