@@ -11,6 +11,23 @@ const origin='http://127.0.0.1:8000';
  const pages=[a,b];
  try{
   await a.context().grantPermissions(['microphone','camera'],{origin});
+  const profile=process.env.ANDROID_PROFILE||'Desktop';
+  const mobile=profile!=='Desktop';
+  if(mobile)await a.addInitScript(profile=>{
+   Object.defineProperty(navigator,'userAgent',{value:profile==='Samsung'?'Android SamsungBrowser/30.0':'Android Chrome/145'});
+   const connect=AudioNode.prototype.connect;
+   AudioNode.prototype.connect=function(destination,...args){
+    if(this instanceof AudioBufferSourceNode&&this.buffer?.sampleRate===16000&&this.buffer.length===320){
+     if(window.output?.context!==this.context){
+      window.output=this.context.createAnalyser();
+      connect.call(output,destination);
+     }
+     return connect.call(this,output);
+    }
+    return connect.call(this,destination,...args);
+   };
+  },profile);
+  console.log('Chrome test profile',profile);
   async function setup(p){
    p.setDefaultTimeout(18000);
    p.on('pageerror',e=>console.error(e.message));
@@ -77,14 +94,28 @@ const origin='http://127.0.0.1:8000';
      const node=window.tap=testCtx.createMediaStreamSource($('remoteAudio').srcObject);
      window.wave=testCtx.createAnalyser();node.connect(wave);
     });
-    await p.waitForFunction(hz=>{
-     const v=new Float32Array(wave.fftSize);wave.getFloatTimeDomainData(v);
+    await p.evaluate(()=>{window.hasTone=(meter,hz)=>{
+     if(!meter||meter.context.state!=='running')return false;
+     const v=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(v);
      let n=0,power=0;
      for(let i=1;i<v.length;i++){if(v[i-1]<=0&&v[i]>0)n++;power+=v[i]*v[i];}
-     return power/v.length>.0001&&Math.abs(n*testCtx.sampleRate/v.length-hz)<80;
-    },p===a?730:440);
+     return power/v.length>.0001&&Math.abs(n*meter.context.sampleRate/v.length-hz)<80;
+    };});
+    await p.waitForFunction(hz=>hasTone(wave,hz),p===a?730:440);
    }
    console.log(caller===a?'Chrome calls':'WebKit calls',video?'video':'voice','bidirectional tones OK');
+   if(mobile&&caller===b){
+    // Silence only the original remote track on Android. The WebKit
+    // microphone and the reverse direction stay live.
+    await a.evaluate(()=>{$('remoteAudio').srcObject.getAudioTracks()[0].enabled=false;});
+    await a.waitForFunction(()=>$('remoteAudio').muted&&hasTone(window.output,730));
+    await b.waitForFunction(()=>hasTone(wave,440));
+    if(video)for(const p of pages)assert.ok(await p.evaluate(()=>!$('remoteVideo').paused&&$('remoteVideo').videoWidth>0));
+    await a.evaluate(()=>{$('remoteAudio').srcObject.getAudioTracks()[0].enabled=true;});
+    await a.waitForFunction(()=>!$('remoteAudio').muted&&output.context.state==='closed'&&hasTone(wave,730));
+    await b.waitForFunction(()=>$('callBackupSend').hidden&&hasTone(wave,440));
+    console.log('WebKit to',profile,video?'video':'voice','730 Hz recovery and release, reverse 440 Hz OK');
+   }
    await caller.locator('#callEnd').click();
    for(const p of pages){
     await p.waitForFunction(()=>!window.biscaCallActive&&!$('remoteAudio').srcObject);
@@ -94,7 +125,9 @@ const origin='http://127.0.0.1:8000';
  }catch(e){
   for(const p of pages)console.log(await p.evaluate(()=>[window.pc?.connectionState,window.pc?.iceConnectionState,
     window.testCtx?.state,document.getElementById('callStatus')?.innerText,window.biscaCallActive,
-    document.getElementById('callAudio')?.disabled,document.getElementById('remoteAudio')?.paused]));
+    document.getElementById('callAudio')?.disabled,document.getElementById('remoteAudio')?.paused,
+    document.getElementById('callBackupSend')?.hidden,window.output?.context?.state,
+    document.getElementById('remoteAudio')?.muted]));
   throw e;
  }finally{await apple.close();await chrome.close();}
 })().catch(err=>{console.error(err);process.exit(1);});

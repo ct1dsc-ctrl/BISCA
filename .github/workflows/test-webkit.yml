@@ -9,6 +9,12 @@ jobs:
   webkit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [Desktop, AndroidChrome, Samsung]
+    env:
+      ANDROID_PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@v4
         with:
