@@ -54,6 +54,7 @@ const origin='http://127.0.0.1:8000';
      console.log('audio: starting synthetic capture');
      const ctx=window.testCtx=new AudioContext(),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
      source.frequency.value=hz;gain.gain.value=.18;source.connect(gain);gain.connect(sink);source.start();await ctx.resume();
+     window.inputMeter=ctx.createAnalyser();gain.connect(inputMeter);
      window.testSource=source;
      if(constraints.video){
       const canvas=window.testCanvas=document.createElement('canvas'),g=canvas.getContext('2d');
@@ -99,15 +100,23 @@ const origin='http://127.0.0.1:8000';
      const zero=window.testZero=testCtx.createGain();zero.gain.value=0;
      wave.connect(zero);zero.connect(testCtx.destination);
     });
-    await p.evaluate(()=>{window.hasTone=(meter,hz)=>{
+    await p.evaluate(()=>{window.readTone=meter=>{
      if(!meter||meter.context.state!=='running')return false;
      const v=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(v);
      let n=0,power=0;
      for(let i=1;i<v.length;i++){if(v[i-1]<=0&&v[i]>0)n++;power+=v[i]*v[i];}
-     return power/v.length>.0001&&Math.abs(n*meter.context.sampleRate/v.length-hz)<80;
+     const bins=new Float32Array(meter.frequencyBinCount);meter.getFloatFrequencyData(bins);
+     const peak=bins.indexOf(Math.max(...bins));
+     return {rms:Math.sqrt(power/v.length),crossings:n*meter.context.sampleRate/v.length,
+      peakHz:peak*meter.context.sampleRate/v.length,sampleRate:meter.context.sampleRate};
+    };
+    window.hasTone=(meter,hz)=>{
+     const x=readTone(meter);
+     return x&&x.rms>.01&&Math.abs(x.peakHz-hz)<45;
     };});
+    await p.waitForFunction(hz=>hasTone(inputMeter,hz),p===a?440:730);
     await p.waitForFunction(hz=>hasTone(wave,hz),p===a?730:440);
-    console.log(side,'measured inbound tone',p===a?730:440);
+    console.log(side,'measured inbound tone',await p.evaluate(()=>JSON.stringify(readTone(wave))));
    }));
    console.log(caller===a?'Chrome calls':'WebKit calls',video?'video':'voice','bidirectional tones OK');
    if(mobile&&caller===b){
@@ -132,7 +141,8 @@ const origin='http://127.0.0.1:8000';
   for(const p of pages)console.log(p===a?'Chrome':'WebKit',await p.evaluate(async()=>{
    const reports=window.pc?[...(await pc.getStats()).values()].filter(s=>
     s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio').map(s=>[s.packetsReceived,s.totalAudioEnergy]):[];
-   return [reports,window.pc?.connectionState,window.pc?.iceConnectionState,
+   return [JSON.stringify({input:window.readTone?.(window.inputMeter),received:window.readTone?.(window.wave),
+    backup:window.readTone?.(window.output)}),reports,window.pc?.connectionState,window.pc?.iceConnectionState,
     window.testCtx?.state,document.getElementById('callStatus')?.innerText,window.biscaCallActive,
     document.getElementById('callAudio')?.disabled,document.getElementById('remoteAudio')?.paused,
     document.getElementById('callBackupSend')?.hidden,window.output?.context?.state,
