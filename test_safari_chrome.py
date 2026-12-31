@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import time
 import platform
+import tempfile
 from contextlib import ExitStack
 
 
@@ -166,6 +167,12 @@ def main():
     with ExitStack() as stack:
         options=webdriver.ChromeOptions()
         options.add_argument('--headless=new')
+        options.add_argument('--remote-debugging-pipe')
+        options.add_argument('--disable-gpu')
+        options.add_argument('--no-first-run')
+        options.add_argument('--no-default-browser-check')
+        profile=stack.enter_context(tempfile.TemporaryDirectory(prefix='bisca-chrome-'))
+        options.add_argument('--user-data-dir='+profile)
         options.add_argument('--allow-loopback-in-peer-connection')
         options.add_argument('--use-fake-device-for-media-stream')
         options.add_argument('--use-fake-ui-for-media-stream')
