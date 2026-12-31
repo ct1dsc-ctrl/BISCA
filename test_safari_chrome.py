@@ -32,8 +32,16 @@ def boot_iphone():
     # First-boot migrations on the Intel runner can take several minutes.
     # Wait for the OS, independently of SafariDriver's session timeout.
     subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], check=True, timeout=480)
-    subprocess.run(['xcrun', 'simctl', 'openurl', udid, 'http://127.0.0.1:8000/health'],
-                   check=True, timeout=60)
+    for attempt in range(3):
+        try:
+            subprocess.run(['xcrun', 'simctl', 'openurl', udid, 'http://127.0.0.1:8000/health'],
+                           check=True, timeout=180)
+            break
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+            print('Safari launch attempt', attempt + 1, 'failed:', exc, flush=True)
+            if attempt == 2:
+                raise
+            time.sleep(15)
     print('Simulator booted, Safari launch requested', flush=True)
     return udid
 
