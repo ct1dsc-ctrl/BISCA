@@ -523,3 +523,12 @@ main>header:has(#callShortcuts:not([hidden]) #callAudio:not([hidden])){
 
 #callPanel #tryRelay{min-height:52px;font-weight:750;background:#075cae;color:white;margin-block:.35rem}
 #callPanel #relayInfo{margin:.4rem 0}
+#relayChoice:not([hidden]){
+ display:flex;align-items:center;gap:.65rem;min-height:44px;grid-column:1/-1;grid-row:3;
+ margin:.5rem 0 0;padding:.4rem 0;border-top:1px solid #ffffff54;
+ color:white;text-align:start;font-size:.95rem;line-height:1.35;cursor:pointer
+}
+header:not(:has(#callShortcuts:not([hidden]) #callAudio:not([hidden]))) #relayChoice{display:none}
+#autoRelay{flex:0 0 1.35rem;inline-size:1.35rem;block-size:1.35rem;min-height:0;margin:0;accent-color:#f8cc6b}
+#autoRelay:focus-visible{outline:3px solid white;outline-offset:3px}
+#incomingCall{width:min(27rem,94vw);max-height:92dvh;overflow:auto;box-sizing:border-box}

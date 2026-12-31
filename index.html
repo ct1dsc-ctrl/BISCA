@@ -1,10 +1,15 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisca de Nove 5.8 Experimental</title><link rel="stylesheet" href="/style.css?v=exp-58-relay1"><script defer src="/locales55.js?v=exp-58-relay1"></script><script defer src="/app.js?v=exp-58-menu4"></script><script defer src="/ui53.js?v=exp-58-menu4"></script><script defer src="/effects53.js?v=exp-58-dice1"></script><script defer src="/enhancements55.js?v=exp-58-audio2"></script><script defer src="/callBackup.js?v=exp-58-relay1"></script><script defer src="/callRelay.js?v=exp-58-relay1"></script><script defer src="/call55.js?v=exp-58-relay1"></script><script defer src="/extras58.js?v=exp-58-wake1"></script><script defer src="/review58.js?v=exp-58-menu4"></script></head><body>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisca de Nove 5.8 Experimental</title><link rel="stylesheet" href="/style.css?v=exp-58-auto1"><script defer src="/locales55.js?v=exp-58-auto1"></script><script defer src="/app.js?v=exp-58-menu4"></script><script defer src="/ui53.js?v=exp-58-menu4"></script><script defer src="/effects53.js?v=exp-58-dice1"></script><script defer src="/enhancements55.js?v=exp-58-audio2"></script><script defer src="/callBackup.js?v=exp-58-auto1"></script><script defer src="/callRelay.js?v=exp-58-auto1"></script><script defer src="/call55.js?v=exp-58-auto1"></script><script defer src="/extras58.js?v=exp-58-wake1"></script><script defer src="/review58.js?v=exp-58-menu4"></script></head><body>
 <main><header><h1>Bisca de Nove 5.8 Experimental</h1><p class="creator-credit">Desenvolvido por Manuel Vieira</p>
 <button type="button" id="openLanguage" aria-haspopup="dialog" aria-controls="languagePicker">
  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M3 8h18M3 16h18"/></svg>
  <span id="languageTitle">Idioma</span>
  <span id="languageHint" hidden><span aria-hidden="true"> / </span><bdi id="languageHintText"></bdi></span>
 </button>
+<label id="relayChoice" hidden>
+ <input type="checkbox" id="autoRelay" checked autocomplete="off">
+ <span id="relayChoiceText" data-t="Se a ligação direta falhar, autorizo a passagem automática da chamada cifrada pelo servidor da Bisca.">Se a ligação direta falhar, autorizo a passagem automática da chamada cifrada pelo servidor da Bisca.</span>
+ <span id="relayChoiceOff" hidden data-t="Mudança automática desligada.">Mudança automática desligada.</span>
+</label>
 </header>
 <dialog id="languagePicker" aria-labelledby="languageHeading">
  <h2 id="languageHeading">Idioma</h2>

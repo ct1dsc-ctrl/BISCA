@@ -24,7 +24,7 @@
   new DataView(iv.buffer).setUint32(8,seq);
   return {name:'AES-GCM',iv};
  }
- window.biscaCallRelay=function({seat,video,local,remote,microphone,muted,exchange,onReady,onConnected,onBlocked,onError}){
+ window.biscaCallRelay=function({seat,video,local,remote,microphone,muted,exchange,onReady,onConnected,onBlocked,onError,output,auto}){
   let closed=false,pair,ctx,node,source,silent,track,canvas,drawing,image,url;
   let next=0,seq=0,received=0,timer,deadline,stale,outKey,inKey,connecting=false,connected=false;
   let frames=[],micChange=0,failures=0;
@@ -161,8 +161,10 @@
   async function open(){
    deadline=setTimeout(fail,8000);
    try{
-    // Open the output during the tap, before any asynchronous network work.
-    ctx=new Audio();
+    // The automatic route reuses the context unlocked by Start or Accept.
+    // Manual recovery always gets a fresh context during its own tap.
+    ctx=output||new Audio();
+    output=null;
     ctx.onstatechange=()=>{if(!closed)onBlocked(ctx.state!=='running');};
     const [, ,created]=await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('/voiceFrames.js?v=2'),
       subtle.generateKey(ecdh,false,['deriveBits'])]);
@@ -170,7 +172,7 @@
     pair=created;
     const key=encode(await subtle.exportKey('raw',pair.publicKey));
     if(closed)return;
-    clearTimeout(deadline);deadline=setTimeout(fail,60000);
+    clearTimeout(deadline);deadline=setTimeout(fail,auto?15000:60000);
     onReady(key);
    }catch{fail();}
   }

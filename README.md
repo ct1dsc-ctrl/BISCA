@@ -64,7 +64,13 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 Antes do teste, ambos os jogadores devem atualizar a página da experimental. Um escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Pode ser necessário autorizar o microfone e, para vídeo, a câmara. Falem à vez durante alguns segundos.
 
-**Se não houver som nem imagem e aparecer o aviso de falha de ligação direta**, a aplicação já tentou ligar novamente sem voltar a pedir acesso à câmara e ao microfone.
+**Recuperação automática.** Junto aos botões de chamada e na janela de atendimento há uma caixa de autorização, inicialmente marcada nos navegadores compatíveis. Cada jogador pode desmarcá-la antes de ligar ou atender. O jogo recolhe a escolha de cada um ao iniciar ou aceitar essa chamada. As autorizações terminam com a chamada.
+
+Se ambos autorizarem, o jogo tenta estabelecer a ligação direta duas vezes, com até oito segundos por tentativa em primeiro plano. Se ambas falharem, o servidor da Bisca transmite a chamada cifrada, sem pedir um segundo toque. O aviso **A ligação direta falhou. A mudar de via automaticamente…** anuncia a transição. **Chamada ligada por outra via** indica que os navegadores já trocaram dados em ambos os sentidos. Confirmem se conseguem ouvir-se e, no vídeo, ver-se. O jogo mantém o microfone silenciado e a câmara desligada se assim os deixaram.
+
+O silêncio durante uma conversa não desencadeia esta mudança. Se o navegador bloquear o som, pode ser necessário selecionar **Ativar som da chamada**.
+
+**Recuperação manual.** Se um jogador desmarcar a opção ou se a mudança automática falhar, podem usar os botões após o aviso de falha.
 
 1. Um jogador escolhe **Tentar por outra via**, logo a seguir ao aviso. O jogo confirma o envio do pedido.
 2. O outro escolhe **Aceitar por outra via** no prazo de um minuto. Ambos podem terminar a chamada a qualquer momento. Antes da escolha de ambos, o servidor não recebe blocos de som ou imagem.
@@ -92,7 +98,7 @@ Para testar a escolha da via com áudio e relógios simulados, executa `node tes
 
 Para testar perdas de mensagens e da ligação direta em dois processos Chromium, executa `node test_call_connection.js`. Para testar a escolha manual nos dois sentidos em dois perfis de Chrome para Android, executa `ANDROID_CHROME=1 TWO_ANDROID=1 MANUAL_ONLY=1 node test_auto_audio.js`. A variável `CHROMIUM` pode indicar o caminho do executável local.
 
-Para bloquear a ligação direta e testar o envio de som e imagem pelo servidor, executa `node test_call_relay.js`. Repete com `WEBKIT=1 CHROME=1 ANDROID_CHROME=1`, com `TWO_ANDROID=1 CHROME=1 ANDROID_CHROME=1` e com `TWO_ANDROID=1 CHROME=1 REVERSE=1`. O teste mede o tom e verifica a cor recebida do outro lado, testa o silêncio e a câmara, interrompe a rede e confirma o fim da transmissão. Os perfis de Android e iPhone usam sinais de teste e não validam o equipamento físico.
+Para bloquear a ligação direta, executa `node test_call_relay.js`. O teste verifica a mudança automática, mede o som e a imagem do outro jogador, interrompe a nova ligação e testa a recuperação manual e o fim da transmissão. Repete com `MANUAL_ONLY=1` para verificar a recusa de um jogador, com `TWO_ANDROID=1 REVERSE=1 PAUSE_CAMERA=1` para testar a câmara desligada e com `WEBKIT=1 CHROME=1 ANDROID_CHROME=1` se tiveres os dois motores instalados. Os perfis de Android e iPhone usam sinais de teste e não validam o equipamento físico.
 
 Para cruzar dois motores, instala o WebKit do Playwright e usa o Google Chrome instalado. Executa `node test_webkit_chrome.js`, depois repete com `ANDROID_PROFILE=AndroidChrome` e `ANDROID_PROFILE=Samsung`. Os perfis móveis simulam a identificação do navegador. Quando o WebKit inicia a chamada, o teste móvel interrompe a receção normal num sentido, mede a frequência do som recuperado e verifica o regresso à via normal.
 

@@ -34,17 +34,33 @@ def profile(data):
         except (ValueError,TypeError): raise ValueError('Fotografia inválida.')
     return {'name':''.join(c for c in name.strip() if c.isprintable()),'photo':photo,'lang':lang}
 
+def auto_allowed(call):
+    modes=call['mode']
+    return bool(all(modes) and modes[0]==modes[1] and call.get('attempt',0)<=1
+                and all(call.get('relay_consent',[False,False])))
+
 def relay_offer(call,seat,data,now):
-    # Each player has to opt in on this specific call. No automatic relay.
+    # A poll can withdraw the initial choice, never grant it. Manual offers
+    # still work with clients that did not opt in at call_join.
     # Only public keys are exchanged, never audio, video or private keys.
     capable=call.setdefault('relay_capable',[False,False])
     capable[seat]=data.get('relay_capable') is True
     relay=call.get('relay')
+    if data.get('cancel_auto') is True and call.pop('switch_relay',False):
+        call['relay_consent'][seat]=False
+        call.pop('relay',None)
+        return
     if relay and (data.get('cancel_relay')==relay['id'] or (not all(relay['keys']) and now-relay['created']>60)):
         call.pop('relay')
         relay=None
+    # Either phone can detect the failure first. Latch a single decision
+    # for the current exchange, only after the one direct retry.
+    if (data.get('request_auto') is True and call.get('attempt')==1 and
+        not relay and all(capable) and auto_allowed(call)):
+        call['switch_relay']=True
     key=data.get('relay_key')
     if not key or not all(capable): return
+    if (data.get('auto_key') is True)!=bool(call.get('switch_relay')): return
     if not isinstance(key,str) or len(key)!=88:
         raise ValueError('Chave da chamada inválida.')
     raw=base64.b64decode(key,validate=True)
@@ -99,10 +115,12 @@ def call_signal(room,seat,data,now):
         # A retry changes only the signaling generation, never permissions,
         # the two seats, their chosen modes or the game state.
         call.pop('relay',None)
+        call.pop('switch_relay',None)
         call.update(messages=[[],[]], epoch=call['epoch']+1, sent=[0,0], attempt=attempt)
     def disconnect(by):
         reset_exchange()
-        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,relay_capable=[False,False])
+        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,
+                    relay_capable=[False,False],relay_consent=[False,False])
     # The media packets themselves never extend either seat's consent.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
@@ -115,6 +133,8 @@ def call_signal(room,seat,data,now):
         if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
         if call['mode'][seat]!=mode:
             reset_exchange()
+            call.setdefault('relay_consent',[False,False])[seat]=data.get('auto_relay') is True
+            call.setdefault('relay_capable',[False,False])[seat]=False
             call.setdefault('accepted',[None,None])[seat]=data.get('accept_epoch')
             call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode
         call['last'][seat]=now
@@ -164,8 +184,10 @@ def call_signal(room,seat,data,now):
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
     result={'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}
+    if auto_allowed(call): result['auto_relay']=True
     if action=='call_poll' and all(call['mode']) and all(call.get('relay_capable',[False,False])):
         result['relay_capable']=True
+        if call.get('switch_relay') and auto_allowed(call): result['switch_relay']=True
         relay=call.get('relay')
         if relay:
             result['relay']={'id':relay['id'],'mine':bool(relay['keys'][seat]),'key':relay['keys'][1-seat]}

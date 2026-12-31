@@ -1,6 +1,6 @@
 'use strict';
-// Prefer direct WebRTC. A separate encrypted fallback requires two explicit
-// choices within the current accepted call. Neither route opens new devices.
+// Prefer direct WebRTC. Both people can authorise encrypted fallback when
+// placing and accepting this call. Switching never opens new devices.
 (() => {
 const $=id=>document.getElementById(id);
 let stream=null,peer=null,epoch=-1,ack=0,pending=[],mode=null,roomKey=null,busyPoll=false,joining=false,gen=0,cameraSender=null,offered=false,failed=false,signalQueue=Promise.resolve(),callSession=null;
@@ -36,8 +36,26 @@ viaInfo.id='relayInfo';viaInfo.hidden=true;
 via.setAttribute('aria-describedby','relayInfo');
 $('callStatus').after(via,viaInfo);
 let relay=null,canRelay=false,relayInvite=false,relayVideo=false,cancelRelay=null;
+let authorised=false,armed=false,cancelAuto=false,relayOutput=null;
+const choice=$('relayChoice'),autoRelay=$('autoRelay');
+const canSwitch=()=>armed&&canRelay&&attempt===1&&!relayInvite&&!manualRetry;
+function discardRelayOutput(){
+ const ctx=relayOutput;relayOutput=null;
+ if(ctx)ctx.close().catch(()=>{});
+}
+function prepareRelayOutput(){
+ // Unlock only the output in the user gesture. There is no media source,
+ // worklet, key exchange or server transmission during the direct attempts.
+ try{
+  const ctx=relayOutput=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume().then(()=>{
+   // Leave the sound device free for the ordinary call and its controls.
+   if(relayOutput===ctx)return ctx.suspend();
+  }).catch(()=>{if(relayOutput===ctx)discardRelayOutput();});
+ }catch{discardRelayOutput();}
+}
 function relayControls(){
- const visible=!!mode&&canRelay&&(failed||relayInvite)&&!relay&&!manualRetry&&!cancelRelay;
+ const visible=!!mode&&canRelay&&(failed||relayInvite)&&!relay&&!manualRetry&&!cancelRelay&&!cancelAuto&&!canSwitch();
  via.hidden=viaInfo.hidden=!visible;
  if(!visible)return;
  const label=tr(relayInvite?'Aceitar por outra via':'Tentar por outra via');
@@ -55,22 +73,25 @@ function stopRelay(){
 function relayError(job){
  if(relay!==job)return;
  stopRelay();cancelRelay=job.id||null;failed=true;
+ if(job.auto)cancelAuto=true;
  reconnect.hidden=false;reconnect.disabled=false;
  status('A outra via falhou ou o pedido expirou. Podes tentar novamente.');
  updateButtons();poll();
 }
-via.onclick=()=>{
- if(via.hidden||!mode||!stream||relay||ending||!canRelay)return;
+via.onclick=()=>{if(!via.hidden)beginRelay(false);};
+function beginRelay(auto){
+ if(!mode||!stream||relay||ending||!canRelay||manualRetry||cancelAuto||cancelRelay)return;
  const auth=callSession,at=epoch,muted=silenced();
  // Keep the exact same local tracks, including any previous mute choices.
  closePeer();voice.muted=muted;failed=true;relayInvite=false;
- const job=relay={};
- status('A preparar a outra via…');
+ const job=relay={auto};
+ authorised=armed=false;
+ status(auto?'A ligação direta falhou. A mudar de via automaticamente…':'A preparar a outra via…');
  reconnect.hidden=false;reconnect.disabled=false;
  updateButtons();
  try{
   job.route=window.biscaCallRelay({
-   seat:state.seat,video:relayVideo,local,remote,
+   seat:state.seat,video:relayVideo,local,remote,auto,output:auto?relayOutput:null,
    microphone:()=>stream?.getAudioTracks()[0],muted:silenced,
    async exchange(seq,packet){
     try{return await request('call_relay',{epoch:at,link:job.id,seq,packet},auth);}
@@ -92,28 +113,37 @@ via.onclick=()=>{
    onBlocked:flag=>{if(relay===job)promptSound(flag);},
    onError:()=>relayError(job)
   });
+  if(auto)relayOutput=null;else discardRelayOutput();
   job.route.open();
- }catch{relayError(job);}
-};
+ }catch{discardRelayOutput();relayError(job);}
+}
 function syncRelay(data){
  canRelay=!!(data.relay_capable&&window.biscaCallRelay);
+ armed=authorised&&data.auto_relay===true;
+ if(!armed)discardRelayOutput();
  relayVideo=data.modes.every(m=>m==='video');
  const info=data.relay,job=relay;
  if(cancelRelay&&info?.id!==cancelRelay)cancelRelay=null;
+ if(cancelAuto&&!data.switch_relay)cancelAuto=false;
  if(job){
+  if(job.auto&&!data.switch_relay){relayError(job);return true;}
   if(job.id&&job.id!==info?.id){relayError(job);return true;}
   if(info?.mine&&job.key){
    job.id=info.id;
    if(info.key){
     if(!job.started){
-     job.started=true;status('A ligar por outra via…');
+     job.started=true;if(!job.auto)status('A ligar por outra via…');
      job.route.connect(info.id,info.key);
     }
-   }else status('Pedido enviado. À espera que o outro jogador aceite.');
+   }else if(!job.auto)status('Pedido enviado. À espera que o outro jogador aceite.');
   }
   return true;
  }
- const incoming=canRelay&&info?.key&&!cancelRelay;
+ if(data.switch_relay&&canSwitch()){
+  beginRelay(true);
+  return true;
+ }
+ const incoming=canRelay&&info?.key&&!cancelRelay&&!data.switch_relay;
  if(incoming&&!relayInvite){
   relayInvite=true;
   status('O outro jogador quer ligar pelo servidor da Bisca. Escolhe «Aceitar por outra via».');
@@ -560,23 +590,38 @@ function endNotice(text){
  noticeTimer=setTimeout(clearEndNotice,3500);
 }
 const incomingBox=document.createElement('div');incomingBox.hidden=true;incomingBox.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10000;background:#173c4c;color:#fff4ce;padding:24px;border:3px solid #d5b77b;border-radius:16px;text-align:center;box-shadow:0 4px 24px #0008';
+incomingBox.id='incomingCall';
 const incomingIcon=document.createElement('div');incomingIcon.style.fontSize='64px';incomingIcon.setAttribute('aria-hidden','true');
 const accept=document.createElement('button');accept.type='button';
 const decline=document.createElement('button');decline.type='button';decline.style.cssText='background:#a51d2d;color:white;margin:8px';accept.style.cssText='background:#176b36;color:white;margin:8px';
 incomingBox.append(incomingIcon,accept,decline);document.body.append(incomingBox);
+const choiceHome=choice?.parentElement;
+if(window.biscaCallRelay&&choiceHome&&autoRelay){
+ choice.hidden=false;
+ autoRelay.onchange=()=>{
+  const label=autoRelay.checked?'relayChoiceText':'relayChoiceOff';
+  for(const button of [$('callAudio'),$('callVideo'),accept])button.setAttribute('aria-describedby',label);
+ };
+ autoRelay.onchange();
+}
 function restoreTableFocus(){
  const board=$('board'),turn=$('turn');
  if(!board||board.hidden||$('game').hidden||!turn||!$('leavePanel').hidden||document.querySelector('dialog[open]'))return;
  turn.setAttribute('tabindex','-1');turn.focus({preventScroll:true});
 }
 function showIncoming(which,key){
- if(!which){stopRing();incomingBox.hidden=true;incomingKey=null;return;}
+ if(!which){
+  stopRing();incomingBox.hidden=true;incomingKey=null;
+  if(choice?.parentElement===incomingBox)choiceHome.append(choice);
+  return;
+ }
  if(incomingKey===key)return;
  incomingKey=key;incomingIcon.textContent=which==='video'?'🎥':'☎';
  accept.textContent=tr(which==='video'?'Aceitar videochamada':'Aceitar chamada de voz');
  decline.textContent=tr('Recusar');
  decline.onclick=async()=>{if(incomingKey!==key||ending||joining)return;const auth={...session},g=++gen;ending=true;accept.disabled=decline.disabled=true;try{const data=await request('call_decline',{epoch:Number(key.split(':')[1])},auth);if(g===gen&&session?.room===auth.room){showIncoming(null);restoreTableFocus();await process(data);if(!incomingKey)endNotice('Chamada terminada.');}}catch{if(g===gen)endNotice('Não foi possível confirmar o fim da chamada.');}finally{ending=false;accept.disabled=decline.disabled=false;updateButtons();}};
  accept.onclick=()=>{showIncoming(null);start(which,Number(key.split(':')[1]));};
+ if(choiceHome&&!choice.hidden)incomingIcon.after(choice);
  incomingBox.hidden=false;
  incomingBox.setAttribute('role','region');incomingBox.setAttribute('aria-label',accept.textContent);
  requestAnimationFrame(()=>{if(incomingKey===key&&!incomingBox.hidden)accept.focus({preventScroll:true});});
@@ -750,6 +795,7 @@ function closePeer(){
 function updateButtons(){
  relayControls();
  backup?.update();
+ if(autoRelay)autoRelay.disabled=!!mode||ending||joining;
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
  $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
  $('callEnd').hidden=!mode&&!joining;
@@ -777,6 +823,7 @@ function stopTranslation(){
 }
 function release(){
  clearTimeout(micTimer);
+ authorised=armed=cancelAuto=false;discardRelayOutput();
  clearEndNotice();showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;stopRelay();closePeer();
  if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
  local.srcObject=null;epoch=-1;ack=0;failed=false;attempt=0;pollErrors=0;callSession=null;updateButtons();
@@ -788,7 +835,7 @@ async function end(silent=false){
 }
 let micPreferences=true;
 async function joinCall(auth,accept_epoch,g){
- const options={mode,accept_epoch};
+ const options={mode,accept_epoch,auto_relay:authorised};
  try{return await request('call_join',options,auth);}
  catch(e){
   if(g!==gen||!mode||e.status>=400&&e.status<500&&![408,429].includes(e.status))throw e;
@@ -807,6 +854,8 @@ async function start(which,accept_epoch=null){
  clearEndNotice();joining=true;failed=false;const g=++gen,auth={...session};callSession=auth;updateButtons();
  try{
   incomingAndroid=accept_epoch!==null&&android();
+  authorised=!!(window.biscaCallRelay&&choiceHome&&!choice.hidden&&autoRelay?.checked);
+  if(authorised)prepareRelayOutput();
   window.biscaCallActive=true;stopVoice();
   // On outgoing iOS calls avoid starting a separate WAV player before capture.
   const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -862,18 +911,20 @@ function connectionFailed(pc){
  if(pc!==peer||pc.connectionState==='connected')return;
  deadline=0;failed=true;reconnect.hidden=false;
  updateButtons();
+ if(canSwitch())return;
  const reason=sentDescription&&pc.remoteDescription?directError:signalingError;
  if(!relayInvite)status(canRelay?tr(reason)+' '+tr('Escolhe «Tentar por outra via».'):reason);
 }
 reconnect.onclick=()=>{
  if(!mode||!failed||ending||manualRetry)return;
+ authorised=armed=cancelAuto=false;discardRelayOutput();
  stopRelay();manualRetry=true;reconnect.hidden=true;status(retrying);poll();
 };
 function setupPeer(){
  if(peer||!mode||!stream)return;
  // Stay on the standard direct path unless both players choose otherwise.
  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
- peer=pc;deadline=Date.now()+12000;
+ peer=pc;deadline=Date.now()+(armed?8000:12000);
  for(const t of stream.getTracks()){
   const sender=pc.addTrack(t,stream);
   if(t.kind==='video')cameraSender=sender;
@@ -889,6 +940,7 @@ function setupPeer(){
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
   if(pc.connectionState==='connected'){
+   discardRelayOutput();
    failed=manualRetry=false;deadline=0;reconnect.hidden=true;
    if(!relayInvite)status('Chamada ligada.');
    resumeMedia();backup?.connected();checkAnswer(pc);
@@ -923,6 +975,7 @@ async function process(data){
  }
  if(data.epoch!==epoch){
   stopRelay();
+  cancelAuto=false;
   if(peer||failed||manualRetry){
    const muted=silenced();
    closePeer();
@@ -978,6 +1031,8 @@ async function poll(){
   if(due&&!retry)connectionFailed(peer);
   const data=await request('call_poll',{epoch,ack,retry,
    relay_capable:!!window.biscaCallRelay,relay_key:relay&&!relay.id?relay.key:undefined,
+   request_auto:failed&&peer&&canSwitch()||undefined,
+   auto_key:relay?.auto||undefined,cancel_auto:cancelAuto||undefined,
    cancel_relay:cancelRelay||undefined},auth);
   if(g!==gen||session?.room!==auth.room)return;
   pollErrors=0;

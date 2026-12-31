@@ -98,6 +98,8 @@ const assert=require('node:assert/strict');
    if(run.startsWith('join'))assert.equal(await a.evaluate(()=>joins),run==='join'?2:1);
    await finish();console.log(run,'remote audio energy and decoded video advanced both ways');
   }
+  // An opt-out by just one player must keep the original two-click recovery.
+  await b.locator('#autoRelay').uncheck();
   await start('permanent',b);
   await each(p=>p.waitForFunction(()=>!$('retryConnection').hidden&&$('callStatus').textContent.startsWith('Falhou a troca')));
   await finish();console.log('Persistent messaging failure reported separately');

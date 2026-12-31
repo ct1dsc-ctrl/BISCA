@@ -151,6 +151,49 @@ class Online55(unittest.TestCase):
         with g.LOCK:g.ROOMS[a['room']]['call']['last'][1]-=21
         self.assertEqual(self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['modes'],[None,None])
 
+    def test_auto_relay_consent_and_retry(self):
+        a,b=self.two()
+        def join():
+            invite=self.call(action='call_join',mode='video',auto_relay=True,**a)['call']
+            self.assertNotIn('auto_relay',invite)
+            return self.call(action='call_join',mode='video',accept_epoch=invite['epoch'],auto_relay=True,**b)['call']['epoch']
+        def poll(auth,ep,**kw):
+            return self.call(action='call_poll',epoch=ep,relay_capable=True,**auth,**kw)['call']
+        first=join()
+        poll(a,first)
+        self.assertNotIn('switch_relay',poll(b,first,request_auto=True))
+        second=poll(a,first,retry='auto')['epoch']
+        self.assertNotIn('switch_relay',poll(b,first,request_auto=True))
+        self.assertTrue(poll(b,second,request_auto=True)['switch_relay'])
+        self.assertTrue(poll(a,second)['switch_relay'])
+        key=g.base64.b64encode(b'\x04'+b'a'*64).decode()
+        self.assertNotIn('relay',poll(b,second,relay_key=key))
+        self.assertIn('relay',poll(b,second,relay_key=key,auto_key=True))
+        self.assertNotIn('switch_relay',poll(a,second,cancel_auto=True))
+        self.assertNotIn('relay',poll(b,second,relay_key=key,auto_key=True,request_auto=True))
+        self.assertIn('relay',poll(a,second,relay_key=key))
+        self.call(action='call_leave',**b)
+        self.assertNotIn('relay',poll(a,second,request_auto=True))
+        # A previous call cannot authorise the next, even with a late poll.
+        invite=self.call(action='call_join',mode='video',auto_relay=True,**b)['call']
+        ep=self.call(action='call_join',mode='video',accept_epoch=invite['epoch'],**a)['call']['epoch']
+        poll(a,ep)
+        ep=poll(b,ep,retry='auto')['epoch']
+        self.assertNotIn('switch_relay',poll(a,ep,auto_relay=True,request_auto=True))
+        self.assertNotIn('switch_relay',poll(b,second,request_auto=True))
+        self.assertNotIn('relay',poll(b,ep,auto_key=True,relay_key=key))
+
+    def test_auto_relay_requires_two_matching_modes_and_capabilities(self):
+        a,b=self.two()
+        for audio,capable in [(True,True),(False,False)]:
+            self.call(action='call_join',mode='video',auto_relay=True,**a)
+            ep=self.call(action='call_join',mode='audio' if audio else 'video',auto_relay=True,**b)['call']['epoch']
+            self.call(action='call_poll',epoch=ep,relay_capable=capable,**b)
+            ep=self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['epoch']
+            result=self.call(action='call_poll',epoch=ep,request_auto=True,relay_capable=True,**a)['call']
+            self.assertNotIn('switch_relay',result)
+            self.call(action='call_leave',**a)
+
     def relay_pair(self):
         a,b=self.two()
         self.call(action='call_join',mode='video',**b)
