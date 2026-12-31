@@ -29,9 +29,11 @@ def boot_iphone():
         subprocess.run(['xcrun', 'simctl', 'boot', udid], check=True, timeout=90)
     subprocess.run(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', udid],
                    check=True, timeout=30)
-    subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], check=True, timeout=200)
+    # First-boot migrations on the Intel runner can take several minutes.
+    # Wait for the OS, independently of SafariDriver's session timeout.
+    subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], check=True, timeout=480)
     subprocess.run(['xcrun', 'simctl', 'openurl', udid, 'http://127.0.0.1:8000/health'],
-                   check=True, timeout=30)
+                   check=True, timeout=60)
     print('Simulator booted, Safari launch requested', flush=True)
     return udid
 
@@ -68,8 +70,10 @@ def main():
         // Feed two distinct tones and a moving canvas through the real peer
         // connections. Never request a physical microphone or camera.
         const testInput=window.testInput=async constraints=>{
-          const ctx=window.captureCtx=new AudioContext(),tone=ctx.createOscillator();
+          const sampleRate=constraints.audio?.sampleRate?.ideal??48000;
+          const ctx=window.captureCtx=new AudioContext({sampleRate}),tone=ctx.createOscillator();
           const stream=ctx.createMediaStreamDestination(),gain=ctx.createGain();
+          stream.channelCount=constraints.audio?.channelCount?.ideal??1;
           tone.frequency.value=frequency;gain.gain.value=.18;
           tone.connect(gain);gain.connect(stream);tone.start();await ctx.resume();
           window.toneSource=tone;
@@ -155,6 +159,8 @@ def main():
         options=webdriver.ChromeOptions()
         options.add_argument('--headless=new')
         options.add_argument('--allow-loopback-in-peer-connection')
+        options.add_argument('--use-fake-device-for-media-stream')
+        options.add_argument('--use-fake-ui-for-media-stream')
         options.add_argument('--window-size=1280,950')
         driver_path=shutil.which('chromedriver') or os.path.join(os.environ['CHROMEWEBDRIVER'], 'chromedriver')
         chrome=stack.enter_context(webdriver.Chrome(options=options,service=Service(driver_path)))

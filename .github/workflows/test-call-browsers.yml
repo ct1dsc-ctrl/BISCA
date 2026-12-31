@@ -9,11 +9,11 @@ permissions:
 jobs:
   mac:
     runs-on: macos-15-intel
-    timeout-minutes: 10
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
-        safari: [mac, ios]
+        safari: ${{ fromJSON(github.event_name == 'push' && '["ios"]' || '["mac","ios"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,5 +35,5 @@ jobs:
           python -c 'from server import ThreadingHTTPServer, Handler; ThreadingHTTPServer(("127.0.0.1",8000),Handler).serve_forever()' > "$RUNNER_TEMP/bisca.log" 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           sleep 3
-          curl --retry 4 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/health
+          curl --retry 5 --retry-all-errors --max-time 15 -fsS http://127.0.0.1:8000/health
           python -u test_safari_chrome.py
