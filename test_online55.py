@@ -151,6 +151,82 @@ class Online55(unittest.TestCase):
         with g.LOCK:g.ROOMS[a['room']]['call']['last'][1]-=21
         self.assertEqual(self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['modes'],[None,None])
 
+    def relay_pair(self):
+        a,b=self.two()
+        self.call(action='call_join',mode='video',**b)
+        ep=self.call(action='call_join',mode='video',**a)['call']['epoch']
+        def poll(auth,**kw):
+            return self.call(action='call_poll',epoch=ep,relay_capable=True,**auth,**kw)['call']
+        self.assertNotIn('relay_capable',poll(a))
+        self.assertTrue(poll(b)['relay_capable'])
+        keys=[g.base64.b64encode(bytes([4])+bytes([n])*64).decode() for n in (1,2)]
+        relay=poll(a,relay_key=keys[0])['relay']
+        self.assertTrue(relay['mine'])
+        self.assertIsNone(relay['key'])
+        link=relay['id']
+        def exchange(auth,n,**kw):
+            data=dict(action='call_relay',epoch=ep,link=link,seq=n,packet='Q'*64)
+            data.update(kw)
+            return self.call(**auth,**data)['call']['packets']
+        with self.assertRaises(urllib.error.HTTPError): exchange(a,1)
+        self.assertFalse(poll(b)['relay']['mine'])
+        self.assertEqual(poll(b,relay_key=keys[1])['relay']['key'],keys[0])
+        self.assertEqual(poll(a)['relay']['key'],keys[1])
+        return a,b,poll,exchange,link
+
+    def test_relay_private_bounded_and_ephemeral(self):
+        a,b,poll,exchange,link=self.relay_pair()
+        self.assertEqual(exchange(a,1),[])
+        self.assertEqual(exchange(a,1),[])
+        self.assertNotIn('relay',json.dumps(self.call(action='state',**a)))
+        with g.LOCK:
+            r=g.ROOMS[a['room']]
+            self.assertNotIn('call',g.recovery.encode(r))
+            self.assertNotIn(link,json.dumps(g.recovery.encode(r)))
+            self.assertEqual(len(r['call']['relay']['queue'][1]),1)
+        self.assertEqual(exchange(b,1),[[1,'Q'*64]])
+        self.assertEqual(exchange(b,1),[])
+        self.assertEqual(exchange(a,1),[[1,'Q'*64]])
+        for i in range(2,7):
+            with g.LOCK:g.ROOMS[a['room']]['call']['relay']['sent'][0]=0
+            exchange(a,i)
+        with g.LOCK:
+            call=g.ROOMS[a['room']]['call']
+            self.assertEqual([x[1] for x in call['relay']['queue'][1]],[4,5,6])
+            g.expire_relay(call,time.time()+1)
+            self.assertEqual(call['relay']['queue'],[[],[]])
+        self.call(action='call_leave',**b)
+        self.assertNotIn('relay',poll(a))
+        with self.assertRaises(urllib.error.HTTPError): exchange(a,8)
+
+    def test_relay_rejects_bad_auth_stale_traffic_and_invalid_blocks(self):
+        a,b,poll,exchange,link=self.relay_pair()
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            exchange(dict(a,token='wrong'),1)
+        self.assertEqual(err.exception.code,403)
+        for kw in [dict(epoch=-1),dict(link='old'),dict(seq=True),dict(seq=0),
+                   dict(packet='?'),dict(packet='a'*32772),dict(packet='!'*32)]:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                exchange(a,1,**kw)
+            self.assertEqual(err.exception.code,400)
+        self.assertNotIn('relay',poll(b,retry='manual'))
+        with self.assertRaises(urllib.error.HTTPError): exchange(a,1)
+
+    def test_relay_revocation_and_disappearance(self):
+        a,b,poll,exchange,link=self.relay_pair()
+        self.assertNotIn('relay',poll(a,cancel_relay=link))
+        with self.assertRaises(urllib.error.HTTPError): exchange(b,1)
+        self.assertNotIn('relay',poll(b))
+        key=g.base64.b64encode(bytes([4])+bytes(64)).decode()
+        ident=poll(b,relay_key=key)['relay']['id']
+        self.assertNotEqual(ident,link)
+        with g.LOCK:
+            call=g.ROOMS[a['room']]['call']
+            call['relay']['created']-=61
+            g.expire_relay(call,time.time())
+            self.assertNotIn('relay',call)
+        self.assertNotIn('relay',poll(a))
+
     def test_no_call_to_computer(self):
         a=self.call(action='create',difficulty='medium');self.rooms=[a['state']['id']]
         with self.assertRaises(urllib.error.HTTPError):self.call(action='call_join',room=a['state']['id'],token=a['token'],mode='video')

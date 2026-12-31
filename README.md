@@ -53,18 +53,28 @@ Novo nível Especialista com Monte Carlo e procura minimax limitada no fim da m�
 - Recuperação da mesa após falha temporária de Internet: pedidos têm timeout, reconexão automática com espera progressiva e confirmação de ligação recuperada. Não repete automaticamente uma jogada cuja resposta se perdeu. A recuperação depende de a mesa continuar no servidor; reiniciar o servidor apaga as mesas em memória.
 - Japonês, chinês simplificado, árabe (direita para esquerda), italiano e polaco: interface, cartas e manual. A cobertura dos comandos de voz é parcial e depende da língua disponível no navegador; os botões e TalkBack são a alternativa.
 - Chamada de voz ou vídeo opcional numa mesa privada. Cada participante autoriza microfone/câmara e escolhe o modo; o servidor autentica a sinalização temporária de WebRTC, não grava o áudio ou vídeo. O jogador pode desligar a câmara, silenciar o microfone e terminar a chamada sem acabar a partida. Durante a chamada, os comandos de voz do jogo são suspensos para evitar reconhecimento da conversa como jogada.
-- Sem serviço TURN pago: a ligação direta WebRTC usa STUN público e poderá falhar em certas redes. A partida continua sem chamada nesse caso. Não há garantia de ligação em todas as redes.
+- Sem serviço TURN pago: a ligação direta WebRTC usa STUN público e poderá falhar em certas redes. Quando ambos aceitam, a versão experimental pode transmitir som e imagem cifrados através do servidor da Bisca. A partida continua mesmo que a chamada falhe.
 - Tradução de voz experimental apenas quando o navegador oferece reconhecimento de voz **no dispositivo**, tradução local e síntese de voz para o idioma escolhido. Não existe chave de API, subscrição ou serviço de tradução pago obrigatório. Se um recurso ou idioma não estiver disponível, mantém-se a voz original; não se recorre automaticamente a serviços externos. Esta opção exige validação em equipamento real.
 
 O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e sinais privados, validação, opt-in, retomada e fim da chamada. `node test_browser55.js` é o ensaio opcional com dois navegadores e câmara/microfone simulados, mediante Playwright e Chromium instalados. Não equivale a uma validação Android/TalkBack em duas redes reais.
 
 
 
-### Experimental — recuperação de som em chamadas (31/12/2026)
+### Como recuperar som e imagem na experimental (31/12/2026)
 
 Antes do teste, ambos os jogadores devem atualizar a página da experimental. Um escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Pode ser necessário autorizar o microfone e, para vídeo, a câmara. Falem à vez durante alguns segundos.
 
-**Se a chamada não ligar**, a aplicação volta a enviar as mensagens de arranque que ficaram por confirmar. Se a tentativa continuar sem resultado, os dois aparelhos fazem uma nova tentativa automática, sem abrir outra vez a câmara ou o microfone. O aviso indica se a troca de dados ficou incompleta ou se, após a troca, a ligação direta falhou. Nesse caso, um dos jogadores pode escolher **Tentar ligar novamente**. Uma rede que impeça a ligação direta pode continuar a bloquear a chamada.
+**Se não houver som nem imagem e aparecer o aviso de falha de ligação direta**, a aplicação já tentou ligar novamente sem voltar a pedir acesso à câmara e ao microfone.
+
+1. Um jogador escolhe **Tentar por outra via**, logo a seguir ao aviso. O jogo confirma o envio do pedido.
+2. O outro escolhe **Aceitar por outra via** no prazo de um minuto. Ambos podem terminar a chamada a qualquer momento. Antes da escolha de ambos, o servidor não recebe blocos de som ou imagem.
+3. A mensagem **Chamada ligada por outra via** indica que os dois navegadores já trocaram dados pela nova ligação. Confirmem a voz nos dois sentidos e, na videochamada, a imagem. Cada pessoa pode silenciar o microfone e desligar a câmara. Uma chamada só de voz não ativa a câmara.
+
+O botão só aparece se os dois navegadores atualizados indicarem suporte para a alternativa. **Tentar ligar novamente** repete a ligação direta. **Terminar chamada** mantém a mesa aberta.
+
+A alternativa usa o mesmo servidor da mesa por HTTPS. O vídeo tem até 320 píxeis no lado maior e cerca de sete imagens por segundo, podendo apresentar algum atraso e consumir mais dados móveis. A rede pode reduzir a fluidez do som e da imagem. A tradução e as frases no canal de dados requerem ligação direta.
+
+Os navegadores geram chaves temporárias com Web Crypto (ECDH P-256, HKDF e AES-GCM com chaves distintas por sentido). A troca das chaves públicas depende da sinalização autenticada do próprio servidor, sem verificação independente da identidade. O servidor guarda em memória uma fila de até três blocos cifrados por sentido, descarta blocos com 800 milissegundos ou mais e elimina a fila quando a chamada termina. Os blocos ficam fora das cópias da partida e dos registos da aplicação.
 
 **Se a chamada ligar mas faltar a voz**, o botão **Ouvir por outra via** fica junto ao estado da chamada. Só pode transmitir som depois de estabelecida a ligação. A escolha manual mantém-se durante as pausas da conversa enquanto continuam a chegar dados e a reprodução avança. A opção **Testar microfone** verifica apenas o som captado nesse aparelho.
 
@@ -76,11 +86,13 @@ Quando o iPhone inicia a chamada, o jogo pede ao navegador que dê preferência 
 
 Para recuperar manualmente, mesmo durante uma tentativa automática, quem não ouve escolhe **Ouvir por outra via**. No outro telemóvel, o jogador que já partilha o microfone escolhe **Enviar voz por outra via** dentro de 45 segundos. Se também faltar o som no sentido inverso, invertam esses dois passos. Para terminar só esta alternativa, escolhe **Voltar ao som normal** ou **Parar envio alternativo**. **Silenciar microfone** interrompe os dois envios. **Reiniciar microfone** permite substituir um microfone que deixou de captar.
 
-As duas vias usam a mesma ligação direta entre os jogadores. A recuperação depende dessa ligação e do suporte do navegador. Quando transmite, a via adicional usa cerca de 1,9 MB por minuto em cada sentido, além dos cabeçalhos e do tráfego normal da chamada. O jogo não grava nem envia a conversa ao servidor.
+As opções **Ouvir por outra via** e **Enviar voz por outra via** usam a ligação direta já estabelecida. Quando transmite, a via adicional usa cerca de 1,9 MB por minuto em cada sentido, além dos cabeçalhos e do tráfego normal da chamada. Neste modo direto o som não passa pelo servidor da Bisca.
 
 Para testar a escolha da via com áudio e relógios simulados, executa `node test_audio_routes.js` e `node test_samsung_audio.js`. Com Playwright e o servidor local na porta 8000, executa `node test_auto_audio.js`, `ANDROID_CHROME=1 node test_auto_audio.js` e `node test_backup_audio.js`. Define `CHROME=1` para usar o Google Chrome instalado.
 
 Para testar perdas de mensagens e da ligação direta em dois processos Chromium, executa `node test_call_connection.js`. Para testar a escolha manual nos dois sentidos em dois perfis de Chrome para Android, executa `ANDROID_CHROME=1 TWO_ANDROID=1 MANUAL_ONLY=1 node test_auto_audio.js`. A variável `CHROMIUM` pode indicar o caminho do executável local.
+
+Para bloquear a ligação direta e testar o envio de som e imagem pelo servidor, executa `node test_call_relay.js`. Repete com `WEBKIT=1 CHROME=1 ANDROID_CHROME=1`, com `TWO_ANDROID=1 CHROME=1 ANDROID_CHROME=1` e com `TWO_ANDROID=1 CHROME=1 REVERSE=1`. O teste mede o tom e verifica a cor recebida do outro lado, testa o silêncio e a câmara, interrompe a rede e confirma o fim da transmissão. Os perfis de Android e iPhone usam sinais de teste e não validam o equipamento físico.
 
 Para cruzar dois motores, instala o WebKit do Playwright e usa o Google Chrome instalado. Executa `node test_webkit_chrome.js`, depois repete com `ANDROID_PROFILE=AndroidChrome` e `ANDROID_PROFILE=Samsung`. Os perfis móveis simulam a identificação do navegador. Quando o WebKit inicia a chamada, o teste móvel interrompe a receção normal num sentido, mede a frequência do som recuperado e verifica o regresso à via normal.
 

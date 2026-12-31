@@ -34,6 +34,62 @@ def profile(data):
         except (ValueError,TypeError): raise ValueError('Fotografia inválida.')
     return {'name':''.join(c for c in name.strip() if c.isprintable()),'photo':photo,'lang':lang}
 
+def relay_offer(call,seat,data,now):
+    # Each player has to opt in on this specific call. No automatic relay.
+    # Only public keys are exchanged, never audio, video or private keys.
+    capable=call.setdefault('relay_capable',[False,False])
+    capable[seat]=data.get('relay_capable') is True
+    relay=call.get('relay')
+    if relay and (data.get('cancel_relay')==relay['id'] or (not all(relay['keys']) and now-relay['created']>60)):
+        call.pop('relay')
+        relay=None
+    key=data.get('relay_key')
+    if not key or not all(capable): return
+    if not isinstance(key,str) or len(key)!=88:
+        raise ValueError('Chave da chamada inválida.')
+    raw=base64.b64decode(key,validate=True)
+    if len(raw)!=65 or raw[0]!=4: raise ValueError('Chave da chamada inválida.')
+    if not relay:
+        relay=call['relay']=dict(id=secrets.token_urlsafe(16),created=now,keys=[None,None],
+                                 seq=[0,0],sent=[0,0],queue=[[],[]])
+    if relay['keys'][seat] not in (None,key) or key==relay['keys'][1-seat]:
+        raise ValueError('A ligação da chamada mudou.')
+    relay['keys'][seat]=key
+
+def relay_exchange(call,seat,data,now):
+    # Only the two authenticated seats of a live call can exchange ciphertext.
+    # No disk, game snapshots, logs, or queue of past conversations.
+    relay=call.get('relay')
+    if (not relay or not all(call['mode']) or not all(relay['keys']) or
+        data.get('epoch')!=call['epoch'] or data.get('link')!=relay['id'] or
+        now-min(call['last'])>10):
+        raise ValueError('Ligação da chamada indisponível.')
+    seq=data.get('seq')
+    packet=data.get('packet')
+    if (type(seq) is not int or not 1<=seq<=0xffffffff or not isinstance(packet,str) or
+        not 32<=len(packet)<=32768 or not 24<=len(base64.b64decode(packet,validate=True))<=24576):
+        raise ValueError('Bloco da chamada inválido.')
+    # At most three current blocks per seat. If the network stalls, favor
+    # fresh media over a growing delay. Never echo a sender's own packets.
+    if seq>relay['seq'][seat] and now-relay['sent'][seat]>=.055:
+        relay['seq'][seat]=seq
+        relay['sent'][seat]=now
+        q=relay['queue'][1-seat]
+        q.append((now,seq,packet))
+        del q[:-3]
+    inbound=relay['queue'][seat]
+    relay['queue'][seat]=[]
+    return {'call':{'packets':[[s,p] for t,s,p in inbound if now-t<.8]}}
+
+def expire_relay(call,now):
+    relay=call.get('relay')
+    if not relay: return
+    if now-min(call['last'])>10 or (not all(relay['keys']) and now-relay['created']>60):
+        call.pop('relay')
+        return
+    for queue in relay['queue']:
+        while queue and now-queue[0][0]>=.8: queue.pop(0)
+
 def call_signal(room,seat,data,now):
     if room.get('difficulty') or not room['tokens'][1]: raise ValueError('Chamada indisponível.')
     call=room['call']
@@ -42,11 +98,12 @@ def call_signal(room,seat,data,now):
     def reset_exchange(attempt=0):
         # A retry changes only the signaling generation, never permissions,
         # the two seats, their chosen modes or the game state.
+        call.pop('relay',None)
         call.update(messages=[[],[]], epoch=call['epoch']+1, sent=[0,0], attempt=attempt)
     def disconnect(by):
         reset_exchange()
-        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False)
-    # Ephemeral per-room signaling, never store the audio or video.
+        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,relay_capable=[False,False])
+    # The media packets themselves never extend either seat's consent.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
             disconnect(None)
@@ -100,11 +157,19 @@ def call_signal(room,seat,data,now):
         # generation. A delayed poll cannot reopen a declined or ended call.
         if data.get('epoch')==call['epoch'] and all(call['mode']):
             attempt=call.get('attempt',0)
-            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt):
+            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt and not call.get('relay')):
                 reset_exchange(attempt+1)
+            else:
+                relay_offer(call,seat,data,now)
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
-    return {'call':{'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}}
+    result={'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}
+    if action=='call_poll' and all(call['mode']) and all(call.get('relay_capable',[False,False])):
+        result['relay_capable']=True
+        relay=call.get('relay')
+        if relay:
+            result['relay']={'id':relay['id'],'mine':bool(relay['keys'][seat]),'key':relay['keys'][1-seat]}
+    return {'call':result}
 
 RNG = secrets.SystemRandom()
 
@@ -476,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         files={'/review58.js':('review58.js','text/javascript; charset=utf-8'),'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
-        for script in ('callBackup.js','voiceFrames.js'):
+        for script in ('callBackup.js','voiceFrames.js','callRelay.js'):
             files['/'+script]=(script,'text/javascript; charset=utf-8')
         if path in files:
             name,typ=files[path]; self.send(200,(ROOT/name).read_bytes(),typ)
@@ -494,6 +559,16 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=65536: raise ValueError('Pedido inválido.')
             data=json.loads(self.rfile.read(length)); action=data.get('action')
+            if action=='call_relay':
+                # Hot path: no room copying, storage, or network I/O under the game lock.
+                with LOCK:
+                    room=ROOMS.get(data.get('room'))
+                    token=data.get('token')
+                    seat=next((i for i,t in enumerate(room['tokens']) if t and isinstance(token,str) and secrets.compare_digest(t,token)),None) if room else None
+                    result=relay_exchange(room['call'],seat,data,time.time()) if seat is not None else None
+                if result is None: self.send(403,{'error':'Acesso não autorizado.'})
+                else: self.send(200,result)
+                return
             if action in ('admin_enroll','admin_login','admin_logout','admin_forget','tally_feedback_list'):
                 if self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
                     self.send(415,{'error':'Pedido inválido.'}); return
@@ -627,9 +702,16 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,TypeError,KeyError,AttributeError) as e: self.send(400,{'error':str(e)})
         except Exception: self.send(500,{'error':'Erro interno do servidor.'})
 
+class BiscaServer(ThreadingHTTPServer):
+    # Drop undelivered packets even when both browsers close without notice.
+    def service_actions(self):
+        with LOCK:
+            now=time.time()
+            for room in ROOMS.values(): expire_relay(room['call'],now)
+
 if __name__=='__main__':
     port=int(os.environ.get('PORT','8000')); print(f'Bisca disponível na porta {port}',flush=True)
-    ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()
+    BiscaServer(('0.0.0.0',port),Handler).serve_forever()
 
 
 

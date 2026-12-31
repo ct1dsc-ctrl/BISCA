@@ -106,7 +106,9 @@ const assert=require('node:assert/strict');
   await each(p=>p.waitForFunction(()=>$('micNotice').textContent==='O microfone captou som.'&&$('localVideo').videoWidth>0&&!$('remoteVideo').videoWidth));
   await each(p=>p.waitForFunction(()=>!$('retryConnection').hidden&&$('callStatus').textContent.includes('ligação direta'),null,{timeout:38000}));
   for(const p of pages){
-   assert.ok(await p.getByRole('button',{name:'Ouvir por outra via'}).isDisabled());
+   assert.ok(await p.locator('#callBackupListen').isHidden());
+   const alternative=p.getByRole('button',{name:'Tentar por outra via'});
+   assert.ok(await alternative.isVisible()&&await alternative.isEnabled());
    assert.equal(await p.locator('#callStatus').getAttribute('role'),'status');
   }
   assert.deepEqual(await each(p=>p.evaluate(()=>[opens,captures])),[[2,1],[2,1]]);
