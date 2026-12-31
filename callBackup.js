@@ -75,13 +75,13 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
      a.hits=0;
      // An ordinary conversational pause after successful playback should
      // not open a second stream. Allow a new attempt on a real stall.
-     if(result==='stalled'||!a.heard){
-      // One startup attempt for quiet audio, plus a separate opportunity
-      // if the decoder later stalls. Never loop while the fault persists.
-      if(a.lastMiss!==result)a.misses=0;
-      a.lastMiss=result;
-      if(++a.misses>=3&&!rx&&(!a.attempted||a.attempted==='quiet'&&result==='stalled')){
-       a.attempted=result;beginListening(true);
+     // Count mixed silent / stalled intervals at startup. After a
+     // silent attempt only a sustained decoder stall earns a retry.
+     const initial=!a.heard&&!a.attempted;
+     const stalled=result==='stalled'&&a.attempted!=='stalled';
+     if(!rx&&(initial||stalled)){
+      if(++a.misses>=3){
+       a.misses=0;a.attempted=result;beginListening(true);
       }
      }else a.misses=0;
     }else a.misses=a.hits=0;
@@ -293,14 +293,14 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   job.track=track;
  }
  function changedMic(){
+  const track=microphone();
   if(automatic){
-   if(!microphone()?.enabled||microphone()?.muted||microphone()?.readyState!=='live')automatic.announced=false;
+   if(!track?.enabled||track.muted||track.readyState!=='live')automatic.announced=false;
    else{
-    if(automatic.lastMic!==microphone())automatic.announced=false;
+    if(automatic.lastMic!==track)automatic.announced=false;
     announce();
    }
   }
-  const track=microphone();
   if(tx?.auto&&!track?.enabled)return stopSending();
   if(!tx?.ctx)return update();
   if(!track?.enabled||track.readyState!=='live')return stopSending();

@@ -89,6 +89,9 @@ function fixture({worklet=true}={}){
  await delayed.frames(6,7000);assert.ok(delayed.c.active);
  await delayed.frames(600,0);
  assert.ok(!delayed.c.listening&&delayed.outputs.length===2,'bounded retry during a prolonged outage');
+ const jitter=fixture();await jitter.normal('quiet',1600);
+ await jitter.normal('stalled',800);await jitter.normal('quiet',800);
+ assert.equal(jitter.outputs.length,1,'mixed silent and stalled intervals still need recovery');
  const listener=fixture({worklet:false});
  await listener.normal('quiet');await listener.frames(8,7000);
  assert.ok(listener.muted&&listener.c.active,'receiving PCM does not require the sending worklet');
@@ -137,7 +140,7 @@ function fixture({worklet=true}={}){
  assert.equal(missing.outputs.length,0);
  const reset=fixture();await reset.normal('stalled',2000);reset.c.reset();await reset.tick(6000);
  assert.equal(reset.outputs.length,0,'pending probe cannot reactivate a terminated call');
- for(const f of [a,b,good,frozen,missing,reset,click,delayed,listener,resume]){
+ for(const f of [a,b,good,frozen,missing,reset,click,delayed,listener,resume,jitter]){
   f.c.reset();
   assert.ok(f.contexts.every(ctx=>ctx.state==='closed'));
   assert.ok(f.controls.callBackupListen.hidden&&f.controls.callBackupNormal.hidden&&f.controls.callBackupSend.hidden);

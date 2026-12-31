@@ -86,13 +86,18 @@ const origin='http://127.0.0.1:8000';
    for(const p of pages)assert.ok(await p.evaluate(()=>!!window.testInput&&navigator.mediaDevices.getUserMedia===window.testInput));
    await caller.locator(video?'#callVideo':'#callAudio').click();
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
-   for(const p of pages){
+   await Promise.all(pages.map(async p=>{
+    const side=p===a?'Chrome':'WebKit';
     await p.waitForFunction(()=>window.pc?.connectionState==='connected');
     await p.waitForFunction(()=>!$('remoteAudio').paused&&$('remoteAudio').currentTime>0);
     if(video)await p.waitForFunction(()=>$('remoteVideo').videoWidth>0&&$('remoteVideo').currentTime>0);
     await p.evaluate(()=>{
      const node=window.tap=testCtx.createMediaStreamSource($('remoteAudio').srcObject);
      window.wave=testCtx.createAnalyser();node.connect(wave);
+     // Keep the measuring branch rendering without adding a second
+     // audible output. Some engines prune a disconnected analyser.
+     const zero=window.testZero=testCtx.createGain();zero.gain.value=0;
+     wave.connect(zero);zero.connect(testCtx.destination);
     });
     await p.evaluate(()=>{window.hasTone=(meter,hz)=>{
      if(!meter||meter.context.state!=='running')return false;
@@ -102,7 +107,8 @@ const origin='http://127.0.0.1:8000';
      return power/v.length>.0001&&Math.abs(n*meter.context.sampleRate/v.length-hz)<80;
     };});
     await p.waitForFunction(hz=>hasTone(wave,hz),p===a?730:440);
-   }
+    console.log(side,'measured inbound tone',p===a?730:440);
+   }));
    console.log(caller===a?'Chrome calls':'WebKit calls',video?'video':'voice','bidirectional tones OK');
    if(mobile&&caller===b){
     // Silence only the original remote track on Android. The WebKit
@@ -123,11 +129,15 @@ const origin='http://127.0.0.1:8000';
    }
   }
  }catch(e){
-  for(const p of pages)console.log(await p.evaluate(()=>[window.pc?.connectionState,window.pc?.iceConnectionState,
+  for(const p of pages)console.log(p===a?'Chrome':'WebKit',await p.evaluate(async()=>{
+   const reports=window.pc?[...(await pc.getStats()).values()].filter(s=>
+    s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio').map(s=>[s.packetsReceived,s.totalAudioEnergy]):[];
+   return [reports,window.pc?.connectionState,window.pc?.iceConnectionState,
     window.testCtx?.state,document.getElementById('callStatus')?.innerText,window.biscaCallActive,
     document.getElementById('callAudio')?.disabled,document.getElementById('remoteAudio')?.paused,
     document.getElementById('callBackupSend')?.hidden,window.output?.context?.state,
-    document.getElementById('remoteAudio')?.muted]));
+    document.getElementById('remoteAudio')?.muted,document.getElementById('callReception')?.innerText,
+    document.getElementById('callPhrases')?.hidden];}));
   throw e;
  }finally{await apple.close();await chrome.close();}
 })().catch(err=>{console.error(err);process.exit(1);});
