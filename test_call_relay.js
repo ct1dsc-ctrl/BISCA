@@ -1,0 +1,151 @@
+'use strict';
+// Block direct ICE even on loopback. Verify the *other* player's signal in
+// each direction after both clicks, independent of status messages/counters.
+const {chromium,webkit,devices}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const options={...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),
+  ...(process.env.CHROME?{channel:'chrome'}:{}),args:['--no-sandbox','--allow-loopback-in-peer-connection']};
+ const browsers=[await chromium.launch(options)];
+ try{
+  browsers.push(await (process.env.WEBKIT?webkit.launch():chromium.launch(options)));
+  console.log('Call engines:',browsers.map(b=>b.browserType().name()+' '+b.version()).join(' / '));
+  const pages=await Promise.all(browsers.map((b,i)=>b.newPage(i?{...devices['iPhone 13']}:
+   {isMobile:true,hasTouch:true,viewport:{width:384,height:827},userAgent:process.env.ANDROID_CHROME?'Android Chrome/145':'Android SamsungBrowser/30.0'})));
+  const [a,b]=pages,origin='http://127.0.0.1:8000/',errors=[];
+  const both=fn=>Promise.all(pages.map(fn)),click=(p,id)=>p.locator('#'+id).click();
+  await both(async(p,i)=>{
+   p.setDefaultTimeout(20000);
+   p.on('pageerror',e=>{errors.push(e.message);console.log('Error',i,e.message);});
+   p.on('console',m=>{if(m.text().startsWith('test:'))console.log(i,m.text());});
+   await p.addInitScript(seat=>{
+    const f=fetch;
+    window.sent=window.captures=window.shown=window.played=window.cameras=0;
+    window.fetch=async(u,o)=>{
+     if(o?.body&&u==='/api'&&JSON.parse(o.body).action==='call_relay'){
+      window.sent++;
+      if(window.offline)throw Error('interrupted');
+      if(sent===5)throw Error('temporary loss');
+     }
+     return f(u,o);
+    };
+    const PC=window.RTCPeerConnection;
+    window.RTCPeerConnection=function(c){
+     return window.pc=new PC({...c,iceTransportPolicy:'relay',iceServers:[]});
+    };
+    window.inputs=[];
+    const capture=async c=>{
+     window.captures++;
+     const stream=new MediaStream();
+     if(c.audio){
+      const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
+      osc.frequency.value=seat?730:440;gain.gain.value=.25;
+      osc.connect(gain);gain.connect(sink);osc.start();await ctx.resume();
+      stream.addTrack(sink.stream.getAudioTracks()[0]);inputs.push({osc,ctx});
+     }
+     if(c.video){
+      window.cameras++;
+      const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
+      canvas.width=320;canvas.height=240;
+      const paint=()=>{g.fillStyle=seat?'#0066ff':'#ff6600';g.fillRect(0,0,320,240);
+       g.fillStyle='white';g.fillRect(100+Date.now()%80,60,30,30);};
+      paint();const tick=setInterval(paint,50);inputs.push({canvas,tick});
+      stream.addTrack(canvas.captureStream(15).getVideoTracks()[0]);
+     }
+     return stream;
+    };
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:capture}});
+    const connect=AudioNode.prototype.connect;
+    AudioNode.prototype.connect=function(destination,...args){
+     if(this instanceof AudioBufferSourceNode&&this.buffer?.sampleRate===16000&&destination===this.context.destination){
+      if(window.meter?.context!==this.context){
+       window.meter=this.context.createAnalyser();
+       connect.call(window.meter,destination);
+      }
+      window.played++;
+      return connect.call(this,window.meter);
+     }
+     return connect.call(this,destination,...args);
+    };
+    window.tone=()=>{
+     if(!window.meter||meter.context.state!=='running')return false;
+     const v=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(v);
+     let n=0,power=0;
+     for(let i=1;i<v.length;i++){if(v[i-1]<=0&&v[i]>0)n++;power+=v[i]*v[i];}
+     return power/v.length>.005&&Math.abs(n*meter.context.sampleRate/v.length-(seat?440:730))<55;
+    };
+    document.addEventListener('load',e=>{
+     if(e.target.id!=='relayVideo')return;
+     const c=document.createElement('canvas'),g=c.getContext('2d');
+     g.drawImage(e.target,0,0);
+     const [r,,b]=g.getImageData(5,5,1,1).data;
+     if(seat?r>b+150:b>r+150)window.shown++;
+    },true);
+    document.addEventListener('DOMContentLoaded',()=>{
+     new MutationObserver(()=>console.log('test:',document.getElementById('callStatus').textContent))
+      .observe(document.getElementById('callStatus'),{childList:true});
+    });
+   },i);
+  });
+  await a.goto(origin);await click(a,'startGame');await click(a,'create');await a.locator('#waiting').waitFor();
+  await b.goto(origin+'?mesa='+await a.evaluate(()=>session.room));await click(b,'joinButton');
+  await both(p=>p.locator('#rollDice').waitFor());
+  for(let i=0;i<32&&!await a.locator('#board').isVisible();i++){
+   for(const p of pages)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await click(p,'rollDice');
+   await a.waitForTimeout(800);
+  }
+  for(const video of [true,false]){
+   const [caller,callee]=video?[b,a]:[a,b];
+   await both(p=>p.evaluate(()=>{window.sent=window.shown=window.played=window.cameras=window.captures=0;}));
+   await click(caller,video?'callVideo':'callAudio');
+   await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
+   await both(p=>p.waitForFunction(()=>!$('tryRelay').hidden&&$('callStatus').textContent.includes('ligação direta'),null,{timeout:42000}));
+   for(const p of pages){
+    assert.ok(await p.locator('#callBackupListen').isHidden());
+    assert.ok(await p.getByRole('button',{name:'Tentar por outra via'}).isEnabled());
+    assert.deepEqual(await p.evaluate(()=>[sent,captures,shown,played]),[0,1,0,0]);
+   }
+   if(!video){await click(a,'callMic');await click(b,'callListen');}
+   const via=callee.getByRole('button',{name:'Tentar por outra via'});
+   await via.focus();await via.press('Enter');
+   const accept=caller.getByRole('button',{name:'Aceitar por outra via'});
+   await accept.waitFor();
+   await caller.waitForTimeout(1100);
+   assert.deepEqual(await both(p=>p.evaluate(()=>sent)),[0,0]);
+   await accept.click();
+   await both(p=>p.waitForFunction(()=>$('callStatus').textContent==='Chamada ligada por outra via.'));
+   assert.deepEqual(await both(p=>p.evaluate(()=>[pc.connectionState,captures])),[['closed',1],['closed',1]]);
+   if(!video){
+    await a.waitForTimeout(900);
+    assert.deepEqual(await both(p=>p.evaluate(()=>[shown,cameras])),[[0,0],[0,0]]);
+    assert.equal(await b.evaluate(()=>played),0);
+    await click(b,'callListen');await a.waitForTimeout(700);
+    assert.equal(await b.evaluate(()=>played),0);
+    await click(a,'callMic');
+   }
+   await both(p=>p.waitForFunction(()=>tone()&&played>=5));
+   if(video){
+    await both(p=>p.waitForFunction(()=>shown>=6&&!$('relayVideo').hidden&&$('relayVideo').naturalWidth>0));
+    await click(b,'callMic');await click(b,'callCam');
+    await a.waitForFunction(()=>$('relayVideo').hidden&&!tone());
+    const n=await a.evaluate(()=>played);
+    await a.waitForTimeout(850);assert.equal(await a.evaluate(()=>played),n);
+    await b.waitForFunction(()=>tone()&&!$('relayVideo').hidden);
+    await click(b,'callMic');await click(b,'callCam');
+    await a.waitForFunction(()=>tone()&&!$('relayVideo').hidden);
+    await click(a,'callListen');await a.waitForFunction(()=>!tone());
+    await click(a,'callListen');await a.waitForFunction(()=>tone());
+   }else{
+    await a.evaluate(()=>{window.offline=true;});
+    await both(p=>p.waitForFunction(()=>!$('retryConnection').hidden&&$('callStatus').textContent.includes('falhou')));
+   }
+   await click(caller,'callEnd');
+   await both(p=>p.waitForFunction(()=>!window.biscaCallActive&&!$('relayVideo')&&!$('localVideo').srcObject&&$('tryRelay').hidden));
+   const last=await both(p=>p.evaluate(()=>sent));await a.waitForTimeout(900);
+   assert.deepEqual(await both(p=>p.evaluate(()=>sent)),last);
+   await both(p=>p.evaluate(()=>{for(const t of inputs){clearInterval(t.tick);t.ctx?.close();}inputs=[];}));
+   console.log(video?'Video both ways, remote colours, remote tones, camera and mute OK':'Audio only, preserved mutes, network loss and teardown OK');
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await Promise.all(browsers.map(b=>b.close()));}
+})().catch(err=>{console.error(err);process.exitCode=1;});

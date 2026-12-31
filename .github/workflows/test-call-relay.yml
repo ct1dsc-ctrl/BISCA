@@ -1,0 +1,36 @@
+name: Bisca experimental - chamadas sem ligação direta
+on:
+  push:
+    branches: [validar-chamada-2026-12-31]
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [direct, relay, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --no-package-lock playwright
+          case "${{ matrix.test }}" in
+            direct|relay) npx playwright install --with-deps chromium ;;
+            webkit) npx playwright install --with-deps webkit ;;
+          esac
+      - run: |
+          python server.py > "$RUNNER_TEMP/servidor.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          case "${{ matrix.test }}" in
+            direct) node test_call_connection.js && node test_backup_audio.js ;;
+            relay) node test_call_relay.js ;;
+            webkit) WEBKIT=1 CHROME=1 ANDROID_CHROME=1 node test_call_relay.js ;;
+          esac

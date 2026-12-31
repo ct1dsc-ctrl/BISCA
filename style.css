@@ -134,7 +134,7 @@ button{touch-action:manipulation}
 #callPanel{margin-block:1rem;padding:.7rem;border:1px solid #bca16b;border-radius:.7rem}
 #callMedia{display:flex;flex-wrap:wrap;gap:.5rem}
 #callMedia[hidden]{display:none}
-#remoteVideo{width:min(100%,320px);aspect-ratio:4/3;background:#15291f;object-fit:contain}
+#remoteVideo,#relayVideo{width:min(100%,320px);aspect-ratio:4/3;background:#15291f;object-fit:contain}
 #localVideo{width:min(100%,140px);aspect-ratio:4/3;background:#15291f;object-fit:contain}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -206,7 +206,7 @@ button{touch-action:manipulation}
 /* 5.7: hierarchy and compact call window */
 header h1{font-size:clamp(1.8rem,5vw,2.6rem)}.creator-credit{font-size:.9rem;margin:.35rem 0 0;color:#fff}
 #startGame,#create,#createBot,#next{background:#17603d;color:#fff}#openMenu,#openHelp,#rememberDevice{background:#76520b;color:#fff}#callAudio,#callVideo{background:#174b86;color:#fff}
-#callMedia:not([hidden]){position:fixed;right:.5rem;top:4rem;bottom:auto;z-index:20;width:min(32vw,220px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden]{display:none!important}
+#callMedia:not([hidden]){position:fixed;right:.5rem;top:4rem;bottom:auto;z-index:20;width:min(32vw,220px);padding:.3rem;background:#102b20;border:2px solid #d5b76d;border-radius:.6rem;display:flex;flex-direction:column;gap:.25rem;pointer-events:none}#callMedia video,#callMedia #relayVideo{width:100%;max-height:20vh;object-fit:contain;border-radius:.3rem}#callMedia #localVideo{width:40%;align-self:flex-end;max-height:8vh}#callMedia video[hidden],#callMedia #relayVideo[hidden]{display:none!important}
 #callStatus.incoming-call{background:#ffe08a;color:#302000;font-size:1.2rem;font-weight:800;padding:.8rem;border:3px solid #805000;border-radius:.5rem}
 
 /* 5.8: clear, high-contrast primary action immediately after difficulty choices. */
@@ -520,3 +520,6 @@ main>header:has(#callShortcuts:not([hidden]) #callAudio:not([hidden])){
  border-radius:.8rem;background:#184563;color:white}
 #callShortcuts #callVideo{background:#5338b3}
 #callShortcuts button:focus-visible{outline:3px solid white;outline-offset:2px}
+
+#callPanel #tryRelay{min-height:52px;font-weight:750;background:#075cae;color:white;margin-block:.35rem}
+#callPanel #relayInfo{margin:.4rem 0}

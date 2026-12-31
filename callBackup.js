@@ -100,8 +100,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  }
  function update(){
   const manual=rx&&!rx.auto;
-  const pending=peer&&peer.connectionState!=='connected';
-  listen.hidden=!manual&&(!Audio||!peer?.createDataChannel||!pending&&!canListen());
+  listen.hidden=!manual&&(!Audio||!peer?.createDataChannel||!canListen());
   listen.disabled=!manual&&!canListen();
   const action=tr(manual?'Voltar ao som normal':'Ouvir por outra via');
   if(listen.textContent!==action)listen.textContent=action;

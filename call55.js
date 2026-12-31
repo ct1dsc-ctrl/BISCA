@@ -1,6 +1,6 @@
 'use strict';
-// WebRTC media is direct between the players. The game server exchanges only
-// bounded signaling messages, not camera/microphone streams.
+// Prefer direct WebRTC. A separate encrypted fallback requires two explicit
+// choices within the current accepted call. Neither route opens new devices.
 (() => {
 const $=id=>document.getElementById(id);
 let stream=null,peer=null,epoch=-1,ack=0,pending=[],mode=null,roomKey=null,busyPoll=false,joining=false,gen=0,cameraSender=null,offered=false,failed=false,signalQueue=Promise.resolve(),callSession=null;
@@ -30,6 +30,93 @@ const signalingError='Falhou a troca de dados para iniciar a chamada.';
 const directError='Chamada aceite, mas a ligação direta entre os dois aparelhos falhou.';
 const retrying='A tentar ligar a chamada de novo…';
 const serverError='Sem resposta do servidor da chamada. A tentar novamente…';
+const via=document.createElement('button'),viaInfo=document.createElement('p');
+via.id='tryRelay';via.type='button';via.hidden=true;
+viaInfo.id='relayInfo';viaInfo.hidden=true;
+via.setAttribute('aria-describedby','relayInfo');
+$('callStatus').after(via,viaInfo);
+let relay=null,canRelay=false,relayInvite=false,relayVideo=false,cancelRelay=null;
+function relayControls(){
+ const visible=!!mode&&canRelay&&(failed||relayInvite)&&!relay&&!manualRetry&&!cancelRelay;
+ via.hidden=viaInfo.hidden=!visible;
+ if(!visible)return;
+ const label=tr(relayInvite?'Aceitar por outra via':'Tentar por outra via');
+ const info=tr(relayVideo?'Se ambos aceitarem, o servidor da Bisca transmite som e vídeo cifrados.':
+  'Se ambos aceitarem, o servidor da Bisca transmite o som cifrado.');
+ if(via.textContent!==label)via.textContent=label;
+ if(viaInfo.textContent!==info)viaInfo.textContent=info;
+}
+function stopRelay(){
+ const old=relay;relay=null;
+ old?.route?.stop();canRelay=relayInvite=relayVideo=false;cancelRelay=null;
+ via.hidden=viaInfo.hidden=true;
+ if(old)promptSound(false);
+}
+function relayError(job){
+ if(relay!==job)return;
+ stopRelay();cancelRelay=job.id||null;failed=true;
+ reconnect.hidden=false;reconnect.disabled=false;
+ status('A outra via falhou ou o pedido expirou. Podes tentar novamente.');
+ updateButtons();poll();
+}
+via.onclick=()=>{
+ if(via.hidden||!mode||!stream||relay||ending||!canRelay)return;
+ const auth=callSession,at=epoch,muted=silenced();
+ // Keep the exact same local tracks, including any previous mute choices.
+ closePeer();voice.muted=muted;failed=true;relayInvite=false;
+ const job=relay={};
+ status('A preparar a outra via…');
+ reconnect.hidden=false;reconnect.disabled=false;
+ updateButtons();
+ try{
+  job.route=window.biscaCallRelay({
+   seat:state.seat,video:relayVideo,local,remote,
+   microphone:()=>stream?.getAudioTracks()[0],muted:silenced,
+   exchange:(seq,packet)=>request('call_relay',{epoch:at,link:job.id,seq,packet},auth),
+   onReady(key){
+    if(relay!==job)return;
+    job.key=key;poll();
+   },
+   onConnected(){
+    if(relay!==job)return;
+    job.connected=true;failed=false;reconnect.hidden=true;
+    status('Chamada ligada por outra via.');
+   },
+   onBlocked:flag=>{if(relay===job)promptSound(flag);},
+   onError:()=>relayError(job)
+  });
+  job.route.open();
+ }catch{relayError(job);}
+};
+function syncRelay(data){
+ canRelay=!!(data.relay_capable&&window.biscaCallRelay);
+ relayVideo=data.modes.every(m=>m==='video');
+ const info=data.relay,job=relay;
+ if(cancelRelay&&info?.id!==cancelRelay)cancelRelay=null;
+ if(job){
+  if(job.id&&job.id!==info?.id){relayError(job);return true;}
+  if(info?.mine&&job.key){
+   job.id=info.id;
+   if(info.key){
+    if(!job.started){
+     job.started=true;status('A ligar por outra via…');
+     job.route.connect(info.id,info.key);
+    }
+   }else status('Pedido enviado. À espera que o outro jogador aceite.');
+  }
+  return true;
+ }
+ const incoming=canRelay&&info?.key&&!cancelRelay;
+ if(incoming&&!relayInvite){
+  relayInvite=true;
+  status('O outro jogador quer ligar pelo servidor da Bisca. Escolhe «Aceitar por outra via».');
+ }else if(!incoming&&relayInvite){
+  relayInvite=false;
+  status(peer?.connectionState==='connected'?'Chamada ligada.':directError);
+ }
+ relayControls();
+ return !peer&&failed;
+}
 // On Android answer through the unmuted media element. Prepare Web Audio
 // during the gesture as a fallback. Keep Samsung's outgoing route unchanged.
 const hints=navigator.userAgentData,ua=navigator.userAgent||'';
@@ -324,8 +411,9 @@ function playVoice(force=false){
   },failed);
  }catch{failed();}
 }
-retry.onclick=()=>{stopAlternate();playVoice(true);};
+retry.onclick=()=>{if(relay)return relay.route.resume();stopAlternate();playVoice(true);};
 function resumeMedia(){
+ if(relay&&!document.hidden){relay.route.resume();return;}
  if(!mode||!peer||document.hidden)return;
  backup?.resumeAudio();
  if(alternate?.samsung&&voice.paused)voice.play().catch(()=>{});
@@ -531,7 +619,7 @@ function monitorMic(track){
  // receiver when this same live mic resumes so it can recheck the route.
  for(const event of ['mute','unmute','ended'])track.addEventListener(event,()=>{
   if(!current())return;
-  check();backup?.changedMic();
+  check();backup?.changedMic();relay?.route.micChanged();
  });
  check();
 }
@@ -576,7 +664,7 @@ function cancelMicJob(){
 }
 function testMic(){
  const track=stream?.getAudioTracks()[0],pc=peer;
- if(!pc||!mode||!track?.enabled||micJob)return;
+ if((!pc&&!relay)||!mode||!track?.enabled||micJob)return;
  stopMicCheck();
  const job=probe={};
  micNote.textContent=tr('Fala agora durante três segundos.');
@@ -618,11 +706,12 @@ function testMic(){
 checkMic.onclick=testMic;
 restartMic.onclick=async()=>{
  const pc=peer,media=stream,sender=micSender,old=media?.getAudioTracks()[0];
- if(!pc||!mode||!old?.enabled||!sender?.replaceTrack||micJob)return;
+ if(!mode||!old?.enabled||(!relay&&(!pc||!sender?.replaceTrack))||micJob)return;
+ const route=relay;
  stopMicCheck();
  const job=micJob={};
  restartMic.disabled=true;
- const current=()=>micJob===job&&peer===pc&&stream===media&&mode;
+ const current=()=>micJob===job&&peer===pc&&relay===route&&stream===media&&mode;
  let fresh;
  try{
   const input=await navigator.mediaDevices.getUserMedia({audio:micPreferences,video:false});
@@ -630,10 +719,10 @@ restartMic.onclick=async()=>{
   if(!current()||!old.enabled)return;
   if(!fresh||fresh.readyState!=='live')throw Error();
   fresh.enabled=false;
-  await sender.replaceTrack(fresh);
+  if(sender)await sender.replaceTrack(fresh);
   if(!current())return;
   media.removeTrack(old);media.addTrack(fresh);
-  fresh.enabled=old.enabled;monitorMic(fresh);backup?.changedMic();
+  fresh.enabled=old.enabled;monitorMic(fresh);backup?.changedMic();route?.route.micChanged();
   old.stop();fresh=null;
   micJob=null;restartMic.disabled=false;updateButtons();
   testMic();
@@ -652,15 +741,16 @@ function closePeer(){
  pending=[];cameraSender=null;offered=false;resetVoice();checkedPeer=checkedTrack=null;resetPhrases();remote.onpause=null;remote.srcObject=null;stopTranslation();
 }
 function updateButtons(){
+ relayControls();
  backup?.update();
  $('callAudio').disabled=$('callVideo').disabled=ending||joining;
  $('callAudio').hidden=!!mode;$('callVideo').hidden=!!mode;
  $('callEnd').hidden=!mode&&!joining;
- checkMic.hidden=restartMic.hidden=!mode||!micSender?.replaceTrack;
+ checkMic.hidden=restartMic.hidden=!mode||(!relay&&!micSender?.replaceTrack);
  checkMic.disabled=restartMic.disabled=!!micJob||!stream?.getAudioTracks().some(t=>t.enabled);
  $('callMic').hidden=!mode;$('callCam').hidden=mode!=='video';
  $('callListen').hidden=!mode;
- repair.hidden=!mode||silenced()||backup?.active||!voice.srcObject?.getAudioTracks().length;
+ repair.hidden=!mode||peer?.connectionState!=='connected'||silenced()||backup?.active||!voice.srcObject?.getAudioTracks().length;
  $('callMedia').hidden=mode!=='video';
  $('localVideo').hidden=mode!=='video';
  $('callMic').textContent=tr(stream?.getAudioTracks().some(t=>t.enabled)?'Silenciar microfone':'Ativar microfone');
@@ -680,7 +770,7 @@ function stopTranslation(){
 }
 function release(){
  clearTimeout(micTimer);
- clearEndNotice();showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;closePeer();
+ clearEndNotice();showIncoming(null);gen++;joining=false;mode=null;window.biscaCallActive=false;stopRelay();closePeer();
  if(stream){for(const t of stream.getTracks())t.stop();stream=null;}
  local.srcObject=null;epoch=-1;ack=0;failed=false;attempt=0;pollErrors=0;callSession=null;updateButtons();
 }
@@ -764,15 +854,16 @@ function sendSignal(message,expected=epoch){
 function connectionFailed(pc){
  if(pc!==peer||pc.connectionState==='connected')return;
  deadline=0;failed=true;reconnect.hidden=false;
- status(sentDescription&&pc.remoteDescription?directError:signalingError);
+ updateButtons();
+ if(!relayInvite)status(sentDescription&&pc.remoteDescription?directError:signalingError);
 }
 reconnect.onclick=()=>{
- if(!mode||!peer||!failed||ending)return;
- manualRetry=true;reconnect.disabled=true;status(retrying);poll();
+ if(!mode||!failed||ending||manualRetry)return;
+ stopRelay();manualRetry=true;reconnect.hidden=true;status(retrying);poll();
 };
 function setupPeer(){
  if(peer||!mode||!stream)return;
- // No mandatory paid relay. Some NAT/firewall combinations will not connect.
+ // Stay on the standard direct path unless both players choose otherwise.
  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
  peer=pc;deadline=Date.now()+12000;
  for(const t of stream.getTracks()){
@@ -789,12 +880,13 @@ function setupPeer(){
  pc.ontrack=e=>{if(peer===pc)receiveTrack(pc,e.track);};
  pc.onconnectionstatechange=()=>{
   if(peer!==pc)return;
-  backup?.update();
   if(pc.connectionState==='connected'){
    failed=manualRetry=false;deadline=0;reconnect.hidden=true;
-   status('Chamada ligada.');resumeMedia();backup?.connected();checkAnswer(pc);
+   if(!relayInvite)status('Chamada ligada.');
+   resumeMedia();backup?.connected();checkAnswer(pc);
   }else if(pc.connectionState==='failed'||pc.connectionState==='closed')deadline=Date.now();
   else if(pc.connectionState==='disconnected'){deadline=Date.now()+6000;status('A ligar a chamada…');}
+  updateButtons();
  };
 }
 async function addCandidate(pc,candidate){
@@ -822,7 +914,8 @@ async function process(data){
   return;
  }
  if(data.epoch!==epoch){
-  if(peer){
+  stopRelay();
+  if(peer||failed||manualRetry){
    const muted=silenced();
    closePeer();
    if(data.attempt){
@@ -844,9 +937,10 @@ async function process(data){
   return;
  }
  if(!modes[1-state.seat]){status('À espera de aceitação do adversário.');return;}
+ if(syncRelay(data))return;
  setupPeer();const pc=peer;
  if(!pc)return;
- if(pc.connectionState!=='connected'&&!failed)status(attempt?retrying:'A ligar a chamada…');
+ if(pc.connectionState!=='connected'&&!failed&&!relayInvite)status(attempt?retrying:'A ligar a chamada…');
  if(state.seat===0&&!offered){
   offered=true;await pc.setLocalDescription(await pc.createOffer());if(g!==gen||peer!==pc)return;
   sendSignal({type:'offer',sdp:pc.localDescription.sdp});
@@ -874,7 +968,9 @@ async function poll(){
   const due=peer&&deadline&&Date.now()>=deadline&&peer.connectionState!=='connected'&&!document.hidden;
   const retry=manualRetry?'manual':due&&!attempt?'auto':undefined;
   if(due&&!retry)connectionFailed(peer);
-  const data=await request('call_poll',{epoch,ack,retry},auth);
+  const data=await request('call_poll',{epoch,ack,retry,
+   relay_capable:!!window.biscaCallRelay,relay_key:relay&&!relay.id?relay.key:undefined,
+   cancel_relay:cancelRelay||undefined},auth);
   if(g!==gen||session?.room!==auth.room)return;
   pollErrors=0;
   try{await process(data);}
@@ -885,7 +981,10 @@ async function poll(){
    else status(signalingError);
   }
  }catch{
-  if(mode&&g===gen&&++pollErrors>=2&&peer?.connectionState!=='connected')status(serverError);
+  if(mode&&g===gen&&++pollErrors>=2&&peer?.connectionState!=='connected'&&!relay?.connected){
+   if(manualRetry){manualRetry=false;reconnect.hidden=false;}
+   status(serverError);
+  }
  }
  finally{busyPoll=false}
 }
@@ -911,8 +1010,13 @@ document.addEventListener('bisca:language',refreshCallLabels);
 refreshCallLabels();
 const shortcuts=document.createElement('div');shortcuts.style.cssText='position:fixed;top:8px;right:8px;z-index:100;display:flex;gap:6px';shortcuts.append($('callAudio'),$('callVideo'));$('callPanel').append(shortcuts);
 $('callAudio').onclick=()=>start('audio');$('callVideo').onclick=()=>start('video');$('callEnd').onclick=()=>end();
-$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);stopMicCheck();for(const t of tracks)t.enabled=enabled;backup?.changedMic();updateButtons();};
+$('callMic').onclick=()=>{const tracks=stream?.getAudioTracks()||[];const enabled=!tracks.some(t=>t.enabled);stopMicCheck();for(const t of tracks)t.enabled=enabled;backup?.changedMic();relay?.route.micChanged();updateButtons();};
 $('callListen').onclick=()=>{
+ if(relay){
+  voice.muted=!voice.muted;
+  if(voice.muted)relay.route.endPlayback();else relay.route.resume();
+  updateButtons();return;
+ }
  if(!silenced()){
   backup?.stopReceiving(false);clearReception();stopAlternate(true);voice.muted=true;
   ++audioAttempt;clearTimeout(playTimer);clearTimeout(resumeTimer);promptSound(false);
