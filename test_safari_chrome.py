@@ -67,7 +67,7 @@ def main():
         };
         // Feed two distinct tones and a moving canvas through the real peer
         // connections. Never request a physical microphone or camera.
-        Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async constraints=>{
+        const testInput=window.testInput=async constraints=>{
           const ctx=window.captureCtx=new AudioContext(),tone=ctx.createOscillator();
           const stream=ctx.createMediaStreamDestination(),gain=ctx.createGain();
           tone.frequency.value=frequency;gain.gain.value=.18;
@@ -82,7 +82,8 @@ def main():
           }
           window.testMedia=stream.stream;
           return stream.stream;
-        }});
+        };
+        Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:testInput}});
         const connect=AudioNode.prototype.connect;
         AudioNode.prototype.connect=function(target,...rest){
           if(this instanceof AudioBufferSourceNode&&this.buffer?.sampleRate===16000&&this.buffer.length===320){
@@ -125,6 +126,8 @@ def main():
         driver.execute_script('clearInterval(window.measure);window.remoteTap.disconnect();')
 
     def check_call(caller, callee, video):
+        for driver in (caller, callee):
+            assert driver.execute_script('return !!window.testInput && navigator.mediaDevices.getUserMedia === window.testInput')
         click(caller, 'callVideo' if video else 'callAudio')
         click(callee, 'Aceitar videochamada' if video else 'Aceitar chamada de voz')
         for d in (caller, callee):
