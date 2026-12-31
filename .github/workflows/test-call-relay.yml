@@ -1,17 +1,18 @@
-name: Bisca experimental - chamadas sem ligação direta
+name: Bisca experimental - validação das chamadas publicadas
 on:
   push:
     branches: [validar-chamada-2026-12-31]
+    paths: [.github/workflows/test-call-relay.yml]
 permissions:
   contents: read
 jobs:
   media:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        test: [android-chrome, android-samsung, direct-android]
+        test: [android, webkit]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,16 +22,14 @@ jobs:
           node-version: '22'
       - run: |
           npm install --no-save --no-package-lock playwright
+          google-chrome --version
+          if [[ "${{ matrix.test }}" == webkit ]]; then npx playwright install --with-deps webkit; fi
+      - name: Confirmar som e imagem numa mesa de teste, sem dispositivos reais
+        env:
+          BISCA_EXPERIMENTAL: '1'
+          CHROME: '1'
+        run: |
           case "${{ matrix.test }}" in
-            android-*|direct-android) google-chrome --version ;;
-            webkit) npx playwright install --with-deps webkit ;;
-          esac
-      - run: |
-          python server.py > "$RUNNER_TEMP/servidor.log" 2>&1 &
-          trap 'kill $! 2>/dev/null || true' EXIT
-          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
-          case "${{ matrix.test }}" in
-            direct-android) TWO_ANDROID=1 CHROME=1 ANDROID_CHROME=1 node test_auto_audio.js ;;
-            android-chrome) CHROME=1 TWO_ANDROID=1 ANDROID_CHROME=1 node test_call_relay.js ;;
-            android-samsung) CHROME=1 TWO_ANDROID=1 REVERSE=1 node test_call_relay.js ;;
+            android) TWO_ANDROID=1 node test_call_relay.js ;;
+            webkit) WEBKIT=1 ANDROID_CHROME=1 node test_call_relay.js ;;
           esac

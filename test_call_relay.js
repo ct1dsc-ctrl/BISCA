@@ -7,6 +7,10 @@ const assert=require('node:assert/strict');
  const options={...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),
   ...(process.env.CHROME?{channel:'chrome'}:{}),args:['--no-sandbox','--allow-loopback-in-peer-connection']};
  const browsers=[await chromium.launch(options)];
+ // Only run against the public *experimental* service by explicit opt-in.
+ // Fresh browser contexts, generated test media, one private test room.
+ const online=process.env.BISCA_EXPERIMENTAL==='1';
+ let cleanup;
  try{
   browsers.push(await (process.env.WEBKIT?webkit.launch():chromium.launch(options)));
   console.log('Call engines:',browsers.map(b=>b.browserType().name()+' '+b.version()).join(' / '));
@@ -18,7 +22,7 @@ const assert=require('node:assert/strict');
    {isMobile:true,hasTouch:true,viewport:{width:384,height:827},userAgent:process.env.ANDROID_CHROME?'Android Chrome/145':'Android SamsungBrowser/30.0'})));
   console.log('Simulated profiles',process.env.ANDROID_CHROME?'Android Chrome':'Android Samsung Internet',
    process.env.TWO_ANDROID?'Android Chrome / Pixel':'iPhone');
-  const [a,b]=pages,origin='http://127.0.0.1:8000/',errors=[];
+  const [a,b]=pages,origin=online?'https://bisca-experimental.onrender.com/':'http://127.0.0.1:8000/',errors=[];
   const both=fn=>Promise.all(pages.map(fn)),click=(p,id)=>p.locator('#'+id).click();
   await both(async(p,i)=>{
    p.setDefaultTimeout(20000);
@@ -95,7 +99,21 @@ const assert=require('node:assert/strict');
     });
    },i);
   });
-  await a.goto(origin);await click(a,'startGame');await click(a,'create');await a.locator('#waiting').waitFor();
+  await a.goto(origin,{timeout:90000});
+  if(online){
+   assert.equal(await a.title(),'Bisca de Nove 5.8 Experimental');
+   assert.ok(await a.evaluate(()=>typeof window.biscaCallRelay==='function'));
+   console.log('Experimental version with relay available');
+  }
+  await click(a,'startGame');await click(a,'create');await a.locator('#waiting').waitFor();
+  if(online){
+   const auth=await a.evaluate(()=>({room:session.room,token:session.token}));
+   cleanup=async()=>{
+    const result=await a.request.post(origin+'api',{data:{...auth,action:'leave'}});
+    assert.ok(result.ok()&&(await result.json()).left);
+    console.log('Test room closed');
+   };
+  }
   await b.goto(origin+'?mesa='+await a.evaluate(()=>session.room));await click(b,'joinButton');
   await both(p=>p.locator('#rollDice').waitFor());
   for(let i=0;i<32&&!await a.locator('#board').isVisible();i++){
@@ -163,5 +181,7 @@ const assert=require('node:assert/strict');
    console.log(video?'Video both ways, remote colours, remote tones, camera and mute OK':'Audio only, preserved mutes, network loss and teardown OK');
   }
   assert.deepEqual(errors,[]);
- }finally{await Promise.all(browsers.map(b=>b.close()));}
+ }finally{
+  try{await cleanup?.();}finally{await Promise.all(browsers.map(b=>b.close()));}
+ }
 })().catch(err=>{console.error(err);process.exitCode=1;});
