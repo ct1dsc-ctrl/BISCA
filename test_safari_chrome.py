@@ -16,6 +16,7 @@ def main():
     print("System", platform.system(), platform.mac_ver()[0],platform.machine(), flush=True)
     origin = 'http://127.0.0.1:8000'
     def click(driver, button):
+        print('Click',driver.name,button,flush=True)
         locator = (By.ID, button) if not button.startswith('Aceitar') else (
             By.XPATH, f'//button[normalize-space(.)="{button}"]')
         element = WebDriverWait(driver, 18).until(EC.element_to_be_clickable(locator))
@@ -27,6 +28,7 @@ def main():
             lambda d: d.execute_script('return !!(' + expr + ')'))
 
     def load(driver, url, hz):
+        driver.set_page_load_timeout(30)
         driver.get(url)
         driver.execute_script("""
         const frequency=arguments[0];
@@ -123,7 +125,12 @@ def main():
         driver_path=shutil.which('chromedriver') or os.path.join(os.environ['CHROMEWEBDRIVER'], 'chromedriver')
         chrome=stack.enter_context(webdriver.Chrome(options=options,service=Service(driver_path)))
         print('Chrome',chrome.capabilities.get('browserVersion'),flush=True)
-        safari=stack.enter_context(webdriver.Safari())
+        safari_options=webdriver.SafariOptions()
+        if os.environ.get('SAFARI_IOS'):
+            safari_options.set_capability('platformName','iOS')
+            safari_options.set_capability('safari:useSimulator',True)
+            safari_options.set_capability('safari:deviceType','iPhone')
+        safari=stack.enter_context(webdriver.Safari(options=safari_options))
         print('Safari',safari.capabilities.get('browserVersion'),flush=True)
         try:
             load(chrome, origin, 440)

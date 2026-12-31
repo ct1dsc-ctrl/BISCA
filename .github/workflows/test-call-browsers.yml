@@ -8,8 +8,12 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15-intel
-    timeout-minutes: 10
+    runs-on: ${{ matrix.safari == 'ios' && 'macos-15-intel' || 'macos-26' }}
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        safari: [mac, ios]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +25,15 @@ jobs:
       - run: |
           sudo safaridriver --enable
           safaridriver --version
-          open -a Safari about:blank
+          if [[ "${{ matrix.safari }}" == ios ]]; then
+            echo "SAFARI_IOS=1" >> "$GITHUB_ENV"
+            open -a Simulator
+          else
+            open -a Safari about:blank
+          fi
       - run: |
-          python server.py > "$RUNNER_TEMP/bisca.log" 2>&1 &
+          python -c 'from server import ThreadingHTTPServer, Handler; ThreadingHTTPServer(("127.0.0.1",8000),Handler).serve_forever()' > "$RUNNER_TEMP/bisca.log" 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl --max-time 2 -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          sleep 3
+          curl --retry 4 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/health
           python -u test_safari_chrome.py
