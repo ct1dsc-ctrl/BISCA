@@ -15,17 +15,21 @@ jobs:
           persist-credentials: false
       - run: |
           python - <<'PY'
-          import json, pathlib, urllib.request, time
+          import json, pathlib, urllib.request, time, re
           base = 'https://bisca-experimental.onrender.com'
+          html = pathlib.Path('index.html').read_text(encoding='utf-8')
+          files = {'index.html':'/', 'voiceFrames.js':'/voiceFrames.js?v=2'}
+          for script in ('call55.js','callBackup.js'):
+              files[script] = re.search(r'src="(/'+re.escape(script)+r'\?v=[a-zA-Z0-9-]+)"', html).group(1)
           for i in range(6):
               try:
                   with urllib.request.urlopen(base+'/health',timeout=28) as r:
                       assert r.status==200 and json.load(r)['ok']
-                  for name in ['index.html','call55.js','callBackup.js','voiceFrames.js']:
-                      path='/' if name=='index.html' else '/'+name
+                  for name, path in files.items():
                       with urllib.request.urlopen(base+path,timeout=10) as r:
                           assert r.status==200
                           assert r.read()==pathlib.Path(name).read_bytes(), name
+                          print(path, 'matches')
                   print('Experimental HTTP health, page and three call scripts match the tested files')
                   break
               except (OSError,ValueError,AssertionError) as e:
