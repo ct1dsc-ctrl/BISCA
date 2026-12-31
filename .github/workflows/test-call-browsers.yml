@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: ${{ matrix.safari == 'ios' && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 7
+    runs-on: macos-15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +27,7 @@ jobs:
           safaridriver --version
           if [[ "${{ matrix.safari }}" == ios ]]; then
             echo "SAFARI_IOS=1" >> "$GITHUB_ENV"
-            open -a Simulator
+            xcodebuild -version
           else
             open -a Safari about:blank
           fi
