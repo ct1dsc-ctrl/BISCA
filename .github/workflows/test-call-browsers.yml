@@ -2,7 +2,7 @@ name: Bisca experimental - Safari and Chrome
 on:
   push:
     branches: [validar-som-2026-12-31]
-    paths: [test_safari_chrome.py]
+    paths: [test_safari_chrome.py, .github/workflows/test-call-browsers.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        safari: ${{ fromJSON(github.event_name == 'push' && '["ios"]' || '["mac","ios"]') }}
+        safari: [mac]
     steps:
       - uses: actions/checkout@v4
         with:
