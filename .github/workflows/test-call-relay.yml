@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [direct, relay, webkit]
+        test: [android-chrome, android-samsung, direct-android]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
       - run: |
           npm install --no-save --no-package-lock playwright
           case "${{ matrix.test }}" in
-            direct|relay) npx playwright install --with-deps chromium ;;
+            android-*|direct-android) google-chrome --version ;;
             webkit) npx playwright install --with-deps webkit ;;
           esac
       - run: |
@@ -30,7 +30,7 @@ jobs:
           trap 'kill $! 2>/dev/null || true' EXIT
           curl --retry 5 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
           case "${{ matrix.test }}" in
-            direct) node test_call_connection.js && node test_backup_audio.js ;;
-            relay) node test_call_relay.js ;;
-            webkit) WEBKIT=1 CHROME=1 ANDROID_CHROME=1 node test_call_relay.js ;;
+            direct-android) TWO_ANDROID=1 CHROME=1 ANDROID_CHROME=1 node test_auto_audio.js ;;
+            android-chrome) CHROME=1 TWO_ANDROID=1 ANDROID_CHROME=1 node test_call_relay.js ;;
+            android-samsung) CHROME=1 TWO_ANDROID=1 REVERSE=1 node test_call_relay.js ;;
           esac

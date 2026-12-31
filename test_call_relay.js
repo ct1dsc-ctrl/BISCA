@@ -10,8 +10,14 @@ const assert=require('node:assert/strict');
  try{
   browsers.push(await (process.env.WEBKIT?webkit.launch():chromium.launch(options)));
   console.log('Call engines:',browsers.map(b=>b.browserType().name()+' '+b.version()).join(' / '));
-  const pages=await Promise.all(browsers.map((b,i)=>b.newPage(i?{...devices['iPhone 13']}:
+  // A large-screen Android Chrome profile exercises the Pixel code path.
+  // It cannot model a particular phone's camera, speakers, or TalkBack.
+  const second=process.env.TWO_ANDROID?{isMobile:true,hasTouch:true,viewport:{width:448,height:998},
+   userAgent:'Mozilla/5.0 (Linux; Android 17; Pixel 11 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36'}:devices['iPhone 13'];
+  const pages=await Promise.all(browsers.map((b,i)=>b.newPage(i?second:
    {isMobile:true,hasTouch:true,viewport:{width:384,height:827},userAgent:process.env.ANDROID_CHROME?'Android Chrome/145':'Android SamsungBrowser/30.0'})));
+  console.log('Simulated profiles',process.env.ANDROID_CHROME?'Android Chrome':'Android Samsung Internet',
+   process.env.TWO_ANDROID?'Android Chrome / Pixel':'iPhone');
   const [a,b]=pages,origin='http://127.0.0.1:8000/',errors=[];
   const both=fn=>Promise.all(pages.map(fn)),click=(p,id)=>p.locator('#'+id).click();
   await both(async(p,i)=>{
@@ -97,7 +103,7 @@ const assert=require('node:assert/strict');
    await a.waitForTimeout(800);
   }
   for(const video of [true,false]){
-   const [caller,callee]=video?[b,a]:[a,b];
+   const [caller,callee]=video!==!!process.env.REVERSE?[b,a]:[a,b];
    await both(p=>p.evaluate(()=>{window.sent=window.shown=window.played=window.cameras=window.captures=0;}));
    await click(caller,video?'callVideo':'callAudio');
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
