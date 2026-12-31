@@ -83,7 +83,11 @@ const {chromium}=require('playwright');
     if(el.muted){
      if(window.nativeMeter?.context.state!=='running')return false;
      const samples=new Float32Array(nativeMeter.fftSize);nativeMeter.getFloatTimeDomainData(samples);
-     if(!samples.some(v=>Math.abs(v)>.01))return false;
+     let power=0,crossings=0;
+     for(let j=1;j<samples.length;j++){
+      power+=samples[j]**2;if(samples[j]>0&&samples[j-1]<=0)crossings++;
+     }
+     return power/samples.length>.001&&Math.abs(crossings*nativeMeter.context.sampleRate/samples.length-(inputHz===440?730:440))<65;
     }
     const audio=[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='audio');
     const last=window.lastEnergy;window.lastEnergy=audio?.totalAudioEnergy;
@@ -92,6 +96,11 @@ const {chromium}=require('playwright');
    if(ready===true)return;
    await p.waitForTimeout(100);
   }
+  console.log('Native route',await p.evaluate(async()=>{
+   const el=$('remoteAudio');
+   const r=[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='audio');
+   return [el.paused,el.muted,el.currentTime,el.srcObject?.getAudioTracks()[0]?.muted,window.nativeMeter?.context.state,r?.totalAudioEnergy,r?.packetsReceived];
+  }));
   throw Error('No advancing native receive energy on '+(p===a?'A':'B'));
  }
  const start=async(caller,video)=>{

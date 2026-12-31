@@ -37,6 +37,9 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   a.previous={report,time:media.time};
   if(!old)return;
   if(media.stalled||media.time===old.time)return 'stalled';
+  // The Web Audio mixer can have actual samples while the muted media
+  // element's totalAudioEnergy stays at zero.
+  if(media.signal||rx?.meter&&hasSignal(rx))return 'sound';
   if(!report)return 'stalled';
   const prev=old.report;
   if(!prev||prev.id!==report.id)return;
@@ -103,7 +106,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    job.node.onprocessorerror=null;job.node.disconnect();
   }
   job.input?.disconnect();job.silent?.disconnect();
-  job.decoder?.disconnect();job.zero?.disconnect();
+  job.decoder?.disconnect();job.zero?.disconnect();job.meter?.disconnect();
   if(job.ctx){
    job.ctx.onstatechange=null;
    job.ctx.close().catch(()=>{});
@@ -132,6 +135,12 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  // Some browsers stop decoding the muted WebRTC element. Keep a silent
  // consumer in the existing receive context, so inbound energy can advance
  // when ordinary audio returns. Never connect the mic or play both routes.
+ function hasSignal(job){
+  job.meter.getFloatTimeDomainData(job.levels);
+  let power=0;
+  for(const sample of job.levels)power+=sample*sample;
+  return power>job.levels.length*10**(-6.5);
+ }
  function keepDecoderRunning(job){
   if(!job.auto||job.decoder)return;
   const media=remoteStream?.();
@@ -140,9 +149,11 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    const ctx=job.ctx;
    job.zero=ctx.createGain();job.zero.gain.value=0;
    job.decoder=ctx.createMediaStreamSource(media);
-   job.decoder.connect(job.zero);job.zero.connect(ctx.destination);
+   job.meter=ctx.createAnalyser();
+   job.levels=new Float32Array(job.meter.fftSize);
+   job.decoder.connect(job.meter);job.meter.connect(job.zero);job.zero.connect(ctx.destination);
   }catch{
-   job.decoder?.disconnect();job.zero?.disconnect();
+   job.decoder?.disconnect();job.zero?.disconnect();job.meter?.disconnect();job.meter=null;
   }
  }
  // Release a quiet route even if 50 valid packets per second keep arriving.

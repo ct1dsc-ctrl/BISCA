@@ -73,7 +73,7 @@ function stopAlternate(keepMuted=false){
 // Without a consumer even the receiver energy may stay at zero. No samples or measurements leave this page.
 const minPower=10**(-6.5);
 function checkIncomingOutput(route,pc){
- if(!incomingAndroid||!pc?.getStats||!route.ctx.createAnalyser)return;
+ if(!pc?.getStats||!route.ctx.createAnalyser)return;
  let meter,levels,timer,first,misses=0,flow=0,ticks=0;
  const stop=()=>{
   clearTimeout(timer);
@@ -486,7 +486,8 @@ const backup=window.biscaBackupAudio?.({
  remoteStream:()=>voice.srcObject,
  playback(){
   const track=voice.srcObject?.getAudioTracks()[0];
-  if(alternate)return {stalled:alternate.ctx.state!=='running',time:alternate.ctx.currentTime};
+  if(alternate)return {stalled:alternate.ctx.state!=='running',time:alternate.ctx.currentTime,
+   signal:alternate.signalAt>Date.now()-1200};
   return {stalled:!track?.enabled||track.muted||voice.paused||voice.readyState<2||voice.volume===0||blocked,
    time:voice.currentTime};
  },
