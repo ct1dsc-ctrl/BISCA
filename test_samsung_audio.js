@@ -7,7 +7,7 @@ const code=fs.readFileSync('call55.js','utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure='',stats='sound',graph='normal',ringtone=false,missing=false}={}){
  const nodes=new Map(),contexts=[],trace=[],timers=new Map(),events={};
- let peer,poll,seq=0,reads=0,invite;
+ let peer,poll,seq=0,reads=0,invite,clock=0;
  class El{
   constructor(){this.textContent='';this.style={};this.attrs={};this.children=[];this.paused=true;this.muted=false;this.currentTime=0;this.readyState=3;this.classList={toggle(){}};}
   set id(v){nodes.set(v,this);}
@@ -35,11 +35,12 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
  const local=new Track(),remote=new Track();
  class Context{
   constructor(){this.state='suspended';this.destination={};contexts.push(this);}
+  get currentTime(){return graph==='silent-decoder'||graph==='decoded'?clock:undefined;}
   resume(){trace.push('resume');if(failure==='resume')return Promise.reject(Error());if(failure==='pending')return new Promise(()=>{});this.state='running';return Promise.resolve();}
   createOscillator(){return {frequency:{},connect(){},start(){},stop(){}};}
-  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}};}
   createAnalyser(){
-   return {getFloatTimeDomainData(levels){levels.fill(graph==='normal'?0.1:0);}};
+   return {fftSize:2048,connect(){},disconnect(){},getFloatTimeDomainData(levels){levels.fill(graph==='normal'||graph==='decoded'?0.1:0);}};
   }
   createMediaStreamSource(stream){
    if(failure==='source')throw Error();
@@ -93,6 +94,11 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
   },
   async sample(){
    await flush();
+   for(let i=0;i<30;i++){
+    const timer=[...timers].find(([,t])=>t.ms===100);
+    if(!timer)break;
+    clock+=.1;timers.delete(timer[0]);timer[1].f();
+   }
    if(failure!=='stalled')get('remoteAudio').currentTime+=3;
    for(const [id,t] of timers)if(t.ms===3000){timers.delete(id);t.f();}
    await flush();return get('repairCallSound').afterNodes?.[0]?.textContent;
@@ -154,6 +160,13 @@ function fixture({ua='Android SamsungBrowser/30.0 Chrome/143',brands=[],failure=
  }
  const decoder=fixture({stats:'stalled-decoder'});await decoder.connect('audio',true);
  assert.equal(await decoder.sample(),'Não foi possível verificar a receção de som.');
+ for(const ua of ['Android SamsungBrowser/30.0','Android Chrome/145']){
+  const quiet=fixture({ua,stats:'sound',graph:'silent-decoder'});await quiet.connect('audio',true);
+  assert.notEqual(await quiet.sample(),'O navegador recebeu som.','packet energy does not prove decoded sound');
+  assert.ok(quiet.contexts[0].state==='closed'&&!quiet.get('remoteAudio').muted);
+  const decoded=fixture({ua,stats:'silent',graph:'decoded'});await decoded.connect('video',true);
+  assert.equal(await decoded.sample(),'O navegador recebeu som.','decoded samples take priority over a silent counter');
+ }
  const late=fixture({missing:true});await late.connect('video',true);
  assert.equal(await late.sample(),'Não chegaram dados de áudio nos últimos três segundos.');
  late.lateTrack();assert.equal(await late.sample(),'O navegador recebeu som.');

@@ -54,8 +54,10 @@ const origin='http://127.0.0.1:8000';
      console.log('audio: starting synthetic capture');
      // Keep the synthetic input mono and clocked at the Opus rate.
      // This avoids making the test microphone depend on a stereo mixer.
-     const ctx=window.testCtx=new AudioContext({sampleRate:48000}),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
-     sink.channelCount=1;
+     window.testPrefs=constraints.audio;
+     const sampleRate=constraints.audio?.sampleRate?.ideal??48000;
+     const ctx=window.testCtx=new AudioContext({sampleRate}),source=ctx.createOscillator(),gain=ctx.createGain(),sink=ctx.createMediaStreamDestination();
+     sink.channelCount=constraints.audio?.channelCount?.ideal??1;
      source.frequency.value=hz;gain.gain.value=.18;source.connect(gain);gain.connect(sink);source.start();await ctx.resume();
      window.inputMeter=ctx.createAnalyser();gain.connect(inputMeter);
      window.testSource=source;
@@ -90,6 +92,8 @@ const origin='http://127.0.0.1:8000';
    for(const p of pages)assert.ok(await p.evaluate(()=>!!window.testInput&&navigator.mediaDevices.getUserMedia===window.testInput));
    await caller.locator(video?'#callVideo':'#callAudio').click();
    await callee.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz'}).click();
+   if(caller===b)assert.deepEqual(await b.evaluate(()=>window.testPrefs),
+    {channelCount:{ideal:1},sampleRate:{ideal:48000}});
    await Promise.all(pages.map(async p=>{
     const side=p===a?'Chrome':'WebKit';
     await p.waitForFunction(()=>window.pc?.connectionState==='connected');

@@ -42,6 +42,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   // The Web Audio mixer can have actual samples while the muted media
   // element's totalAudioEnergy stays at zero.
   if(media.signal||rx?.meter&&hasSignal(rx))return 'sound';
+  if(rx?.confirmDecoder&&rx.meter)return 'quiet';
   if(!report)return 'stalled';
   const prev=old.report;
   if(!prev||prev.id!==report.id)return;
@@ -229,7 +230,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   // An endless stream of packets must not hide a stopped playout clock.
   if(job.clock!==now){job.clock=now;watch(job,job.fail,1800);}
  }
- function beginListening(auto){
+ function beginListening(auto,confirmDecoder=false){
   if(rx||!peer||!canListen())return;
   if(!auto)clearNotice();
   let job;
@@ -237,12 +238,13 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   try{
    // The existing phrases channel already negotiated the data transport.
    const channel=peer.createDataChannel(auto?automaticLabel:label,{ordered:false,maxRetransmits:0});
-   job=rx={channel,auto,last:-1,playing:new Set()};
+   job=rx={channel,auto,confirmDecoder,last:-1,playing:new Set()};
    channel.binaryType='arraybuffer';
    channel.onclose=channel.onerror=fail;
    const ctx=job.ctx=new Audio();
    job.fail=fail;
    ctx.resume().catch(fail);
+   if(confirmDecoder)keepDecoderRunning(job);
    ctx.onstatechange=()=>{
     if(rx===job&&job.active&&ctx.state!=='running')fail();
    };
@@ -355,6 +357,12 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
  }
  update();
  return {update,reset,changedMic,stopReceiving,prepare,connected,
+  checkDecoder(){
+   const a=automatic;
+   if(!a?.listen||!a.compatible||rx||a.attempted||!canListen())return;
+   a.attempted='quiet';a.misses=a.hits=0;
+   beginListening(true,true);
+  },
   control(c){
    if(automatic){automatic.control=c;announce();}
   },

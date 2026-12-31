@@ -4,10 +4,11 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const code=fs.readFileSync('callBackup.js','utf8');
-function fixture({worklet=true}={}){
+function fixture({worklet=true,decoder=false}={}){
  const controls={},timers=new Map(),outputs=[],contexts=[];
  let clock=0,serial=0,muted=false,seconds=0,energy=0,packets=0,health='sound',announcements=0;
  const track={enabled:true,readyState:'live'};
+ const decoded={level:0};
  const timeout=(fn,ms)=>{timers.set(++serial,{fn,due:clock+ms});return serial;};
  async function tick(ms){
   const limit=clock+ms;
@@ -23,6 +24,9 @@ function fixture({worklet=true}={}){
   get currentTime(){return this.frozen??clock/1000;}
   resume(){return Promise.resolve();}
   close(){this.state='closed';return Promise.resolve();}
+  createGain(){return {gain:{},connect(){},disconnect(){}};}
+  createMediaStreamSource(){return {connect(){},disconnect(){}};}
+  createAnalyser(){return {fftSize:32,connect(){},disconnect(){},getFloatTimeDomainData(v){v.fill(decoded.level);}};}
   createBuffer(){return {getChannelData:()=>new Float32Array(320)};}
   createBufferSource(){return {connect(){},disconnect(){},stop(){},start(){timeout(()=>this.onended?.(),110);}};}
  }
@@ -41,11 +45,12 @@ function fixture({worklet=true}={}){
  }};
  vm.runInNewContext(code,{document,window,tr:s=>s,ArrayBuffer,Int16Array,setTimeout:timeout,clearTimeout:i=>timers.delete(i)});
  const c=window.biscaBackupAudio({canListen:()=>true,playback:()=>({time:clock/1000}),
+  remoteStream:()=>decoder?{getAudioTracks:()=>[{}]}:null,
   microphone:()=>track,activate:()=>{muted=true;c.update();},restore:()=>{muted=false;c.update();},clearNotice(){}});
  c.prepare();c.connect(pc);c.control({readyState:'open',send:v=>{
   assert.equal(v,'bisca-voice-ready-v2');announcements++;
  }});c.connected();c.signal('bisca-voice-ready-v2');
- return {c,controls,outputs,contexts,tick,track,pc,get muted(){return muted;},
+ return {c,controls,outputs,contexts,tick,track,pc,decoded,get muted(){return muted;},
   get announcements(){return announcements;},
   async normal(value,ms=4000){health=value;await tick(ms);},
   offer(label){const ch=channel(label);pc.ondatachannel({channel:ch});return ch;},
@@ -97,6 +102,14 @@ function fixture({worklet=true}={}){
  assert.ok(listener.muted&&listener.c.active,'receiving PCM does not require the sending worklet');
  assert.equal(listener.announcements,0);
  assert.ok(listener.offer('bisca-listen-auto-v2').closed);
+ const conflict=fixture({decoder:true});await conflict.normal('sound',2400);
+ conflict.c.checkDecoder();await conflict.frames(100,8200);
+ assert.ok(conflict.c.active,'packet counters must not displace a working route while the decoder is silent');
+ conflict.decoded.level=.1;
+ await conflict.frames(100,8200);
+ assert.ok(!conflict.c.listening&&!conflict.muted,'actual decoded audio allows a return to normal');
+ conflict.c.useNormal();conflict.c.checkDecoder();
+ assert.equal(conflict.outputs.length,1,'honour an explicit return to normal');
  const resume=fixture();
  assert.equal(resume.announcements,1);
  resume.track.muted=true;resume.c.changedMic();resume.c.connected();
@@ -140,7 +153,7 @@ function fixture({worklet=true}={}){
  assert.equal(missing.outputs.length,0);
  const reset=fixture();await reset.normal('stalled',2000);reset.c.reset();await reset.tick(6000);
  assert.equal(reset.outputs.length,0,'pending probe cannot reactivate a terminated call');
- for(const f of [a,b,good,frozen,missing,reset,click,delayed,listener,resume,jitter]){
+ for(const f of [a,b,good,frozen,missing,reset,click,delayed,listener,resume,jitter,conflict]){
   f.c.reset();
   assert.ok(f.contexts.every(ctx=>ctx.state==='closed'));
   assert.ok(f.controls.callBackupListen.hidden&&f.controls.callBackupNormal.hidden&&f.controls.callBackupSend.hidden);
