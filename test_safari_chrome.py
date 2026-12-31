@@ -122,7 +122,9 @@ def main():
         options.add_argument('--window-size=1280,950')
         driver_path=shutil.which('chromedriver') or os.path.join(os.environ['CHROMEWEBDRIVER'], 'chromedriver')
         chrome=stack.enter_context(webdriver.Chrome(options=options,service=Service(driver_path)))
+        print('Chrome',chrome.capabilities.get('browserVersion'),flush=True)
         safari=stack.enter_context(webdriver.Safari())
+        print('Safari',safari.capabilities.get('browserVersion'),flush=True)
         try:
             load(chrome, origin, 440)
             click(chrome,'startGame')
