@@ -151,6 +151,34 @@ class Online55(unittest.TestCase):
         with g.LOCK:g.ROOMS[a['room']]['call']['last'][1]-=21
         self.assertEqual(self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['modes'],[None,None])
 
+    def test_relay_after_first_direct_attempt(self):
+        a,b=self.two()
+        def poll(auth,ep,**kw):
+            return self.call(action='call_poll',epoch=ep,relay_capable=True,**auth,**kw)['call']
+        for mode,compatible,consent in [('video',True,True),('audio',True,True),
+                                        ('video',False,True),('audio',True,False)]:
+            offer=self.call(action='call_join',mode=mode,auto_relay=True,first_relay=True,**a)['call']
+            joined=self.call(action='call_join',mode=mode,accept_epoch=offer['epoch'],
+                             auto_relay=consent,first_relay=compatible,**b)['call']
+            ep=joined['epoch']
+            self.assertEqual(bool(joined.get('first_relay')),compatible and consent)
+            self.assertNotIn('switch_relay',poll(a,ep,request_auto=True))
+            result=poll(b,ep,first_relay=True,auto_relay=True,request_auto=True)
+            self.assertEqual(bool(result.get('switch_relay')),compatible and consent)
+            if compatible and consent:
+                # A late retry must not undo the switch already decided for both.
+                late=poll(a,ep,retry='auto')
+                self.assertEqual((late['epoch'],late['attempt'],late['switch_relay']),(ep,0,True))
+                manual=poll(a,ep,retry='manual')
+                self.assertNotIn('auto_relay',manual)
+                self.assertNotIn('switch_relay',poll(b,manual['epoch'],request_auto=True))
+            else:
+                next_ep=poll(a,ep,retry='auto')['epoch']
+                self.assertEqual(next_ep,ep+1)
+                self.assertEqual(bool(poll(b,next_ep,request_auto=True).get('switch_relay')),consent)
+            self.call(action='call_leave',**a)
+            self.assertNotIn('switch_relay',poll(b,ep,request_auto=True))
+
     def test_auto_relay_consent_and_retry(self):
         a,b=self.two()
         def join():

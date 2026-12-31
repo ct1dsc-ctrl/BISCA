@@ -53,9 +53,10 @@ def relay_offer(call,seat,data,now):
     if relay and (data.get('cancel_relay')==relay['id'] or (not all(relay['keys']) and now-relay['created']>60)):
         call.pop('relay')
         relay=None
-    # Either phone can detect the failure first. Latch a single decision
-    # for the current exchange, only after the one direct retry.
-    if (data.get('request_auto') is True and call.get('attempt')==1 and
+    # Older pages expect a new signaling generation before switching. Both
+    # pages must support switching on the initial attempt and both must opt in.
+    if (data.get('request_auto') is True and
+        (call.get('attempt')==1 or all(call.get('first_relay',[False,False]))) and
         not relay and all(capable) and auto_allowed(call)):
         call['switch_relay']=True
     key=data.get('relay_key')
@@ -120,7 +121,7 @@ def call_signal(room,seat,data,now):
     def disconnect(by):
         reset_exchange()
         call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,
-                    relay_capable=[False,False],relay_consent=[False,False])
+                    relay_capable=[False,False],relay_consent=[False,False],first_relay=[False,False])
     # The media packets themselves never extend either seat's consent.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
@@ -134,6 +135,7 @@ def call_signal(room,seat,data,now):
         if call['mode'][seat]!=mode:
             reset_exchange()
             call.setdefault('relay_consent',[False,False])[seat]=data.get('auto_relay') is True
+            call.setdefault('first_relay',[False,False])[seat]=data.get('first_relay') is True
             call.setdefault('relay_capable',[False,False])[seat]=False
             call.setdefault('accepted',[None,None])[seat]=data.get('accept_epoch')
             call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode
@@ -177,14 +179,18 @@ def call_signal(room,seat,data,now):
         # generation. A delayed poll cannot reopen a declined or ended call.
         if data.get('epoch')==call['epoch'] and all(call['mode']):
             attempt=call.get('attempt',0)
-            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt and not call.get('relay')):
+            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt and not call.get('relay') and not call.get('switch_relay')):
+                if data.get('retry')=='manual':
+                    call.setdefault('relay_consent',[False,False])[seat]=False
                 reset_exchange(attempt+1)
             else:
                 relay_offer(call,seat,data,now)
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
     result={'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}
-    if auto_allowed(call): result['auto_relay']=True
+    if auto_allowed(call):
+        result['auto_relay']=True
+        if all(call.get('first_relay',[False,False])): result['first_relay']=True
     if action=='call_poll' and all(call['mode']) and all(call.get('relay_capable',[False,False])):
         result['relay_capable']=True
         if call.get('switch_relay') and auto_allowed(call): result['switch_relay']=True

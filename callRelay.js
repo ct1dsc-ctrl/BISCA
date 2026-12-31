@@ -28,6 +28,7 @@
   let closed=false,pair,ctx,node,source,silent,track,canvas,drawing,image,url;
   let next=0,seq=0,received=0,timer,deadline,stale,outKey,inKey,connecting=false,connected=false;
   let frames=[],micChange=0,failures=0;
+  let videoInput=null;
   const playing=new Set();
   const live=t=>!!t?.enabled&&!t.muted&&t.readyState==='live';
   const camera=()=>video&&local.srcObject?.getVideoTracks().find(live);
@@ -44,7 +45,7 @@
   function stop(){
    if(closed)return;
    closed=true;clearTimeout(timer);clearTimeout(deadline);
-   endPlayback();clearImage();image?.remove();remote.hidden=false;
+   stopVideoInput();endPlayback();clearImage();image?.remove();remote.hidden=false;
    if(node){
     node.port.onmessage=null;node.port.postMessage('stop');node.port.close();
     node.onprocessorerror=null;node.disconnect();
@@ -63,20 +64,86 @@
     source.connect(node);
    }catch{fail();}
   }
-  function picture(){
-   if(!camera()||local.readyState<2||!local.videoWidth||!local.videoHeight)return;
-   // Low rate, bounded size. Camera encoding must never hold up the voice.
+  function encodePicture(frame){
+   const width=frame.displayWidth||frame.videoWidth||frame.width;
+   const height=frame.displayHeight||frame.videoHeight||frame.height;
+   if(!width||!height)return;
    try{
     if(!canvas){canvas=document.createElement('canvas');drawing=canvas.getContext('2d',{alpha:false});}
-    const scale=Math.min(1,320/Math.max(local.videoWidth,local.videoHeight));
-    const w=Math.round(local.videoWidth*scale),h=Math.round(local.videoHeight*scale);
+    const scale=Math.min(1,320/Math.max(width,height));
+    const w=Math.round(width*scale),h=Math.round(height*scale);
     if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
-    drawing.drawImage(local,0,0,w,h);
+    drawing.drawImage(frame,0,0,w,h);
     for(const quality of [.50,.25]){
      const jpeg=canvas.toDataURL('image/jpeg',quality);
      if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<=21870)return decode(jpeg.slice(23));
     }
    }catch{}
+  }
+  // The visible preview may stop rendering on a phone while its camera track
+  // is still live. Read that same track without reopening or cloning the camera.
+  function stopVideoInput(){
+   const old=videoInput;videoInput=null;
+   if(old?.reader)old.reader.cancel().catch(()=>{});
+  }
+  function openVideoInput(cam,skipReader=false,previewOnly=false){
+   stopVideoInput();
+   const input=videoInput={cam,nextPlay:0};
+   if(!skipReader&&window.MediaStreamTrackProcessor){
+    try{
+     const processor=new MediaStreamTrackProcessor({track:cam,maxBufferSize:1});
+     input.reader=processor.readable.getReader();
+    }catch{}
+   }
+   if(!input.reader&&!previewOnly&&window.ImageCapture){
+    try{input.capture=new ImageCapture(cam);}catch{}
+   }
+   return input;
+  }
+  function fallbackInput(input){
+   if(closed||input!==videoInput)return;
+   if(input.cam!==camera()){stopVideoInput();return;}
+   openVideoInput(input.cam,true,!input.reader);
+  }
+  async function sample(input){
+   input.pending=true;input.since=performance.now();
+   let frame;
+   try{
+    frame=input.reader?(await input.reader.read()).value:await input.capture.grabFrame();
+    if(closed||videoInput!==input||input.cam!==camera())return;
+    const jpeg=frame&&encodePicture(frame);
+    if(!jpeg){fallbackInput(input);return;}
+    input.jpeg=jpeg;input.at=performance.now();
+   }catch{fallbackInput(input);}
+   finally{frame?.close();input.pending=false;}
+  }
+  function picture(cam){
+   if(!cam){if(videoInput)stopVideoInput();return;}
+   const input=videoInput?.cam===cam?videoInput:openVideoInput(cam);
+   const now=performance.now();
+   if(input.reader||input.capture){
+    // At most one read in flight and one fresh frame. Never wait for video
+    // in the audio pump, even when the device stops answering.
+    if(input.pending){
+     if(now-input.since>900)fallbackInput(input);
+     return;
+    }
+    const jpeg=input.jpeg;input.jpeg=null;
+    sample(input);
+    if(jpeg&&now-input.at<800)return jpeg;
+    return;
+   }
+   // Older browsers only expose the preview. Resume a paused preview without
+   // enabling a camera that the player switched off or resending a stale frame.
+   if(local.paused){
+    if(!document.hidden&&now>=input.nextPlay){
+     input.nextPlay=now+1000;local.play().catch(()=>{});
+    }
+    return;
+   }
+   if(local.readyState<2||local.currentTime===input.lastTime)return;
+   input.lastTime=local.currentTime;
+   return encodePicture(local);
   }
   function show(bytes){
    if(!image||!bytes.length||bytes[0]!==255||bytes[1]!==216)return;
@@ -104,7 +171,7 @@
    const id=++seq,change=micChange,cam=camera();
    const audio=live(track)&&track===microphone()?frames:[];
    frames=[];
-   const jpg=cam&&picture();
+   const jpg=picture(cam);
    // 8-byte authenticated header, then 20 ms PCM frames, then optional JPEG.
    const size=audio.length*640,block=new Uint8Array(8+size+(jpg?.length||0));
    block[0]=1;block[1]=audio.length;block[2]=cam?1:0;
