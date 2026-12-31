@@ -2,6 +2,7 @@
 import os
 import shutil
 import time
+import platform
 from contextlib import ExitStack
 
 
@@ -12,6 +13,7 @@ def main():
     from selenium.webdriver.support.ui import WebDriverWait
     from selenium.webdriver.support import expected_conditions as EC
 
+    print("System", platform.system(), platform.mac_ver()[0],platform.machine(), flush=True)
     origin = 'http://127.0.0.1:8000'
     def click(driver, button):
         locator = (By.ID, button) if not button.startswith('Aceitar') else (
