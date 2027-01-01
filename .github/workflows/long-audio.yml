@@ -1,0 +1,44 @@
+name: Bisca - pausas na videochamada
+on:
+  push:
+    branches: [validar-pausas-chamada-2027-01-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  calls:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: 'Video 195s - Samsung Internet e iPhone simulados', test: test_auto_audio.js, long: '1', browser: chromium}
+          - {case: 'Video 195s - Chrome Android e iPhone simulados', test: test_auto_audio.js, long: '1', chrome: '1', browser: chromium}
+          - {case: 'Controlo manual, silêncio, microfone e recuperação', test: test_auto_audio.js, browser: chromium}
+          - {case: 'Ligação pelo servidor - Chromium e WebKit', test: test_call_relay.js, webkit: '1', browser: 'chromium webkit'}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check callBackup.js && node test_audio_routes.js
+      - run: npm install --no-package-lock --no-save playwright
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Local loopback call, synthetic media only
+        env:
+          LONG_PAUSES: ${{ matrix.long }}
+          ANDROID_CHROME: ${{ matrix.chrome }}
+          WEBKIT: ${{ matrix.webkit }}
+          TEST_FILE: ${{ matrix.test }}
+        run: |
+          python server.py >/tmp/bisca-call.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          node "$TEST_FILE"

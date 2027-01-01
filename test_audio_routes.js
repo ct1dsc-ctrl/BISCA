@@ -63,6 +63,42 @@ function fixture({worklet=true,decoder=false}={}){
   }};
 }
 (async()=>{
+ // A real pause is not a lost connection. Run the two receive paths
+ // independently with virtual clocks and a failed ordinary decoder.
+ for(const silentBoth of [false,true]){
+  const m=fixture(),v=fixture(),ends=[m,v];
+  const both=fn=>Promise.all(ends.map(fn));
+  await both(f=>f.normal('stalled',3200));
+  await both(f=>f.frames(7500,8000)); // 150 seconds on backup
+  await both((f,i)=>f.frames(650,silentBoth||i===1?0:8000)); // 13 seconds
+  await both(f=>f.frames(25,8000));
+  for(const f of ends){
+   assert.ok(f.c.active&&f.muted,'Silence must not return to a stalled decoder');
+   assert.equal(f.outputs.length,1,'No reconnection for an ordinary pause');
+   assert.equal(f.controls.callBackupNotice.textContent,'');
+  }
+  await m.tick(2200); // No packets: keep the actual transport watchdog.
+  assert.ok(!m.c.listening&&!m.muted);
+  await v.normal('sound',1650);
+  assert.ok(!v.c.listening&&!v.muted,'Release backup on normal audio recovery');
+  await both(f=>f.c.reset());
+ }
+ // A new call with one stalled receiver and a healthy reverse path.
+ for(const duration of [9400,9800,30000]){
+  const good=fixture(),bad=fixture();
+  await good.normal('sound',120000);await bad.normal('sound',120000);
+  await bad.normal('stalled',3200);
+  await bad.frames(100,8800);
+  await good.normal('sound',duration+5200);await bad.frames(duration/20,0);
+  await bad.frames(20,8800);
+  assert.ok(bad.c.active&&!good.c.listening&&!good.muted);
+  assert.equal(good.outputs.length,0);
+  bad.contexts[0].frozen=bad.contexts[0].currentTime;
+  await bad.frames(110,0);
+  assert.ok(!bad.c.listening&&!bad.muted,'Silent packets must not hide a stopped speaker clock');
+  good.c.reset();bad.c.reset();
+ }
+ console.log('Long calls: pauses at 120 and 150 seconds, one and two directions, missing packets, frozen output and normal return OK');
  const good=fixture();
  await good.normal('sound');await good.normal('quiet');
  assert.equal(good.outputs.length,0,'normal speech followed by a pause must stay on the original route');

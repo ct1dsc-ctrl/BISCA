@@ -171,15 +171,17 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
    job.decoder?.disconnect();job.zero?.disconnect();job.meter?.disconnect();job.meter=null;
   }
  }
- // A deliberate selection stays in effect through pauses as long as
- // frames arrive and the output clock moves. Still detect transport loss.
+ // Keep an established automatic route across natural pauses, just like
+ // a manual one. The packet/clock watchdog and normal recovery still run.
+ // Short startup noises must not occupy the route indefinitely.
+ const establishedFrames=50; // one second of audible 20 ms frames
  function quiet(job){
-  if(!job.auto&&job.active)return;
+  if(job.active&&(!job.auto||job.audibleFrames>=establishedFrames))return;
   if(job.silence)return;
   job.silence=setTimeout(()=>{
    if(rx!==job)return;
    if(job.active){
-    job.active=false;
+    job.active=false;job.audibleFrames=0;
     clearTimeout(job.timeout);
     for(const node of job.playing){node.onended=null;node.disconnect();node.stop();}
     job.playing.clear();job.origin=undefined;
@@ -223,6 +225,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   node.buffer=buffer;node.connect(ctx.destination);
   node.onended=()=>{job.playing.delete(node);node.disconnect();};
   job.playing.add(node);node.start(time);
+  if(signal&&job.audibleFrames<establishedFrames)job.audibleFrames++;
   if(!job.active){
    clearTimeout(job.startup);
    job.active=true;
@@ -242,7 +245,7 @@ window.biscaBackupAudio=function({canListen,microphone,activate,restore,clearNot
   try{
    // The existing phrases channel already negotiated the data transport.
    const channel=peer.createDataChannel(auto?automaticLabel:label,{ordered:false,maxRetransmits:0});
-   job=rx={channel,auto,confirmDecoder,last:-1,playing:new Set()};
+   job=rx={channel,auto,confirmDecoder,last:-1,audibleFrames:0,playing:new Set()};
    channel.binaryType='arraybuffer';
    channel.onclose=channel.onerror=fail;
    const ctx=job.ctx=new Audio();
