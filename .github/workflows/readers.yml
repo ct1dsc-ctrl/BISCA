@@ -3,6 +3,9 @@ on:
   push:
     branches: [validar-leitores-2027-01-01]
   workflow_dispatch:
+concurrency:
+  group: readers-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -15,7 +18,7 @@ jobs:
       matrix:
         include:
           - {os: windows-2025, reader: nvda, browser: chromium}
-          - {os: macos-15, reader: voiceOver, browser: webkit}
+          - {os: macos-latest, reader: voiceOver, browser: webkit}
     steps:
       - uses: actions/checkout@v4
         with:

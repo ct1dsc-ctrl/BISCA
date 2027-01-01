@@ -37,19 +37,17 @@ async function run(){
    else{await page.locator(selector).focus();await page.keyboard.press('Enter')}
   };
   const focus=()=>page.evaluate(()=>document.activeElement?.id||document.activeElement?.dataset.card||'no focus');
-  const log=async (step,wait=950)=>{
-   if(!reader)return;
-   await pause(wait);
-   const lines=await reader.spokenPhraseLog();
-   speech[step]=lines.join(' ');
-   console.log('SPEECH',step,JSON.stringify(lines).slice(0,1250));
-   await reader.clearSpokenPhraseLog();
+  const listen=async(step,action,wait=350)=>{
+   if(!reader)return await action();
+   const captured=await reader.capture(async()=>{await action();await pause(wait)},{capture:true});
+   speech[step]=captured.spokenPhrase||'';
+   console.log('SPEECH',step,JSON.stringify(speech[step]).slice(0,1250));
   };
   async function audit(name){
    if(native)return;
    const findings=await page.evaluate(async()=>{
     const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});
-    return r.violations.map(v=>[v.id,v.impact,v.nodes.length,v.nodes.slice(0,5).map(n=>n.target.join(' '))]);
+    return r.violations.map(v=>[v.id,v.impact,v.nodes.length,v.nodes.slice(0,5).map(n=>[n.target.join(' '),n.failureSummary,n.any[0]?.data])]);
    });
    console.log('AUDIT',name,JSON.stringify(findings));
    if(findings.length)issues.push([name,findings]);
@@ -64,18 +62,18 @@ async function run(){
    console.log('ACTIVE',native,'on',process.platform,engine,browser.version());
   }else await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
   await audit('home');
-  await page.locator('#startGame').focus();
-  await log('home');
-  await click('#startGame');
+  await listen('home',()=>page.locator('#startGame').focus());
+  await listen('lobby',()=>click('#startGame'));
   await page.locator('#create').waitFor();
-  await log('lobby');
   await audit('lobby');
   // Resume a local game through the same endpoint used by a saved session.
-  await page.evaluate(async saved=>{session=saved;await api('state');},session);
+  await listen('turn',async()=>{
+   await page.evaluate(async saved=>{session=saved;await api('state');},session);
   await page.locator('#hand button').first().waitFor();
   await page.waitForFunction(()=>document.getElementById('notice').textContent.includes('tua vez'));
-  await log('turn',1600);
+  },500);
   await audit('table');
+  console.log('RANK',await page.locator('#hand button').first().innerText());
   assert.equal(await page.getByRole('button',{name:/ás de ouros/i}).count(),1);
   assert.equal(await page.getByRole('button',{name:/dois de copas.*indisponível/i,disabled:true}).count(),1);
   const links=await page.evaluate(()=>[...document.getElementById('hand').parentNode.children].slice(0,4).map(n=>n.id));
@@ -86,42 +84,38 @@ async function run(){
   assert.match(hand,/dois de ouros/i);
   assert.match(hand,/tua vez/i);
   assert.doesNotMatch(hand,/três de espadas/i);
-  await page.locator('#hand button').first().focus();
-  await log('disabled');
+  await listen('disabled',()=>page.locator('#hand button').first().focus());
   const card='#hand button[aria-disabled=false]';
   if(!mobile){
-   await page.keyboard.press('Tab');
+   if(reader){
+    await reader.press('Tab',{capture:true});
+    speech.card=await reader.lastSpokenPhrase();
+    console.log('SPEECH card',JSON.stringify(speech.card));
+   }else await page.keyboard.press('Tab');
    console.log('TAB',await focus());
-   if(await focus()!=='ouros:A')await page.locator(card).focus();
-   await log('card');
+   if(await focus()!=='ouros:A')await listen('focused-card',()=>page.locator(card).focus());
   }
-  await click(card);
+  await listen('confirm',()=>click(card));
   await page.locator('#confirm[open]').waitFor();
   assert.equal(await focus(),'yes');
   assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
-  await log('confirm');
   await audit('confirm');
-  await click('#no');
+  await listen('cancel',()=>click('#no'));
   console.log('RESTORE',await focus());
   if(!mobile)assert.equal(await focus(),'ouros:A');
-  await log('cancel');
-  await click(card);
+  await listen('confirm-again',()=>click(card));
   await page.locator('#confirm[open]').waitFor();
-  await log('confirm-again');
-  await click('#yes');
+  await listen('trick',()=>click('#yes'),500);
   await page.waitForFunction(()=>state?.phase==='trick');
-  await log('trick',2600);
-  await page.locator('#startNextHand').waitFor();
+  await listen('result',()=>page.locator('#startNextHand').waitFor(),700);
   assert.equal(await focus(),'startNextHand');
   const result=await page.locator('#result').innerText();
   assert.match(result,/Tu 66, adversário 54/);
-  assert.equal(await page.getByRole('button',{name:'Iniciar novo jogo',description:result}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Iniciar novo jogo',exact:true}).count(),1);
   assert.equal(await page.locator('#startNextHand').getAttribute('aria-describedby'),'result');
-  await log('result',2400);
   await audit('result');
-  await click('#startNextHand');
+  await listen('next-hand',()=>click('#startNextHand'));
   await page.waitForFunction(()=>state?.hand_no===2&&state.phase==='play');
-  await log('next-hand',1400);
   assert.equal(await page.locator('#hand button').count(),9);
   console.log('NEXT FOCUS',await focus());
   console.log('JOURNEY OK',engine,mobile?'iPhone emulation':process.platform,'66-54, new hand');

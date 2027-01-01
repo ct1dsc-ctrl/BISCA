@@ -464,7 +464,14 @@ function render(previous){
   renderResult(s,previous);
   return;
  }
+ // When the focused result button disappears, keep keyboard reading beside
+ // the new hand. Respect the separate option to focus the first legal card.
+ const leavingResult=document.activeElement===$('startNextHand');
  $('startNextHand').hidden=true;
+ if(leavingResult&&s.phase==='play'&&!s.paused&&$('settingsMenu').hidden&&
+    !(s.turn===s.seat&&$('autoFocusHand')?.checked)){
+  $('handTitle').focus({preventScroll:true});
+ }
  if($('result').textContent)$('result').textContent='';
  // Only compare successive snapshots of the same hand and table. Initial dealing
  // and reconnecting must not be mistaken for a purchase from the stock.
