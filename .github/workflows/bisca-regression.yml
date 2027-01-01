@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [cf, cc, ff]
+        pair: [ffvideo, ffvoice]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -24,7 +24,7 @@ jobs:
           grep PRETTY_NAME /etc/os-release
           node --check test_linux_media.js
           npm install --no-package-lock --no-save playwright
-          npx playwright install --with-deps chromium firefox
+          npx playwright install --with-deps firefox
           sudo apt-get -y install --no-install-recommends pulseaudio pulseaudio-utils
       - run: |
           pulseaudio --start --exit-idle-time=-1

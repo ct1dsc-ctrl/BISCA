@@ -4,7 +4,7 @@
 const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
 const target='https://bisca-de-nove.onrender.com/';
-const kind=process.argv[2]||'cf';
+const kind=(process.argv[2]||'cf').slice(0,2);const order=(process.argv[2]||'cf').slice(2);
 const out=(...x)=>console.log('MEDIA',kind,...x);
 const sleep=t=>new Promise(r=>setTimeout(r,t));
 const {spawn}=require('node:child_process');
@@ -34,7 +34,11 @@ async function participant(engine){
  const page=await context.newPage();players.push(page);
  page.setDefaultTimeout(18000);
  page.on('pageerror',e=>errors.push(e.name));
- out('browser',engine,browser.version());
+ await page.addInitScript(()=>{
+  const add=RTCPeerConnection.prototype.addTrack;
+  RTCPeerConnection.prototype.addTrack=function(...args){window.lastPeer=this;return Reflect.apply(add,this,args)};
+ });
+ out('browser',engine,browser.version(),order);
  return page;
 }
 const click=async(p,id)=>{
@@ -110,12 +114,27 @@ async function inspect(p,video){
   }finally{src.disconnect();an.disconnect();silence.disconnect();await ac.close()}
  },video);
 }
+async function report(reason){
+ for(const [i,p] of players.entries()){
+  const st=await p.evaluate(async()=>{
+   const pc=window.lastPeer,a=document.getElementById('remoteAudio');
+   const tr=a?.srcObject?.getAudioTracks()[0];
+   const status=document.getElementById('callStatus')?.textContent?.slice(0,53);
+   let stats=[];
+   if(pc&&!['closed','failed'].includes(pc.connectionState))stats=Array.from((await pc.getStats()).values());
+   const audio=stats.find(s=>s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='audio');
+   return {pc:pc?.connectionState,packets:audio?.packetsReceived,live:tr?.readyState,trackMuted:tr?.muted,paused:a?.paused,muted:a?.muted,ready:a?.readyState,ct:a?.currentTime,visible:document.visibilityState,status};
+  }).catch(()=>({error:true}));
+  out('DIAG',call,reason,i,monitors[i].peak(),JSON.stringify(st));
+ }
+}
 async function measure(video,label){
  step=label;
- await Promise.all(players.map(p=>p.waitForFunction(v=>{
+ const timer=setTimeout(()=>report('slow').catch(()=>{}),7500);
+ try{await Promise.all(players.map(p=>p.waitForFunction(v=>{
   const a=document.getElementById('remoteAudio'),m=document.getElementById('remoteVideo');
   return a.srcObject?.getAudioTracks().length&&!a.paused&&a.readyState>=2&&(!v||m.videoWidth>0&&m.readyState>=2&&!m.paused);
- },video,{timeout:24000})));
+ },video,{timeout:24000,polling:150})));}finally{clearTimeout(timer);}
  await sleep(650);
  monitors.forEach(m=>m.reset());
  const samples=await Promise.all(players.map(p=>inspect(p,video)));
@@ -151,7 +170,7 @@ async function exercise(caller,video){
  }
  await measure(video,'restored');
  step='end';await click(y,'callEnd');
- await Promise.all(players.map(p=>p.waitForFunction(()=>['localVideo','remoteAudio','remoteVideo'].every(k=>!document.getElementById(k).srcObject)&&!document.getElementById('callAudio').hidden&&!document.getElementById('callAudio').disabled)));
+ await Promise.all(players.map(p=>p.waitForFunction(()=>['localVideo','remoteAudio','remoteVideo'].every(k=>!document.getElementById(k).srcObject)&&!document.getElementById('callAudio').hidden&&!document.getElementById('callAudio').disabled,null,{polling:200})));
  out(call,'PASS');
 }
 async function leave(){
@@ -171,7 +190,8 @@ async function leave(){
  try{
   const a=await participant(kind[0]),b=await participant(kind[1]);
   await openRoom(a,b);
-  for(const [who,video] of [[0,true],[1,false],[1,true],[0,false]])await exercise(who,video);
+  const sequence=order==='voice'?[[1,false],[0,false],[0,true],[1,true]]:[[0,true],[1,false],[1,true],[0,false]];
+  for(const [who,video] of sequence){await exercise(who,video);if(order==='voice')await sleep(2500);}
   step='back to play';
   let lead=await a.locator('#hand button[aria-disabled=false]').count()?a:b;
   for(const p of [lead,lead===a?b:a]){
@@ -180,6 +200,7 @@ async function leave(){
   await Promise.all(players.map(p=>p.waitForFunction(()=>document.querySelectorAll('#table .tablecard').length===2)));
   assert.deepEqual(errors,[]);out('PASS: all calls ended and a trick played');
  }catch(e){
+  await report('failure').catch(()=>{});
   out('FAIL',call,step,e.name,errors,String(e.message).split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,100));
   for(const p of players)out('status',await p.evaluate(()=>['callStatus','callReception'].map(k=>document.getElementById(k)?.textContent?.slice(0,102))).catch(()=>[]));
   process.exitCode=1;
