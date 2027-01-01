@@ -25,4 +25,10 @@ jobs:
           node --check test_linux_media.js
           npm install --no-package-lock --no-save playwright
           npx playwright install --with-deps chromium firefox
-      - run: xvfb-run -a node test_linux_media.js ${{ matrix.pair }}
+          sudo apt-get -y install --no-install-recommends pulseaudio pulseaudio-utils
+      - run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=bisca0
+          pactl load-module module-null-sink sink_name=bisca1
+          pactl list short sinks
+          xvfb-run -a node test_linux_media.js ${{ matrix.pair }}

@@ -7,13 +7,27 @@ const target='https://bisca-de-nove.onrender.com/';
 const kind=process.argv[2]||'cf';
 const out=(...x)=>console.log('MEDIA',kind,...x);
 const sleep=t=>new Promise(r=>setTimeout(r,t));
+const {spawn}=require('node:child_process');
+const monitors=[];
+function measureOutput(tag){
+ const proc=spawn('parec',['--raw','--format=s16le','--channels=1','--rate=16000','--latency-msec=35','--device='+tag+'.monitor'],{stdio:['ignore','pipe','inherit']});
+ let max=0,count=0;
+ proc.stdout.on('data',data=>{
+  let sum=0;const len=data.length>>1;
+  for(let n=0;n<len;n++){const x=data.readInt16LE(n*2)/32768;sum+=x*x}
+  if(len)max=Math.max(max,Math.sqrt(sum/len));count+=len;
+ });
+ return {reset(){max=count=0},peak(){return Number(max.toFixed(5))},n(){return count},stop(){proc.kill()}};
+}
 const browsers=[],players=[],errors=[];
 let step='initial',call='-';
 async function participant(engine){
+ const tag='bisca'+players.length;monitors.push(measureOutput(tag));
+ const env={...process.env,PULSE_SINK:tag};
  const chrome=engine==='c';
  const browser=chrome
-  ?await chromium.launch({headless:false,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection']})
-  :await firefox.launch({headless:false,firefoxUserPrefs:{'media.navigator.streams.fake':true,'media.navigator.permission.disabled':true,'media.peerconnection.ice.loopback':true}});
+  ?await chromium.launch({env,headless:false,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection']})
+  :await firefox.launch({env,headless:false,firefoxUserPrefs:{'media.navigator.streams.fake':true,'media.navigator.permission.disabled':true,'media.peerconnection.ice.loopback':true}});
  browsers.push(browser);
  const context=await browser.newContext({locale:'pt-PT',viewport:{width:1366,height:768}});
  if(chrome)await context.grantPermissions(['camera','microphone'],{origin:target});
@@ -23,12 +37,18 @@ async function participant(engine){
  out('browser',engine,browser.version());
  return page;
 }
-const click=(p,id)=>p.locator('#'+id).click();
+const click=async(p,id)=>{
+ await p.bringToFront();
+ const el=p.locator('#'+id);await el.waitFor({state:'visible'});
+ await el.press('Enter');
+};
 async function openRoom(a,b){
  step='home';
  await a.goto(target,{timeout:60000});
  assert.equal(await a.title(),'Bisca de Nove 5.8');
- await click(a,'startGame');await click(a,'create');
+ step='open menu';await click(a,'startGame');
+ if(!await a.locator('#create').isVisible()){await sleep(650);if(!await a.locator('#create').isVisible())await click(a,'startGame')}
+ step='create';await click(a,'create');
  await a.locator('#waiting').waitFor();
  const code=await a.evaluate(()=>session.room);
  step='invitation';await b.goto(target+'?mesa='+encodeURIComponent(code),{timeout:60000});
@@ -44,6 +64,10 @@ async function openRoom(a,b){
   await p.locator('#hand button').first().waitFor();
   assert.equal(await p.locator('#hand button').count(),9);
   await p.locator('#callAudio').waitFor();
+  await click(p,'gameMenu');
+  if(await p.locator('#backgroundMusicMenu').getAttribute('aria-pressed')==='true')await click(p,'backgroundMusicMenu');
+  if(await p.locator('#soundEffects').isChecked())await p.locator('#soundEffects').press('Space');
+  await click(p,'closeMenu');
  }
  out('private table ready');
 }
@@ -59,7 +83,7 @@ async function inspect(p,video){
   src.connect(an);an.connect(silence);silence.connect(ac.destination);ac.resume().catch(()=>{});
   const c=document.createElement('canvas');c.width=96;c.height=64;
   const ctx=c.getContext('2d',{willReadFrequently:true});
-  const t=a.currentTime,u=v.currentTime;
+  const t=a.currentTime,u=v.currentTime,c0=ac.currentTime;
   let prev=null,peak=0;
   try{
    for(let j=0;j<90;j++){
@@ -80,7 +104,7 @@ async function inspect(p,video){
     if(j>=39&&peak>.0005&&(!wantVideo||info.changes>=3))break;
    }
    info.playing=at.readyState==='live'&&at.enabled&&!at.muted&&!a.paused&&!a.muted&&a.volume>0&&a.currentTime>t;
-   info.audio=Number(peak.toFixed(5));
+   info.audio=Number(peak.toFixed(5));info.clock=Number((ac.currentTime-c0).toFixed(2));info.ctx=ac.state;
    info.video=!!(vt?.readyState==='live'&&!vt.muted&&!v.paused&&v.videoWidth>0&&v.videoHeight>0&&v.currentTime>u);
    return info;
   }finally{src.disconnect();an.disconnect();silence.disconnect();await ac.close()}
@@ -92,10 +116,14 @@ async function measure(video,label){
   const a=document.getElementById('remoteAudio'),m=document.getElementById('remoteVideo');
   return a.srcObject?.getAudioTracks().length&&!a.paused&&a.readyState>=2&&(!v||m.videoWidth>0&&m.readyState>=2&&!m.paused);
  },video,{timeout:24000})));
+ await sleep(650);
+ monitors.forEach(m=>m.reset());
  const samples=await Promise.all(players.map(p=>inspect(p,video)));
- out(call,label,JSON.stringify(samples));
+ for(const [i,s] of samples.entries()){s.output=monitors[i].peak();s.n=monitors[i].n();out(call,label,i,JSON.stringify(s))}
+ 
  for(const x of samples){
   assert.ok(x.playing&&x.audio>.0005,'no decoded audio');
+  assert.ok(x.output>.0005&&x.n>4000,'no signal at Linux audio output');
   if(video)assert.ok(x.video&&x.changes>=3,'no moving image');
  }
 }
@@ -103,12 +131,14 @@ async function exercise(caller,video){
  call=(video?'video':'voice')+'-'+(caller?'B':'A');
  const x=players[caller],y=players[1-caller];
  step='dial';await click(x,video?'callVideo':'callAudio');
- step='accept';await y.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz',exact:true}).click();
+ step='accept';await y.bringToFront();await y.getByRole('button',{name:video?'Aceitar videochamada':'Aceitar chamada de voz',exact:true}).press('Enter');
  await measure(video,'both-directions');
  step='mic-off';await click(x,'callMic');
  assert.equal(await x.locator('#callMic').getAttribute('aria-pressed'),'true');
  await sleep(950);
- const silence=await inspect(y,false);
+ const m=monitors[1-caller];m.reset();
+ const silence=await inspect(y,false);out(call,'muted output',m.peak(),m.n());
+ assert.ok(m.peak()<.001&&m.n()>4000,'mute failed on output');
  out(call,'muted microphone peak',silence.audio);
  assert.ok(silence.audio<.001,'loud while muted');
  step='mic-on';await click(x,'callMic');assert.equal(await x.locator('#callMic').getAttribute('aria-pressed'),'false');
@@ -145,7 +175,7 @@ async function leave(){
   step='back to play';
   let lead=await a.locator('#hand button[aria-disabled=false]').count()?a:b;
   for(const p of [lead,lead===a?b:a]){
-   await p.locator('#hand button[aria-disabled=false]').first().click();await click(p,'yes');
+   await p.bringToFront();await p.locator('#hand button[aria-disabled=false]').first().press('Enter');await click(p,'yes');
   }
   await Promise.all(players.map(p=>p.waitForFunction(()=>document.querySelectorAll('#table .tablecard').length===2)));
   assert.deepEqual(errors,[]);out('PASS: all calls ended and a trick played');
@@ -153,5 +183,5 @@ async function leave(){
   out('FAIL',call,step,e.name,errors,String(e.message).split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,100));
   for(const p of players)out('status',await p.evaluate(()=>['callStatus','callReception'].map(k=>document.getElementById(k)?.textContent?.slice(0,102))).catch(()=>[]));
   process.exitCode=1;
- }finally{await leave();await Promise.all(browsers.map(b=>b.close()))}
+ }finally{await leave();monitors.forEach(m=>m.stop());await Promise.all(browsers.map(b=>b.close()))}
 })().catch(err=>{out('unexpected failure',err.name);process.exitCode=1});
