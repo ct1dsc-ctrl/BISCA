@@ -206,6 +206,7 @@
  }
  function frameTable(){
   stopFitting?.();
+  if($('casinoSurface').classList.contains('hand-complete'))return;
   // The call controls and wrapped text can settle after the first paint.
   // Observe only during entry, and yield immediately to user navigation.
   const observer=window.ResizeObserver?new ResizeObserver(alignTable):null;
@@ -320,8 +321,11 @@
   const s=e.detail.current;
   presence(s);
   const playing=s.phase==='play'||s.phase==='trick';
-  const start=playing&&!document.body.classList.contains('playingTable');
-  document.body.classList.toggle('playingTable',playing);
+  const start=playing&&(!document.body.classList.contains('playingTable')||$('casinoSurface').classList.contains('hand-complete'));
+  if(!playing)stopFitting?.();
+  // Keep the compact felt in place while the last trick and both piles land.
+  document.body.classList.toggle('playingTable',playing||!!s.result);
+  $('casinoSurface').classList.toggle('hand-complete',!!s.result);
   setBoard(Array.isArray(s.hand));
   if(start)frameTable();
   if(!bar.hidden){
@@ -339,6 +343,7 @@
  document.addEventListener('bisca:return-home',()=>{
   stopFitting?.();
   document.body.classList.remove('playingTable');
+  $('casinoSurface').classList.remove('hand-complete');
   clearPeer();setBoard(false);shortcuts.hidden=true;
  });
  // Keep a selected card raised while its confirmation is pending, including voice.

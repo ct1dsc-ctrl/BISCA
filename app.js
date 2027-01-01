@@ -527,7 +527,10 @@ function renderResult(s,previous){
  if(!pendingResultFocus||!more||s.paused||document.hidden||!$('settingsMenu').hidden||
     !$('leavePanel').hidden||document.querySelector('dialog[open]'))return;
  pendingResultFocus=false;
- button.focus();
+ // Keep the score and centre of the felt in view. Default focus scrolling
+ // can put the button in the middle and the entire collection above the screen.
+ button.focus({preventScroll:true});
+ if(document.activeElement===button)button.scrollIntoView?.({block:'nearest',behavior:'instant'});
  if(document.activeElement!==button)announce(text,true,false,'',false);
  // Let the reader finish naming the control before hands-free recognition.
  nextAutoAt=Math.max(nextAutoAt,Date.now()+2500);
