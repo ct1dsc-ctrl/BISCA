@@ -186,7 +186,7 @@
  }
  // Measure after the previous focused button and the dice panel have left
  // the layout. Reframe on entry or user action, never on a poll or a play.
- let pendingFrame;
+ let pendingFrame,stopFitting;
  function alignTable(){
   if(!document.body.classList.contains('playingTable')||bar.hidden||numbers.hidden||
      !$('settingsMenu').hidden||!$('leavePanel').hidden||$('error').textContent||
@@ -199,18 +199,30 @@
   if(top<0||bottom-top>=height){
    // Restoring focus in the previous screen can leave the page scrolled
    // past the scoreboard. Bring its actual element back into view.
-   bar.scrollIntoView({block:'start',behavior:'instant'});
+   if(Math.abs(top)>.5)bar.scrollIntoView({block:'start',behavior:'instant'});
   }else if(bottom>height){
    window.scrollBy({top:bottom-height,behavior:'instant'});
   }
  }
  function frameTable(){
-  cancelAnimationFrame(pendingFrame);
-  pendingFrame=requestAnimationFrame(()=>{
-   alignTable();
-   // The next paint includes the call toolbar and wrapped text on mobile.
-   pendingFrame=requestAnimationFrame(alignTable);
-  });
+  stopFitting?.();
+  // The call controls and wrapped text can settle after the first paint.
+  // Observe only during entry, and yield immediately to user navigation.
+  const observer=window.ResizeObserver?new ResizeObserver(alignTable):null;
+  const events=['pointerdown','touchstart','wheel','keydown'];
+  const stop=()=>{
+   observer?.disconnect();
+   clearTimeout(deadline);
+   cancelAnimationFrame(pendingFrame);
+   for(const name of events)window.removeEventListener(name,stop,true);
+   stopFitting=null;
+  };
+  stopFitting=stop;
+  const deadline=setTimeout(stop,650);
+  for(const name of events)window.addEventListener(name,stop,{capture:true,passive:true});
+  observer?.observe(document.querySelector('main'));
+  observer?.observe($('casinoSurface'));
+  pendingFrame=requestAnimationFrame(alignTable);
  }
  info.onclick=()=>{
   showNumbers(numbers.hidden);
@@ -325,6 +337,7 @@
    write(peer,words()[away?7:8].replace('{n}',()=>name(state,1-state.seat)));
  });
  document.addEventListener('bisca:return-home',()=>{
+  stopFitting?.();
   document.body.classList.remove('playingTable');
   clearPeer();setBoard(false);shortcuts.hidden=true;
  });

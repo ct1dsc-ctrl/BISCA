@@ -557,6 +557,13 @@ header:not(:has(#callShortcuts:not([hidden]) #callAudio:not([hidden]))) #relayCh
 #tableBar:has(#tableNumbers[hidden]){display:none}
 /* Don't let the previous screen's scroll anchor hide the score on entry. */
 html:has(body.playingTable){overflow-anchor:none}
+/* A fractional duration on every element also animates layout changes.
+   Apply compact spacing immediately, including when motion is reduced. */
+body.playingTable.bisca-no-motion main,
+body.playingTable.bisca-no-motion main *{transition-duration:0s!important}
+@media(prefers-reduced-motion:reduce){
+ body.playingTable main,body.playingTable main *{transition-duration:0s!important}
+}
 body.playingTable main{
  display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.45rem;
  padding-block:.4rem
@@ -604,8 +611,8 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
 @media(max-width:760px){
  body.playingTable main{padding:.3rem}
  body.playingTable main>header{padding:.35rem .6rem;border-bottom-width:3px}
- body.playingTable main>header h1{font-size:1.05rem}
- body.playingTable main>header .creator-credit{margin-top:.1rem;font-size:.84rem;line-height:1.2}
+ body.playingTable:has(#gameEntry:not([hidden])) main>header h1{font-size:1.05rem}
+ body.playingTable:has(#gameEntry:not([hidden])) main>header .creator-credit{margin-top:.1rem;font-size:.84rem;line-height:1.2}
  body.playingTable header #relayChoice:not([hidden]){
   font-size:.875rem;line-height:1.2;padding:.25rem 0 0;margin-top:.25rem
  }
