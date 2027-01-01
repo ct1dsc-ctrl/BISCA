@@ -1,0 +1,49 @@
+name: Bisca - baralhar entre jogos e aviso de chamada
+on:
+  push:
+    branches: [validar-baralhar-2027-01-01]
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: 'Mesa - Chromium', engine: chromium, test: deals}
+          - {job: 'Mesa - WebKit', engine: webkit, test: deals}
+          - {job: 'Video 70s - Android simulado, dois lugares', engine: chromium, test: video}
+          - {job: 'Voz e falha real da via simulada', engine: 'chromium webkit', test: voice}
+          - {job: 'Cinco jogos e acessibilidade', engine: chromium, test: hands}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node test_preferences.js && node test_samsung_audio.js && node test_audio_routes.js
+      - run: npm install --no-package-lock --no-save playwright
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Testes locais com jogos e meios simulados
+        env:
+          ENGINE: ${{ matrix.engine }}
+          TEST: ${{ matrix.test }}
+        run: |
+          python server.py >/tmp/bisca-check.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          case "$TEST" in
+            deals)
+              node -e "const pw=require('playwright'); (async()=>{const browser=await pw[process.env.ENGINE].launch();try{await require('./test_next_deal.js')(browser); await require('./test_visible_piles.js')(browser)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)})"
+              ;;
+            video) LONG_NOTICE=1 VIDEO_ONLY=1 TWO_ANDROID=1 ANDROID_CHROME=1 node test_call_relay.js ;;
+            voice) VOICE_ONLY=1 WEBKIT=1 node test_call_relay.js ;;
+            hands) node test_hand_result.js ;;
+          esac
