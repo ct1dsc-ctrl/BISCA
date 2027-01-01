@@ -12,7 +12,6 @@ SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
 TRICK_DELAY = 4.0
-NEXT_HAND_DELAY = 10.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -259,7 +258,7 @@ def start(room):
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
     room.update(history=[],practice=[],last_draw=[None,None],hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
-        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
+        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
 def new_room(difficulty=None,player=None,match_mode="points"):
     if match_mode not in ("points","five","best3","best5","best7"): raise ValueError("Formato de partida inválido.")
@@ -330,8 +329,8 @@ def pause_action(room,seat,choice):
         raise ValueError('O pedido já não está ativo.')
     now=time.monotonic()
     if room['paused']:
-        for k in ('trick_deadline','next_deadline'):
-            if room.get(k) is not None: room[k]+=now-room['pause_start']
+        if room.get('trick_deadline') is not None:
+            room['trick_deadline']+=now-room['pause_start']
     else: room['pause_start']=now
     room.update(paused=not room['paused'],proposal=None,event=room['event']+1)
 
@@ -368,28 +367,29 @@ def collect_due(room,now=None):
             room['previous_hand']['practice']=room.pop('practice')
         if ended: room['proposal']=None
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
-        room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
-def advance_next_hand(room,now=None):
-    if room.get('paused'): return
-    if now is None: now=time.monotonic()
-    if room['phase']=='hand_end' and room.get('next_deadline') is not None and now>=room['next_deadline']:
+def next_hand(room,seat,request=None):
+    # A second tap or a delayed command must never start another hand or
+    # accept a rematch. The caller receives the current snapshot instead.
+    if request is not None and 'hand_no' in request:
+        if (room['phase']!='hand_end' or request['hand_no']!=room['hand_no']
+                or request.get('match_id')!=room.get('match_id')):
+            return
+    if room['phase']=='hand_end':
+        if room.get('paused'): return
+        room['proposal']=None
         start(room)
-
-def next_hand(room,seat):
-    if room['phase']=='hand_end': return
-    if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
+        return
+    if room['phase']!='match_end': raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
     room['rematch_note']=None
     room['ack'][seat]=True; room['event']+=1
     if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
-        if room['phase']=='match_end':
-            room.update(score=[0,0],hand_no=0)
-            begin_dice(room)
-        else: start(room)
+        room.update(score=[0,0],hand_no=0)
+        begin_dice(room)
 
 def rematch(room,seat,data):
     if (room['phase']!='match_end' or data.get('match_id')!=room['match_id']
@@ -703,12 +703,11 @@ class Handler(BaseHTTPRequestHandler):
                             self.send(200,result); return
                         try:
                             collect_due(room)
-                            advance_next_hand(room)
                             advance_bot(room)
                             if action=='pause': pause_action(room,seat,data.get('choice'))
                             elif action=='play': play(room,seat,data.get('card'))
                             elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
-                            elif action=='next': next_hand(room,seat)
+                            elif action=='next': next_hand(room,seat,data)
                             elif action=='rematch': rematch(room,seat,data)
                             elif action=='roll': roll_dice(room,seat)
                             elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))

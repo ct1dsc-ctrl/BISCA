@@ -1,7 +1,7 @@
-name: Bisca experimental regression
+name: Bisca - foco e resultado entre jogos
 on:
   push:
-    branches: [melhorias-2026-12-21]
+    branches: [validar-fim-jogo-2027-01-01]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,11 +60,10 @@ jobs:
                           assert len(seen) == 40
                       assert room['result']['gained']==[s.award(n) for n in room['captured']]
                       if room['phase']=='match_end': break
-                      deadline = room['next_deadline']
-                      assert s.NEXT_HAND_DELAY == 10
-                      s.advance_next_hand(room,deadline-0.01)
+                      assert 'next_deadline' not in room
+                      s.advance_bot(room)
                       assert room['phase']=='hand_end'
-                      s.advance_next_hand(room,deadline)
+                      s.next_hand(room,0)
                       assert room['phase']=='play' and room['hand_no']==hand+2
                       assert room['turn']==1-lead
                   else: raise AssertionError('Match did not finish')
@@ -78,6 +77,7 @@ jobs:
       - run: node test_preferences.js
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
+      - run: node test_hand_result.js
       - run: |
           python server.py > /tmp/bisca-server.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT

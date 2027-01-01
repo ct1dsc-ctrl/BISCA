@@ -13,7 +13,7 @@ A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas 
 
 ## Jogar contra o computador
 
-Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O Especialista usa simulações Monte Carlo de distribuições hipotéticas, limitadas em tempo, e procura resolver os finais sem monte por minimax a partir das cartas já observadas. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
+Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O Especialista usa simulações Monte Carlo de distribuições hipotéticas, limitadas em tempo, e procura resolver os finais sem monte por minimax a partir das cartas já observadas. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga automaticamente. Tu decides quando começar a mão seguinte. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
 
 ## Regras definidas
 
@@ -26,6 +26,10 @@ Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o comput
 - Empate 60–60: nenhum ponto de jogo. 61–90: 1; 91–119: 2; 120: 4. Ganha quem atingir pelo menos 5 pontos.
 
 ## Acessibilidade e voz
+
+No fim de cada jogo, o resultado e a pontuação da partida ficam disponíveis, sem contagem decrescente. O foco passa para **Iniciar novo jogo** e o botão tem o resultado como descrição acessível. Para reler os pontos, volta ao texto anterior ao botão ou escolhe **Ouvir pontuação**.
+
+Basta um dos jogadores ativar **Iniciar novo jogo** para ambos continuarem. Contra o computador, decides quando avançar. Podes também dizer «Iniciar novo jogo» se o reconhecimento de voz estiver disponível e ativo. Durante uma chamada, usa o botão. No fim da partida mantém-se a desforra por acordo dos dois jogadores.
 
 Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogadas e mudanças de turno. A voz adicional é opcional e independente em cada navegador. O botão «Dar comando de voz» usa o reconhecimento disponibilizado pelo navegador. Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «monte», «vez». Uma jogada por voz precisa de confirmação. O reconhecimento depende do suporte do navegador, das permissões de microfone e pode usar um serviço do próprio navegador. Recomenda-se Chrome com HTTPS; quando indisponível, os botões e o TalkBack permanecem utilizáveis.
 
