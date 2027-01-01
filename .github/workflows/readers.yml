@@ -15,6 +15,7 @@ jobs:
       matrix:
         include:
           - {os: windows-2025, reader: nvda, browser: chromium}
+          - {os: macos-15-intel, reader: voiceOver, browser: webkit}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +41,7 @@ jobs:
         shell: bash
       - run: node a11y/journey.cjs
         env:
+          PREVIEW_CONFIRM: "1"
           READER: ${{ matrix.reader }}
           BROWSER: ${{ matrix.browser }}
           PYTHONUTF8: '1'
