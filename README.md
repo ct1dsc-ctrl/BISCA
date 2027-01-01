@@ -27,6 +27,8 @@ Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o comput
 
 ## Acessibilidade e voz
 
+Quando a segunda carta ganha a vaza, a mesa dá um pequeno toque de 150 milissegundos ao aterrar a carta. Cada jogador controla o movimento, o som e a vibração nas suas preferências. Reduzir animações elimina o movimento. O perfil sonoro Essencial mantém o som habitual da carta. Nos dispositivos com vibração, o vencedor continua a distinguir as três pulsações.
+
 No fim de cada jogo, o resultado e a pontuação da partida ficam disponíveis, sem contagem decrescente. O foco passa para **Iniciar novo jogo** e o botão tem o resultado como descrição acessível. Para reler os pontos, volta ao texto anterior ao botão ou escolhe **Ouvir pontuação**.
 
 Basta um dos jogadores ativar **Iniciar novo jogo** para ambos continuarem. Contra o computador, decides quando avançar. Podes também dizer «Iniciar novo jogo» se o reconhecimento de voz estiver disponível e ativo. Durante uma chamada, usa o botão. No fim da partida mantém-se a desforra por acordo dos dois jogadores.

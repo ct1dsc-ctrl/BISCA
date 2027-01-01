@@ -327,7 +327,13 @@ function updateHandReading(s){
  sync('handTrump',$('trump').textContent);
 }
 function render(previous){
- const s=state; document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s}})); $('lobby').hidden=true;$('game').hidden=false;const roomText=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;if($('roomCode').textContent!==roomText)$('roomCode').textContent=roomText;$('share').hidden=s.phase!=='waiting'||!!s.difficulty;
+ const s=state;
+ const sameTable=previous&&previous.id===s.id&&previous.match_id===s.match_id&&previous.hand_no===s.hand_no;
+ // The server's play order, not the visual order, determines the reply.
+ const winningReply=sameTable&&s.phase==='trick'&&s.table.length===2&&s.table[1].seat===s.trick_winner&&
+  !previous.table?.some(p=>p.card===s.table[1].card) ? s.table[1] : null;
+ document.dispatchEvent(new CustomEvent('bisca:state',{detail:{previous,current:s,winningReply}}));
+ $('lobby').hidden=true;$('game').hidden=false;const roomText=s.difficulty?tr('Adversário virtual — nível ')+tr(difficultyNames[s.difficulty]):tr('Código da mesa: ')+s.id;if($('roomCode').textContent!==roomText)$('roomCode').textContent=roomText;$('share').hidden=s.phase!=='waiting'||!!s.difficulty;
  $('waiting').hidden=s.phase!=='waiting';$('board').hidden=s.phase==='waiting';
  const dicePanel=$('dicePanel')||(()=>{const p=document.createElement('section');p.id='dicePanel';const h=document.createElement('h2');h.textContent=tr('Sorteio inicial');const status=document.createElement('p');status.id='diceStatus';const b=document.createElement('button');b.id='rollDice';b.type='button';b.textContent=tr('Lançar dado');b.onclick=()=>api('roll');const faces=document.createElement('div');faces.id='diceFaces';faces.setAttribute('aria-hidden','true');for(let i=0;i<2;i++){const f=document.createElement('span');f.className='dice-face';faces.append(f);}p.append(h,faces,status,b);$('board').before(p);return p;})();
  if(s.phase==='dice'){
@@ -374,7 +380,6 @@ function render(previous){
  const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';if($('turn').textContent!==turn)$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
  const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
- const sameTable=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
  renderCasino(s,previous);
  const sig=JSON.stringify([s.table,s.trick_winner,s.trump,s.profiles.map(p=>p?.name),gameLanguage()]);if(sig!==tableSignature){
   tableSignature=sig;
@@ -384,18 +389,35 @@ function render(previous){
    if((sameTable||previous?.phase==='dice')&&!previous?.table?.some(p=>p.card===t.card))incoming.push({d,t});
    const l=document.createElement('span');l.textContent=t.seat!==s.seat&&s.difficulty?tr('Adversário virtual'):s.profiles?.[t.seat]?.name||tr(t.seat===s.seat?'Tu':'Adversário');d.append(l,cardNode(t.card,false,false));return d;
   }));
+  let replyFlight=null;
   if(!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    for(const {d,t} of incoming){
     const from=t.seat===s.seat?flightOrigins.get(t.card):opponentOrigin;
     const target=d.getBoundingClientRect();
     const dx=from?from.left+from.width/2-target.left-target.width/2:0;
     const dy=from?from.top+from.height/2-target.top-target.height/2:(t.seat===s.seat?100:-100);
-    if(d.animate)d.animate([
-     {translate:dx+'px '+dy+'px',scale:'.84',rotate:t.seat===s.seat?'9deg':'-9deg',opacity:.8},
-     {translate:'0px 0px',scale:'1',rotate:'0deg',opacity:1}
-    ],{duration:900,easing:'cubic-bezier(.15,.7,.25,1)',fill:'none'});
-    else d.classList.add('entering');
+    if(d.animate){
+     const flight=d.animate([
+      {translate:dx+'px '+dy+'px',scale:'.84',rotate:t.seat===s.seat?'9deg':'-9deg',opacity:.8},
+      {translate:'0px 0px',scale:'1',rotate:'0deg',opacity:1}
+     ],{duration:900,easing:'cubic-bezier(.15,.7,.25,1)',fill:'none'});
+     if(t===winningReply)replyFlight=flight;
+    }else{
+     d.classList.add('entering');
+     if(t===winningReply)replyFlight=d;
+    }
    }
+  }
+  if(winningReply&&!s.paused&&!document.hidden){
+   const version=sessionVersion;
+   const land=()=>{
+    if(version!==sessionVersion||document.hidden||state?.phase!=='trick'||state.paused||
+       state.match_id!==s.match_id||state.event!==s.event)return;
+    document.dispatchEvent(new CustomEvent('bisca:winning-reply',{detail:{won:s.seat===winningReply.seat}}));
+   };
+   if(!replyFlight)land(); // Motion disabled: keep sound and touch independent.
+   else if(replyFlight instanceof Element)replyFlight.addEventListener('animationend',land,{once:true});
+   else replyFlight.addEventListener('finish',land,{once:true});
   }
  }
  const hs=JSON.stringify([s.hand,s.legal,s.trump]);if(hs!==handSignature){handSignature=hs;const focused=document.activeElement?.dataset?.card;const old=[...$('hand').children];const index=old.findIndex(e=>e.dataset.card===focused);const existing=new Map(old.map(e=>[e.dataset.card,e]));for(const c of s.hand){let el=existing.get(c);if(!el)el=cardNode(c,true,s.legal.includes(c));el.classList.toggle('isTrump',c.split(':')[0]===s.trump);const allowed=s.legal.includes(c);const disabled=String(!allowed),description=label(c)+(allowed?'':tr(', indisponível para jogar agora'));if(el.getAttribute('aria-disabled')!==disabled)el.setAttribute('aria-disabled',disabled);if(el.getAttribute('aria-label')!==description)el.setAttribute('aria-label',description);const position=s.hand.indexOf(c),current=$('hand').children[position];if(current!==el)$('hand').insertBefore(el,current||null);existing.delete(c)}for(const e of existing.values())e.remove();if(focused){const target=[...$('hand').children].find(e=>e.dataset.card===focused)||$('hand').children[Math.min(index,$('hand').children.length-1)];if(target&&target!==document.activeElement)target.focus({preventScroll:true})}}
