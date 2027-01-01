@@ -103,6 +103,50 @@ function ready(play){
  const started=Date.now();
  a.resume().then(()=>{if(enabled&&a.state==='running'&&Date.now()-started<1200)play();}).catch(()=>{});
 }
+// Two short paper sounds use the existing effects channel. Never wait for
+// decoding in the game loop, or start a late effect over a different turn.
+const paperBuffers=new Map();
+let paperSource=null,paperVersion=0;
+function paperBuffer(a,name){
+ if(!paperBuffers.has(name)){
+  const decoded=fetch('/'+name+'.mp3').then(r=>{
+   if(!r.ok)throw Error('Missing card sound');
+   return r.arrayBuffer();
+  }).then(data=>a.decodeAudioData(data)).catch(()=>{paperBuffers.delete(name);return null});
+  paperBuffers.set(name,decoded);
+ }
+ return paperBuffers.get(name);
+}
+function stopPaper(){
+ paperVersion++;
+ if(paperSource){try{paperSource.stop()}catch{}paperSource=null;}
+}
+function warmPaper(){
+ if(soundProfile==='essential'||!enabled)return;
+ const a=audio();
+ if(a?.decodeAudioData)for(const name of ['riffle','gather'])paperBuffer(a,name);
+}
+document.addEventListener('bisca:table-entry',warmPaper);
+document.addEventListener('pointerdown',warmPaper,{once:true});
+document.addEventListener('bisca:paper',e=>{
+ stopPaper();
+ const name=e.detail;
+ if(!['riffle','gather'].includes(name)||soundProfile==='essential'||document.hidden)return;
+ const a=audio();if(!a?.decodeAudioData)return;
+ const version=paperVersion,deadline=performance.now()+360;
+ paperBuffer(a,name).then(buffer=>{
+  if(!buffer||version!==paperVersion||performance.now()>deadline||document.hidden||
+     !enabled||!effectVolume()||soundProfile==='essential'||a.state!=='running')return;
+  const src=a.createBufferSource(),gain=a.createGain();
+  src.buffer=buffer;
+  gain.gain.value=effectVolume()*($('audio').checked ? .28 : .49);
+  src.connect(gain);gain.connect(a.destination);
+  src.onended=()=>{if(paperSource===src)paperSource=null;src.disconnect();gain.disconnect()};
+  paperSource=src;src.start();
+ }).catch(()=>{});
+});
+for(const control of [checkbox,profileSelect])control.addEventListener('change',stopPaper);
+$('effectsVolume').addEventListener('input',stopPaper);
 function noiseImpact(start,duration,frequency,volume,kind='bandpass'){
  const a=audio();if(!a||a.state!=='running')return;
  const buffer=a.createBuffer(1,Math.ceil(a.sampleRate*duration),a.sampleRate),data=buffer.getChannelData(0);
