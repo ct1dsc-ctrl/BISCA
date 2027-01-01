@@ -253,6 +253,13 @@
  document.addEventListener('bisca:state',e=>update(e.detail.current,e.detail.previous));
  document.addEventListener('bisca:return-home',reset);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)settle()});
- byId('reduceMotion')?.addEventListener('change',()=>{if(reduced())settle()});
- motion.addEventListener?.('change',()=>{if(reduced())settle()});
+ // Reduced motion must not cancel scheduled audible shuffle or collection.
+ function settleMotion(){
+  if(!reduced())return;
+  for(const group of fragments)group.remove();
+  fragments.clear();
+  if(lastState){const counts=countsFor(lastState);seats(lastState).forEach((p,i)=>pile(p,lastState.result?0:counts[i]));}
+ }
+ byId('reduceMotion')?.addEventListener('change',settleMotion);
+ motion.addEventListener?.('change',settleMotion);
 })();
