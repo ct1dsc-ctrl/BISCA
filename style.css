@@ -555,6 +555,8 @@ header:not(:has(#callShortcuts:not([hidden]) #callAudio:not([hidden]))) #relayCh
 }
 #toggleTableInfo[aria-expanded=false] .chevron{transform:translateY(22px) scaleY(-1)}
 #tableBar:has(#tableNumbers[hidden]){display:none}
+/* Don't let the previous screen's scroll anchor hide the score on entry. */
+html:has(body.playingTable){overflow-anchor:none}
 body.playingTable main{
  display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.45rem;
  padding-block:.4rem
@@ -652,4 +654,41 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
 @media(max-width:319px){
  .playingTable #casinoPlay{grid-template-columns:minmax(0,1fr)}
  .playingTable #casinoStock{width:90px}
+}
+/* Short landscape phones: keep the opponent, trick and player side by
+   side above a single row of nine cards. Keep reading order in the DOM. */
+@media(min-width:560px) and (max-height:520px) and (orientation:landscape){
+ body.playingTable main{padding:.3rem}
+ .playingTable #tableBar{padding:.2rem .55rem}
+ .playingTable #tableNumbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;font-size:.875rem}
+ .playingTable #tableNumbers :is(#score,#trump){line-height:1.2}
+ .playingTable #game #board{padding:.2rem;margin-block-start:.2rem;text-align:center}
+ .playingTable #game #board>:not(#stock,#turn){text-align:initial}
+ .playingTable #game :is(#stock,#turn){display:inline-block;font-size:.85rem;vertical-align:middle;margin:0 .2rem .2rem}
+ .playingTable #game #turn{padding:.08rem .25rem;min-height:0}
+ body.playingTable #casinoSurface{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,2fr) minmax(0,1fr);
+  grid-template-areas:"other trick player" "other trick title" "cards cards cards";
+  padding:.3rem .45rem;border-width:5px;column-gap:.35rem
+ }
+ .playingTable #casinoOpponent{grid-area:other;flex-direction:column;gap:.45rem}
+ .playingTable :is(.casino-seat,#casinoPlayer){padding:.1rem .35rem;gap:.3rem;max-width:100%}
+ .playingTable #casinoOpponentCards{gap:2px;max-width:100%}
+ .playingTable #casinoOpponentCards>*{width:16px;height:24px}
+ .playingTable #casinoPlay{grid-area:trick;grid-template-columns:74px minmax(0,1fr);margin:0;min-height:120px;gap:.35rem}
+ .playingTable #casinoStock{height:110px}
+ .playingTable #casinoExposed{transform:translate(-7px,8px) rotate(-19deg)}
+ .playingTable #casinoDeck{width:39px;height:61px}
+ .playingTable #table{gap:.5rem;padding:0}
+ .playingTable #table .tablecard[data-seat]{gap:.25rem}
+ .playingTable #table .tablecard>span{font-size:.8rem;padding:.1rem .2rem}
+ .playingTable #casinoPlayer{grid-area:player;align-self:end;justify-self:center}
+ .playingTable #handTitle{grid-area:title;align-self:start;font-size:1rem;text-align:center}
+ .playingTable #casinoSurface>div:last-child{grid-area:cards}
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #casinoExposed .card{width:43px}
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #table .card{width:min(100%,clamp(54px,16dvh,74px));max-width:none}
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand{--space:8px;max-width:100%;padding:.55rem 0 .25rem}
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card{
+  width:clamp(48px,calc((100% - 8 * var(--space) - 1px) / 9),80px);max-width:clamp(48px,15dvh,80px)
+ }
 }

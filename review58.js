@@ -184,22 +184,24 @@
   info.setAttribute('aria-label',action);
   info.title=action;
  }
- // On a short screen the heading may need to scroll above the play area.
- // Align just once on entry or an explicit action, never on a poll or a play.
+ // Measure after the previous focused button and the dice panel have left
+ // the layout. Use page coordinates so a scrolled lobby cannot offset play.
+ let pendingFrame;
+ function alignTable(){
+  if(!document.body.classList.contains('playingTable')||bar.hidden||numbers.hidden||
+     !$('settingsMenu').hidden||!$('leavePanel').hidden||$('error').textContent||
+     document.querySelector('dialog[open], #incomingCall:not([hidden])'))return;
+  const view=window.visualViewport;
+  if(view&&view.scale>1.01)return;
+  const height=Math.min(innerHeight,view?.height||innerHeight);
+  const top=bar.getBoundingClientRect().top+window.scrollY;
+  const bottom=$('casinoSurface').getBoundingClientRect().bottom+window.scrollY+10;
+  // Only scroll as far as the score. Large print remains scrollable.
+  window.scrollTo({top:Math.max(0,Math.min(top,bottom-height)),behavior:'instant'});
+ }
  function frameTable(){
-  requestAnimationFrame(()=>{
-   if(!document.body.classList.contains('playingTable')||bar.hidden||
-      !$('settingsMenu').hidden||!$('leavePanel').hidden||$('error').textContent||
-      document.querySelector('dialog[open], #incomingCall:not([hidden])'))return;
-   const top=bar.getBoundingClientRect().top;
-   const bottom=$('casinoSurface').getBoundingClientRect().bottom+10;
-   const height=window.visualViewport?.height||innerHeight;
-   if(window.visualViewport&&Math.abs(window.visualViewport.scale-1)>.01)return;
-   // Keep the entire scoreboard above the playing surface. With large print
-   // or zoom, retain normal page scrolling instead of shrinking the cards.
-   const delta=top<0?top:Math.min(top,Math.max(0,bottom-height));
-   if(delta)window.scrollBy({top:delta,behavior:'instant'});
-  });
+  cancelAnimationFrame(pendingFrame);
+  pendingFrame=requestAnimationFrame(()=>{pendingFrame=requestAnimationFrame(alignTable)});
  }
  info.onclick=()=>{
   showNumbers(numbers.hidden);

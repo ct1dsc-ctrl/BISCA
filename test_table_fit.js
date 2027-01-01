@@ -17,12 +17,15 @@ print(json.dumps(frames))
 `],{encoding:'utf8'}));
 
 module.exports=async function testTableFit(browser){
- const sizes=[[320,568],[360,640],[390,740],[412,780],[430,820],[768,920],[1363,936]];
+ const sizes=[[320,568],[360,640],[390,740],[412,780],[430,820],[640,360],[844,390],[768,920],[1363,936]];
+ const failures=[];
  for(const frame of frames){
   const page=await browser.newPage({isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const faults=[];
   page.on('pageerror',e=>faults.push(e.message));
-  const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
+  const settled=()=>page.evaluate(async()=>{
+   for(let i=0;i<3;i++)await new Promise(r=>requestAnimationFrame(r));
+  });
   try{
    for(const [width,height] of sizes){
     const tag=(frame.difficulty?'bot':'duo')+' '+width+'x'+height;
@@ -40,35 +43,39 @@ module.exports=async function testTableFit(browser){
       return !r.width||r.left< -1||r.right>innerWidth+1||r.top< -1||r.bottom>innerHeight+1;
      });
      return {bad:bad.map(el=>el.id||el.tagName),top:Math.round(box($('tableBar')).top),
+      viewport:[innerWidth,innerHeight,visualViewport.height,visualViewport.scale],scrollY,
       bottom:Math.round(box($('casinoSurface')).bottom),cards:cards.length,
       rows:sizes.map(y=>cards.filter(c=>Math.round(c.top)===y).length),
       width:Math.min(...cards.map(r=>Math.round(r.width))),overflow:document.documentElement.scrollWidth-innerWidth,
       adjacent:Array.from($('hand').parentElement.children).slice(0,4).map(n=>n.id)};
     });
     console.log('Table fit',tag,JSON.stringify(result));
-    assert.deepEqual(result.bad,[],tag);
-    assert.ok(result.top>=-1&&result.bottom<=height+1&&result.overflow<=1,tag);
-    assert.equal(result.cards,9);
-    assert.deepEqual(result.rows,width<=430?[5,4]:[9],tag);
-    assert.ok(result.width>=48,tag);
-    assert.deepEqual(result.adjacent,['handTrump','handOpponent','handTurn','hand']);
-    const info=page.getByRole('button',{name:'Ocultar pontuação e trunfo'});
-    await info.focus();
-    await page.keyboard.press('Enter');
-    const show=page.getByRole('button',{name:'Mostrar pontuação e trunfo'});
-    assert.equal(await show.getAttribute('aria-expanded'),'false');
-    assert.ok(await page.locator('#tableNumbers').isHidden());
-    assert.ok(await page.evaluate(()=>document.activeElement===$('toggleTableInfo')&&
-     $('handTurn').textContent===$('turn').textContent&&$('handOpponent').textContent&&
-     $('handTrump').textContent===$('trump').textContent));
-    await show.click();
-    await settled();
-    assert.equal(await info.getAttribute('aria-expanded'),'true');
-    assert.ok(await page.locator('#tableNumbers').isVisible());
-    assert.ok(await page.evaluate(()=>$('tableBar').getBoundingClientRect().top>=-1&&
-     $('casinoSurface').getBoundingClientRect().bottom<=innerHeight+1),tag);
+    try{
+     assert.deepEqual(result.bad,[],tag);
+     assert.ok(result.top>=-1&&result.bottom<=height+1&&result.overflow<=1,tag);
+     assert.equal(result.cards,9);
+     assert.deepEqual(result.rows,width<=430?[5,4]:[9],tag);
+     assert.ok(result.width>=48,tag);
+     assert.deepEqual(result.adjacent,['handTrump','handOpponent','handTurn','hand']);
+     const info=page.getByRole('button',{name:'Ocultar pontuação e trunfo'});
+     await info.focus();
+     await page.keyboard.press('Enter');
+     const show=page.getByRole('button',{name:'Mostrar pontuação e trunfo'});
+     assert.equal(await show.getAttribute('aria-expanded'),'false');
+     assert.ok(await page.locator('#tableNumbers').isHidden());
+     assert.ok(await page.evaluate(()=>document.activeElement===$('toggleTableInfo')&&
+      $('handTurn').textContent===$('turn').textContent&&$('handOpponent').textContent&&
+      $('handTrump').textContent===$('trump').textContent));
+     await show.click();
+     await settled();
+     assert.equal(await info.getAttribute('aria-expanded'),'true');
+     assert.ok(await page.locator('#tableNumbers').isVisible());
+     assert.ok(await page.evaluate(()=>$('tableBar').getBoundingClientRect().top>=-1&&
+      $('casinoSurface').getBoundingClientRect().bottom<=innerHeight+1),tag);
+    }catch(error){failures.push(tag+' '+error.message)}
    }
    assert.deepEqual(faults,[]);
   }finally{await page.close()}
  }
+ assert.deepEqual(failures,[]);
 };
