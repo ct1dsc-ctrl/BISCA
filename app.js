@@ -331,7 +331,53 @@ function updateHandReading(s){
  sync('handOpponent',lastOpponentCard?lastOpponentLine.textContent:'');
  sync('handTrump',$('trump').textContent);
 }
+// Between hands keep the dealt cards out of the DOM, speech and voice commands
+// until the shuffle finishes. Polling continues, including a fast first lead.
+let pendingDeal=null;
+function cancelDeal(){
+ if(pendingDeal)clearTimeout(pendingDeal.timer);
+ pendingDeal=null;
+}
+document.addEventListener('bisca:return-home',cancelDeal);
+function waitForShuffle(previous){
+ const next=state;
+ const opening=next.phase==='play'&&!next.paused&&!next.last_trick&&!document.hidden;
+ if(pendingDeal){
+  const {waiting,latest}=pendingDeal;
+  if(opening&&previous===waiting&&next.id===latest.id&&next.seat===latest.seat&&
+     next.match_id===latest.match_id&&next.hand_no===latest.hand_no){
+   pendingDeal.latest=next;
+   state=waiting;
+   return true;
+  }
+  // A pause, a reload or a change of table takes precedence.
+  cancelDeal();
+  return false;
+ }
+ const duration=2000;
+ if(!opening||previous?.phase!=='hand_end'||previous.id!==next.id||previous.seat!==next.seat||
+    previous.match_id!==next.match_id||next.hand_no!==previous.hand_no+1||
+    !window.biscaShuffleDeal?.(duration))return false;
+ // The completed hand has no playable cards. Retire its result and start
+ // button now, and keep the normal new-turn announcement and focus for later.
+ const waiting={...previous,phase:'shuffling',result:null};
+ state=waiting;
+ const job=pendingDeal={waiting,latest:next};
+ job.timer=setTimeout(()=>{
+  if(pendingDeal!==job||state!==waiting)return;
+  pendingDeal=null;
+  state=job.latest;
+  render(waiting);
+ },duration);
+ $('startNextHand').hidden=true;
+ $('result').textContent='';
+ $('trump').textContent='';
+ $('stock').textContent='';
+ if($('perfectHand'))$('perfectHand').hidden=true;
+ return true;
+}
 function render(previous){
+ if(waitForShuffle(previous))return;
  const s=state;
  const sameTable=previous&&previous.id===s.id&&previous.match_id===s.match_id&&previous.hand_no===s.hand_no;
  // The server's play order, not the visual order, determines the reply.

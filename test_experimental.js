@@ -6,6 +6,7 @@ const {chromium}=require('playwright');
  try{
   await require('./test_table_fit.js')(browser);
   await require('./test_visible_piles.js')(browser);
+  await require('./test_next_deal.js')(browser);
   await require('./test_felt.js')(browser);
   await require('./test_table_entry.js')(browser);
   await require('./test_reply_impact.js')(browser);

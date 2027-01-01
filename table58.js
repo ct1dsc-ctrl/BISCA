@@ -112,13 +112,13 @@
   pile(centrePack,0);
   paper('stop');
  }
- function shuffle(){
-  // The initial dice stay unobstructed. Later deals use the centre of the
-  // felt, or the stock if a player has already led.
+ function shuffle(duration=1520,centreOnly=false){
+  // Keep the original card movement in sync with the sound. On later
+  // deals the squared pack stays in the centre until the cards appear.
   paper('riffle');
   if(!moving())return;
   const dice=byId('diceResultVisual');
-  const host=dice&&!dice.hidden?dice:lastState.table?.length?byId('casinoStock'):felt;
+  const host=centreOnly?felt:dice&&!dice.hidden?dice:lastState.table?.length?byId('casinoStock'):felt;
   const stage=layer(host,'riffle');
   for(let i=0;i<40;i++){
    const card=back(),side=i%2?1:-1,row=Math.floor(i/2),offset=.15+i*.0094;
@@ -139,9 +139,21 @@
     {offset:1,transform:pose(0,-i*.2,0,0,11)}
    ],{duration:1520,fill:'both'});
   }
-  stage.animate([{opacity:0},{opacity:1,offset:.06},{opacity:1,offset:.92},{opacity:0}],{duration:1520,fill:'both'});
-  later(1530,()=>discard(stage));
+  stage.animate([{opacity:0},{opacity:1,offset:.06},{opacity:1,offset:.92},{opacity:0}],{duration,fill:'both'});
+  later(duration+10,()=>discard(stage));
  }
+ // Only delay a visible shuffle. With reduced motion the existing sound,
+ // immediate controls and screen-reader timing are unchanged.
+ window.biscaShuffleDeal=duration=>{
+  if(!moving())return false;
+  clear();
+  for(const place of [mine,other]){
+   pile(place,0);
+   fillGlass(place,20);
+  }
+  shuffle(duration,true);
+  return true;
+ };
  function centre(node,base){
   const r=node.getBoundingClientRect();
   return {x:r.left+r.width/2-base.left,y:r.top+r.height/2-base.top,w:r.width};

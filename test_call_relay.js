@@ -110,6 +110,7 @@ const assert=require('node:assert/strict');
       const t=document.getElementById('callStatus').textContent;
       if(t==='A ligar a chamada…'||t==='A tentar ligar a chamada de novo…')window.dialNotices++;
       if(t.includes('automaticamente'))window.switched++;
+      if(t==='Chamada ligada por outra via.'&&document.getElementById('callStatus').getAttribute('aria-live')==='polite')window.connectedNotices++;
       console.log('test:',t);
      })
       .observe(document.getElementById('callStatus'),{childList:true});
@@ -141,7 +142,7 @@ const assert=require('node:assert/strict');
    const [caller,callee]=video!==!!process.env.REVERSE?[b,a]:[a,b];
    await both(p=>p.evaluate(()=>{
     window.sent=window.shown=window.played=window.cameras=window.captures=window.switched=0;
-    window.directAttempts=window.dialNotices=0;
+    window.directAttempts=window.dialNotices=window.connectedNotices=0;
    }));
    await caller.locator('#autoRelay').waitFor();
    await caller.locator('#autoRelay').setChecked(!manual||video);
@@ -180,6 +181,7 @@ const assert=require('node:assert/strict');
    assert.deepEqual(counts,manual?[[2,2],[2,2]]:[[1,1],[1,1]]);
    assert.deepEqual(await both(p=>p.evaluate(()=>switched)),manual?[0,0]:[1,1]);
    assert.deepEqual(await both(p=>p.evaluate(()=>[pc.connectionState,captures])),[['closed',1],['closed',1]]);
+   assert.deepEqual(await both(p=>p.evaluate(()=>connectedNotices)),[1,1]);
    if(!video){
     await a.waitForTimeout(900);
     assert.deepEqual(await both(p=>p.evaluate(()=>[shown,cameras])),[[0,0],[0,0]]);
@@ -189,6 +191,15 @@ const assert=require('node:assert/strict');
     await click(a,'callMic');
    }
    await both(p=>p.waitForFunction(()=>tone()&&played>=5));
+   await both(p=>p.waitForFunction(()=>$('callStatus').getAttribute('aria-live')==='off',null,{timeout:8500}));
+   if(video&&process.env.LONG_NOTICE)await a.waitForTimeout(65000);
+   for(const p of pages){
+    assert.equal(await p.locator('#callStatus').innerText(),'Chamada ligada por outra via.');
+    assert.equal(await p.locator('#callStatus').getAttribute('role'),null);
+    assert.equal(await p.evaluate(()=>connectedNotices),1);
+   }
+   await both(p=>p.waitForFunction(()=>tone()));
+   console.log('One live confirmation per seat, then readable passive text and two-way audio');
    if(video){
     if(pauseCamera){
      await b.waitForFunction(()=>shown>=6);
@@ -239,6 +250,8 @@ const assert=require('node:assert/strict');
     await a.evaluate(()=>{window.offline=true;});
     await both(p=>p.waitForFunction(()=>!$('retryConnection').hidden&&$('callStatus').textContent.includes('falhou')));
     await both(p=>p.getByRole('button',{name:'Tentar por outra via'}).waitFor());
+    assert.deepEqual(await both(p=>p.evaluate(()=>[$('callStatus').getAttribute('role'),$('callStatus').getAttribute('aria-live')])),
+     [['status','polite'],['status','polite']]);
     await a.evaluate(()=>{window.offline=false;});
     await both(p=>p.evaluate(()=>{window.played=0;}));
     await manualSwitch();
@@ -248,6 +261,8 @@ const assert=require('node:assert/strict');
    }
    await click(caller,'callEnd');
    await both(p=>p.waitForFunction(()=>!window.biscaCallActive&&!$('relayVideo')&&!$('localVideo').srcObject&&$('tryRelay').hidden));
+   assert.deepEqual(await both(p=>p.evaluate(()=>[$('callStatus').getAttribute('role'),$('callStatus').getAttribute('aria-live')])),
+    [['status','polite'],['status','polite']]);
    const last=await both(p=>p.evaluate(()=>sent));await a.waitForTimeout(900);
    assert.deepEqual(await both(p=>p.evaluate(()=>sent)),last);
    await both(p=>p.evaluate(()=>{for(const t of inputs){clearInterval(t.tick);t.ctx?.close();}inputs=[];}));
