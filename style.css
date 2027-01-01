@@ -66,12 +66,12 @@ button{touch-action:manipulation}
 /* A brief vertical impulse on the felt only. Keep the controls and score steady. */
 @keyframes bisca-reply-impact{
  0%,100%{transform:translateY(0)}
- 18%{transform:translateY(2.5px)}
- 46%{transform:translateY(-1.25px)}
- 73%{transform:translateY(.5px)}
+ 18%{transform:translateY(4px)}
+ 46%{transform:translateY(-2px)}
+ 73%{transform:translateY(.85px)}
 }
 @media(prefers-reduced-motion:no-preference){
- body:not(.bisca-no-motion) #casinoSurface.reply-impact{animation:bisca-reply-impact 150ms ease-out}
+ body:not(.bisca-no-motion) #casinoSurface.reply-impact{animation:bisca-reply-impact 180ms ease-out}
 }
 #casinoOpponent,#casinoPlayer{display:flex;flex-direction:column;align-items:center;gap:.45rem}
 .casino-seat,#casinoPlayer{width:max-content;max-width:100%;margin:auto;border-radius:2rem;padding:.3rem .8rem;background:#0f3628;border:1px solid #ab915a;color:#fff5da}
@@ -697,19 +697,19 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
 
 /* The side pieces sit inside the existing felt. They never increase the
    height of either hand, and have no input or accessibility targets. */
-#casinoPlay.with-places{--rail:clamp(50px,16vw,138px)}
+#casinoPlay.with-places{--rail:clamp(52px,16vw,138px)}
 .playingTable #casinoPlay.with-places #table{margin-inline-end:var(--rail)}
 .playingTable #casinoPlay.with-places #casinoStock[hidden]+#table{margin-inline-start:var(--rail)}
 #casinoPlay.with-places #casinoCollect{display:block;direction:inherit;pointer-events:none;user-select:none}
 .felt-place{
  position:absolute;inset-inline-end:0;width:var(--rail);height:48%;
- display:flex;align-items:center;justify-content:space-evenly;gap:3%;
+ display:flex;align-items:center;justify-content:space-evenly;gap:3px;
  padding-inline:4px 1px;pointer-events:none
 }
 .felt-place.other{top:0}
 .felt-place.mine{bottom:0}
 .felt-place .gin{
- display:block;width:52%;height:auto;max-height:92%;overflow:visible;
+ display:block;flex:1 1 0;min-width:0;max-width:52%;height:auto;max-height:92%;overflow:visible;
  filter:drop-shadow(1px 3px 2px #001c16ab)
 }
 .felt-place .contents{transform-box:view-box}
@@ -717,7 +717,7 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
  body:not(.bisca-no-motion) .felt-place .contents{transition:transform .47s ease-in-out}
 }
 .trick-stack{
- position:relative;display:block;width:36%;aspect-ratio:2/3;max-height:77%;
+ position:relative;display:block;flex:none;width:clamp(23px,47%,48px);aspect-ratio:2/3;max-height:77%;
  margin-block-start:7px;filter:drop-shadow(1px 3px 2px #001710a1)
 }
 .trick-stack .casino-card-back,.riffle .casino-card-back{
@@ -728,6 +728,16 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
  box-shadow:0 .6px #9b8459
 }
 .trick-stack .casino-card-back:last-child{border-color:#fff7d9}
+/* Keep the collected pack on the felt until the next deal, even with no motion. */
+.trick-stack.final-stack{
+ position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:min(52px,18%);margin:0
+}
+.trick-stack.final-stack:empty{display:none}
+.playingTable #casinoSurface.hand-complete :is(#handTitle,#hand:empty,#casinoOpponentCards:empty),
+.playingTable #casinoSurface.hand-complete>div:last-child{display:none}
+.playingTable #casinoSurface.hand-complete #casinoPlay{min-height:clamp(120px,18dvh,165px);margin-block:0}
+.playingTable #casinoSurface.hand-complete{margin-bottom:.4rem}
 .felt-effect{position:absolute;pointer-events:none;user-select:none;z-index:6}
 .felt-effect.riffle{
  width:clamp(38px,7vw,58px);height:auto;aspect-ratio:2/3;
@@ -753,8 +763,19 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
  .playingTable #casinoPlay.with-places #table .tablecard>span{font-size:.74rem;padding-inline:.12rem}
  #diceResultVisual>.felt-effect.riffle{left:auto;right:calc(100% + 29px);bottom:33%;transform:none}
 }
-/* Retain the full width for accessibility layouts with larger cards. */
+/* Below 320 CSS pixels the stock already has its own row. Keep the two
+   piles on the outside edge, without narrowing either player's hand. */
 @media(max-width:319px){
- .playingTable #casinoPlay.with-places{--rail:0px}
- .playingTable .felt-place{display:none}
+ .playingTable #casinoPlay.with-places{--rail:clamp(32px,17vw,52px)}
+ .playingTable #casinoPlay.with-places #casinoStock[hidden]+#table{margin-inline-start:0}
+ .playingTable #casinoPlay.with-places #table .tablecard{min-width:0}
+ .playingTable #casinoPlay.with-places #casinoStock{max-width:calc(100% - 2 * var(--rail))}
+}
+@media(max-width:270px){
+ .playingTable .felt-place .gin{display:none}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .playingTable #casinoSurface.hand-complete{padding-block:.15rem}
+ .playingTable #board #result:not(:empty){margin:.35rem 0;padding:.35rem .5rem;line-height:1.3}
+ .playingTable #board #startNextHand{margin-top:.35rem;scroll-margin-block-end:.5rem}
 }

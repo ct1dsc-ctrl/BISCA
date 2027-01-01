@@ -41,7 +41,10 @@ module.exports=async function testReply(browser){
    };
    document.addEventListener('bisca:winning-reply',()=>data.hits.push(performance.now()-data.start));
    document.addEventListener('animationstart',e=>{
-    if(e.animationName==='bisca-reply-impact')data.motion.push([e.target.id,getComputedStyle(e.target).animationDuration]);
+    if(e.animationName!=='bisca-reply-impact')return;
+    const animation=e.target.getAnimations().find(a=>a.animationName===e.animationName);
+    const offsets=animation.effect.getKeyframes().map(f=>new DOMMatrix(f.transform).m42);
+    data.motion.push([e.target.id,getComputedStyle(e.target).animationDuration,Math.max(...offsets),Math.min(...offsets)]);
    });
   });
   await page.goto('http://127.0.0.1:8000');
@@ -76,7 +79,7 @@ module.exports=async function testReply(browser){
   const hit=game!==2&&!['reload','pause'].includes(mode);
   assert.equal(data.hits.length,Number(hit),mode);
   const shake=hit&&mode!=='reduced'&&mode!=='system';
-  assert.deepEqual(data.motion,shake?[['casinoSurface','0.15s']]:[],mode);
+  assert.deepEqual(data.motion,shake?[['casinoSurface','0.18s',4,-2]]:[],mode);
   if(shake)assert.ok(data.hits[0]>=800,'Wait for the card to land');
   assert.equal(data.transform,'none');
   assert.equal(data.focus,'gameMenu');

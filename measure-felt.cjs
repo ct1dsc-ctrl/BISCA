@@ -1,4 +1,4 @@
-const {chromium}=require('playwright');
+const chromium=require('playwright')[process.env.ENGINE||'chromium'];
 const {execFileSync}=require('node:child_process');
 const samples=JSON.parse(execFileSync('python',['-c',`
 import json,copy,server as g
@@ -38,7 +38,7 @@ print(json.dumps(frames))
  const shot=async label=>{
   const info=await page.evaluate(()=>{
     const box=n=>{const el=document.querySelector(n);if(!el)return null;const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)};
-    return {vp:[innerWidth,innerHeight],y:scrollY,board:box('#casinoSurface'),felt:box('#casinoCollect'),glass:box('.mine .gin'),myStack:box('.mine .trick-stack .casino-card-back:last-child'),theirStack:box('.other .trick-stack .casino-card-back:last-child'),n:state.trick_counts,final:box('.gather .casino-card-back:last-child'),focus:document.activeElement.id,css:document.body.className};
+    return {vp:[innerWidth,innerHeight],y:scrollY,board:box('#casinoSurface'),felt:box('#casinoCollect'),glass:box('.mine .gin'),myStack:box('.mine .trick-stack .casino-card-back:last-child'),theirStack:box('.other .trick-stack .casino-card-back:last-child'),n:state.trick_counts,final:box('.gather .casino-card-back:last-child,.final-stack .casino-card-back:last-child'),next:box('#startNextHand'),focus:document.activeElement.id,css:document.body.className};
   });
   console.log(id,label,JSON.stringify(info));
   
@@ -48,7 +48,7 @@ print(json.dumps(frames))
  await page.waitForTimeout(200);
  await page.evaluate(()=>step(-1));
  await page.waitForTimeout(550);await shot('end');
- await page.waitForTimeout(1850);await shot('collect');await page.close();
+ await page.waitForTimeout(1850);await shot('collect');await page.waitForTimeout(1000);await shot('settled');await page.close();
  }));
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

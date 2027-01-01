@@ -320,8 +320,10 @@
   const s=e.detail.current;
   presence(s);
   const playing=s.phase==='play'||s.phase==='trick';
-  const start=playing&&!document.body.classList.contains('playingTable');
-  document.body.classList.toggle('playingTable',playing);
+  const start=playing&&(!document.body.classList.contains('playingTable')||!!e.detail.previous?.result);
+  // Keep the compact felt in place while the last trick and both piles land.
+  document.body.classList.toggle('playingTable',playing||!!s.result);
+  $('casinoSurface').classList.toggle('hand-complete',!!s.result);
   setBoard(Array.isArray(s.hand));
   if(start)frameTable();
   if(!bar.hidden){
@@ -339,6 +341,7 @@
  document.addEventListener('bisca:return-home',()=>{
   stopFitting?.();
   document.body.classList.remove('playingTable');
+  $('casinoSurface').classList.remove('hand-complete');
   clearPeer();setBoard(false);shortcuts.hidden=true;
  });
  // Keep a selected card raised while its confirmation is pending, including voice.

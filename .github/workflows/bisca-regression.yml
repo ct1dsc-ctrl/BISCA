@@ -1,4 +1,4 @@
-name: Bisca experimental - medições da mesa
+name: Bisca experimental - mesa e resultados
 on:
   push:
     branches: [validar-vazas-2027-01-01]
@@ -17,9 +17,12 @@ jobs:
           node-version: '22'
       - run: |
           npm install --no-save --no-package-lock playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - run: |
           python server.py >/tmp/bisca-check.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
-          node measure-felt.cjs 300x620 320x568 360x710 412x800 844x390 390x745x1 1280x835
+          node measure-felt.cjs 280x560 300x620 320x568 360x710 412x800 844x390 390x745x1 1280x835
+          ENGINE=webkit node measure-felt.cjs 300x620 320x568 375x670 390x744 430x780 844x390
+          node test_experimental.js
+          node test_hand_result.js

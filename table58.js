@@ -63,6 +63,9 @@
   return {place,stack:place.firstElementChild,liquid:place.querySelector('.contents')};
  }
  const other=makePlace('other'),mine=makePlace('mine');
+ const centrePack={stack:document.createElement('span')};
+ centrePack.stack.className='trick-stack final-stack';
+ felt.append(centrePack.stack);
  function back(className=''){
   const card=document.createElement('span');
   card.className='casino-card-back '+className;
@@ -105,6 +108,7 @@
   timers.clear();
   for(const group of fragments)group.remove();
   fragments.clear();
+  pile(centrePack,0);
   paper('stop');
  }
  function shuffle(){
@@ -165,7 +169,11 @@
  function gather(places,counts){
   paper('gather');
   const base=felt.getBoundingClientRect();
-  if(!moving()||!base.width){places.forEach(p=>pile(p,0));return;}
+  if(!moving()||!base.width||centrePack.stack.childElementCount){
+   places.forEach(p=>pile(p,0));
+   pile(centrePack,20);
+   return;
+  }
   const pack=layer(felt,'gather');
   const total=counts[0]+counts[1];
   // In an early finish both hands can still contain zero-point cards.
@@ -177,7 +185,7 @@
    for(let j=total;j<20;j++)cards.push({x:base.width*(.35+.06*(j-total)),y:place===mine?base.height:0,w:from.w});
    pile(place,0);
   });
-  const width=Math.min(56,base.width*.18,base.height*.36);
+  const width=Math.min(52,base.width*.18);
   cards.forEach(({x,y,w},i)=>{
    const card=back(),dx=x-base.width/2,dy=y-base.height/2;
    card.style.width=width+'px';
@@ -185,12 +193,11 @@
    card.animate([
     {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) rotateZ(${i%2?-6:4}deg) scale(${w/width||.6})`},
     {offset:.63,transform:`translate(-50%,-50%) translate(${dx*.22}px,${dy*.35-7}px) rotateZ(${i%2?10:-12}deg)`},
-    {transform:`translate(-50%,-50%) translateY(${-i*.2}px) rotateZ(${(i%3)-1}deg)`}
-   ],{duration:490,delay:i*7,fill:'both',easing:'ease-in-out'});
+    {transform:`translate(-50%,-50%) translateY(${-i*.22}px) rotateZ(${[5,-4,1,-2,3,0][i%6]}deg)`}
+   ],{duration:780,delay:i*8,fill:'both',easing:'ease-in-out'});
   });
-  pack.animate([{opacity:1},{offset:.65,transform:'rotate(0)',opacity:1},{offset:.78,transform:'rotate(-3deg) translateY(-4px)',opacity:1},
-    {offset:.84,transform:'rotate(0)',opacity:1},{opacity:0,transform:'translateY(12px) scale(.93)'}],{duration:1120,fill:'both'});
-  later(1130,()=>discard(pack));
+  // The last back arrives at 1092 ms. Leave a static pack until the next hand.
+  later(1120,()=>{discard(pack);pile(centrePack,20)});
  }
  function seats(s){return s.seat===0?[mine,other]:[other,mine]}
  function countsFor(s){
@@ -200,12 +207,13 @@
   if(s.phase==='trick'&&counts[s.trick_winner])counts[s.trick_winner]--;
   return counts;
  }
- function settle(){
-  clear();
+ function restorePiles(){
   if(!lastState)return;
   const counts=countsFor(lastState);
   seats(lastState).forEach((p,i)=>pile(p,lastState.result?0:counts[i]));
+  pile(centrePack,lastState.result?20:0);
  }
+ function settle(){clear();restorePiles()}
  function reset(){previousKey='';lastState=null;clear();}
  function update(s,prev){
   if(!Array.isArray(s.hand)){if(lastState)reset();return;}
@@ -258,7 +266,7 @@
   if(!reduced())return;
   for(const group of fragments)group.remove();
   fragments.clear();
-  if(lastState){const counts=countsFor(lastState);seats(lastState).forEach((p,i)=>pile(p,lastState.result?0:counts[i]));}
+  restorePiles();
  }
  byId('reduceMotion')?.addEventListener('change',settleMotion);
  motion.addEventListener?.('change',settleMotion);
