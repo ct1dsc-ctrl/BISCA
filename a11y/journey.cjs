@@ -107,7 +107,7 @@ async function run(){
   await page.locator('#confirm[open]').waitFor();
   assert.equal(await focus(),'yes');
   assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
-  assert.equal(await page.getByRole('dialog',{name:/Confirmas jogar ás de ouros/i}).count(),1);
+  assert.equal(await page.getByRole('alertdialog',{name:/Confirmas jogar ás de ouros/i}).count(),1);
   assert.deepEqual(await page.evaluate(()=>window.focusedInConfirm),['yes']);
   await audit('confirm');
   await listen('cancel',()=>click('#no'));
@@ -130,12 +130,63 @@ async function run(){
   assert.equal(await page.locator('#hand button').count(),9);
   console.log('NEXT FOCUS',await focus());
   console.log('JOURNEY OK',engine,mobile?'iPhone emulation':process.platform,'66-54, new hand');
+  if(!reader)await require('./deck.cjs')(browser,origin);
   if(reader){
    const report={};
    for(const [key,re] of Object.entries({card:/ás de ouros/i,confirm:/confirmar jogada/i,turn:/tua vez/i,result:/66.+54/i,next:/iniciar novo jogo/i}))
     report[key]=Object.values(speech).some(s=>re.test(s));
    console.log('SPOKEN CHECKS',JSON.stringify(report));
    if(native==='nvda'){
+    // Compare the announcement behavior of possible native confirmation patterns on a fresh page.
+    if((speech.confirm.match(/Confirmas jogar/gi)||[]).length!==1){
+     const preview=await browser.newPage();
+     await preview.goto(origin);
+     await preview.bringToFront();
+     await preview.locator('#startGame').focus();
+     await pause(500);
+     for(const kind of ['modal','button-description','alert-description','name-only','in-page','popover']){
+      await preview.evaluate(kind=>{
+       const modal=document.getElementById('confirm');
+       if(modal.open)modal.close();
+       document.querySelector('#probe')?.remove();
+       const native=!['in-page','popover'].includes(kind);
+       const pane=document.createElement(native?'dialog':'section');
+       pane.id='probe';
+       pane.setAttribute('role',native?(kind==='alert-description'?'alertdialog':'dialog'):'group');
+       if(native)pane.setAttribute('aria-modal','true');
+       if(kind==='popover')pane.setAttribute('popover','manual');
+       const title=document.createElement('h2'),ok=document.createElement('button'),cancel=document.createElement('button');
+       title.id='question';
+       title.textContent='Confirmas jogar ás de ouros?';
+       ok.textContent='Confirmar jogada';
+       cancel.textContent='Corrigir jogada';
+       ok.autofocus=native||kind==='popover';
+       if(kind==='button-description'||kind==='alert-description'){
+        pane.setAttribute('aria-label','Jogada');
+        ok.setAttribute('aria-describedby',title.id);
+       }else{
+        pane.setAttribute('aria-labelledby',title.id);
+        if(kind==='name-only')title.hidden=true;
+       }
+       pane.append(title,ok,cancel);
+       if(!native)pane.hidden=kind!=='popover';
+       document.body.append(pane);
+       const start=document.getElementById('startGame');
+       start.onclick=()=>{
+        if(native)pane.showModal();
+        else if(kind==='popover')pane.showPopover();
+        else{pane.hidden=false;ok.focus()}
+       };
+       start.focus();
+      },kind);
+      await pause(300);
+      const captured=await reader.capture(async()=>{await preview.keyboard.press('Enter');await pause(450)},{capture:true});
+      console.log('PATTERN',kind,JSON.stringify(captured.spokenPhrase));
+      await preview.evaluate(()=>document.querySelector('#probe').remove());
+      await pause(250);
+     }
+     await preview.close();
+    }
     assert.ok(Object.values(report).every(Boolean),'Missing spoken game information');
     assert.match(speech.disabled,/dois de copas.*indisponível/i);
     for(const key of ['confirm','confirm-again']){

@@ -102,7 +102,7 @@
  </section>
  <p id="reviewChange" role="status"></p>
 </dialog>
-<dialog id="confirm" aria-labelledby="confirmText"><h2 id="confirmText"></h2><button id="yes" autofocus>Confirmar jogada</button><button id="no">Corrigir jogada</button><button id="voiceConfirm">Confirmar ou cancelar por voz</button></dialog></section></section></main><script>(()=>{const area=document.getElementById('feedbackSection'),status=document.getElementById('feedbackStatus'),link=document.getElementById('feedbackLink'),here=document.getElementById('feedbackHere'),frame=document.getElementById('feedbackFrame');let loading=false,embedUrl='',message=status.textContent;
+<dialog id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmText"><h2 id="confirmText"></h2><button id="yes" autofocus>Confirmar jogada</button><button id="no">Corrigir jogada</button><button id="voiceConfirm">Confirmar ou cancelar por voz</button></dialog></section></section></main><script>(()=>{const area=document.getElementById('feedbackSection'),status=document.getElementById('feedbackStatus'),link=document.getElementById('feedbackLink'),here=document.getElementById('feedbackHere'),frame=document.getElementById('feedbackFrame');let loading=false,embedUrl='',message=status.textContent;
  function feedbackNote(text){message=text;status.textContent=tr(message);}
  document.addEventListener('bisca:language',()=>feedbackNote(message));
  here.addEventListener('click',()=>{if(!embedUrl)return;const open=frame.hidden;frame.hidden=!open;here.setAttribute('aria-expanded',String(open));if(open&&!frame.getAttribute('src'))frame.src=embedUrl;});area.addEventListener('toggle',async()=>{if(!area.open||loading)return;
