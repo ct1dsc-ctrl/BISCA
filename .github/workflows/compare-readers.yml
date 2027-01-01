@@ -1,0 +1,72 @@
+name: Bisca 5.8 - comparar a leitura sem alterar o jogo
+on:
+  push:
+    branches: [estudo-leitores-58-2027-01-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readers:
+    name: ${{ matrix.reader }} / ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, reader: nvda, browser: chromium}
+          - {os: macos-15-intel, reader: voiceOver, browser: webkit}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verificar JAWS antes de iniciar o NVDA
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $jaws = Get-ChildItem -Path "$env:ProgramFiles\Freedom Scientific\JAWS\*\jfw.exe", "${env:ProgramFiles(x86)}\Freedom Scientific\JAWS\*\jfw.exe" -ErrorAction SilentlyContinue
+          $jaws = @($jaws) + @(Get-Command jfw.exe -ErrorAction SilentlyContinue) + @(Get-ChildItem -Path 'HKLM:\SOFTWARE\Freedom Scientific\JAWS', 'HKLM:\SOFTWARE\WOW6432Node\Freedom Scientific\JAWS' -ErrorAction SilentlyContinue)
+          $jaws = @($jaws | Where-Object { $_ -ne $null })
+          if ($jaws.Count -gt 0) { Write-Output "JAWS installed" } else { Write-Output "JAWS unavailable on this Windows runner" }
+      - run: npm install --no-package-lock --no-save playwright @guidepup/guidepup @guidepup/setup
+        shell: bash
+      - run: npx playwright install ${{ matrix.browser }}
+      - run: npx @guidepup/setup setup --ci
+        shell: bash
+      - run: npx @guidepup/setup install
+        shell: bash
+      - run: node a11y/compare.cjs
+        env:
+          READER: ${{ matrix.reader }}
+          BROWSER: ${{ matrix.browser }}
+          PYTHONUTF8: '1'
+  web:
+    name: Teclado / ${{ matrix.browser }} / ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {browser: chromium, profile: desktop}
+          - {browser: firefox, profile: desktop}
+          - {browser: webkit, profile: desktop}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --no-save playwright
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node a11y/compare.cjs
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PROFILE: ${{ matrix.profile }}
