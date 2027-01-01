@@ -42,7 +42,7 @@ for(const [id,key,defaultValue] of [['effectsVolume','bisca-effects-volume','80'
 const staticText=new Map();
 function attachStatic(){
  for(const el of document.querySelectorAll('[data-t]'))staticText.set(el,el.dataset.t);
- const selectors=['#feedbackHere','#feedbackLink','#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handTitle','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
+ const selectors=['#feedbackIntro','#feedbackHere','#feedbackLink','#game .toolbar > button','#leavePanel p','#leavePanel button','#waiting','#board > h2','#handTitle','#handHint','#voiceHelp','#board .toolbar button','#confirm h2','#confirm button','label[for="difficulty"]','#lastOpponentButton'];
  for(const selector of selectors)for(const el of document.querySelectorAll(selector)){if(['next','backgroundMusicGame','gameFeedback','declineRematch'].includes(el.id)||el.id?.startsWith('call'))continue;if(!staticText.has(el))staticText.set(el,el.textContent.trim());}
  for(const el of document.querySelectorAll('#settingsMenu label.check,#board label.check')){
   const text=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)staticText.set(text,text.textContent.trim());
@@ -61,7 +61,8 @@ function relabel(){
  adviceButton.textContent=tr('Pedir conselho');
  autoYes.textContent=tr('Confirmar jogada por voz');
  autoNo.textContent=tr('Cancelar jogada por voz');
- if(!recognition&&!autoBlocked)voiceStatus(tr(!SR?'O navegador não disponibiliza reconhecimento de voz.':autoVoice.checked?'Escuta automática em espera.':'Escuta automática desligada.'));
+ if(autoBlocked)translateVoiceProblem();
+ else if(!recognition)voiceStatus(tr(!SR?'O navegador não disponibiliza reconhecimento de voz.':autoVoice.checked?'Escuta automática em espera.':'Escuta automática desligada.'));
  lastOpponentButton.textContent=tr('Ouvir última carta do adversário');
  if(!lastOpponentCard)lastOpponentLine.textContent=tr('O adversário ainda não jogou.');
  // Translate accessible names for static regions, also preserve text orientation.
@@ -85,14 +86,36 @@ document.addEventListener('bisca:state',e=>{
 
 
 document.addEventListener('bisca:language',()=>{
- if(!state?.hand)return;
+ // The previous live region and scheduled announcements are in the old
+ // language. Keep the current position and focus, never replay a completed trick.
+ clearAnnouncementQueue();lastNotice='';
+ $('notice').replaceChildren();
+ const issue=$('error');
+ if(issue.textContent&&issue.dataset.message)error(requestFailure(issue.dataset.message));
+ if(!state)return;
+ if(state.phase==='waiting'){$('notice').textContent=tr('Mesa criada. À espera do segundo jogador.');return;}
+ if(!state.hand)return;
  // Refresh existing cards without disturbing focus or repeating earlier plays.
  handSignature='';tableSignature='';
  for(const el of document.querySelectorAll('#hand [data-card]')){
   const card=el.dataset.card;
+  el.setAttribute('aria-label',label(card)+(state.legal.includes(card)?'':tr(', indisponível para jogar agora')));
   const suit=el.querySelector('small');
   if(suit)suit.textContent=cardNode(card,false,true).querySelector('small').textContent;
  }
  if(lastOpponentCard)lastOpponentLine.textContent=tr('Última carta do adversário: ')+label(lastOpponentCard)+'.';
- if(pendingCard)$('confirmText').textContent=tr('Confirmas jogar {card}?',{card:label(pendingCard)});
+ if(pendingCard){
+  const text=tr('Confirmas jogar {card}?',{card:label(pendingCard)});
+  $('confirmText').textContent=text;
+  if(!autoConfirmation.hidden)autoPrompt.textContent=text;
+ }
+ const current=state;
+ const turn=current.paused?tr('Jogo em pausa.'):current.phase==='play'?
+  (current.turn===current.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';
+ $('turn').textContent=turn;
+ $('score').textContent=scoreText();
+ $('trump').textContent=trumpText();
+ updateHandReading(current);
+ if(current.result)$('result').textContent=resultText(current);
+ else if(turn.trim())$('notice').textContent=turn;
 });

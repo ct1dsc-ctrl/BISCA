@@ -6,7 +6,7 @@ function save(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.
 function gameLanguage(){return activeGameLanguage}
 const cardTranslations={
 'en':{suits:{copas:'Hearts',ouros:'Diamonds',espadas:'Spades',paus:'Clubs'},ranks:{'ás':'Ace','sete':'Seven','rei':'King','valete':'Jack','dama':'Queen'}},
-'es':{suits:{copas:'Copas',ouros:'Oros',espadas:'Espadas',paus:'Bastos'},ranks:{'Ás':'As','sete':'Siete','rei':'Rey','valete':'Sota','dama':'Caballo'}},
+'es':{suits:{copas:'Copas',ouros:'Oros',espadas:'Espadas',paus:'Bastos'},ranks:{'Ás':'As','sete':'Siete','rei':'Rey','valete':'Sota','dama':'Dama'}},
 'fr':{suits:{copas:'Cœurs',ouros:'Carreaux',espadas:'Piques',paus:'Trèfles'},ranks:{'Ás':'As','sete':'Sept','rei':'Roi','valete':'Valet','dama':'Dame'}},
 'de':{suits:{copas:'Herz',ouros:'Karo',espadas:'Pik',paus:'Kreuz'},ranks:{'Ás':'Ass','sete':'Sieben','rei':'König','valete':'Bube','dama':'Dame'}}
 };
@@ -77,11 +77,21 @@ function deliverGameAnnouncement(){
  gameTimer=setTimeout(deliverGameAnnouncement,duration);
 }
 function read(t){$('notice').textContent=t;if('speechSynthesis' in window)say(t)}
-function error(t){$('error').textContent=t}
+function error(t){
+ const el=$('error');el.dataset.message=t||'';
+ el.textContent=t?tr(t):'';
+}
+function requestFailure(t){
+ const aliases={'Este pedido de desforra já não está ativo.':'O pedido já não está ativo.',
+ 'Fotografia inválida ou demasiado grande.':'Fotografia inválida.'};
+ const source=Object.hasOwn(aliases,t)?aliases[t]:t;
+ if(!source)return 'Pedido falhou.';
+ return gameLanguage()==='pt-PT'||tr(source)!==source?source:'Pedido falhou.';
+}
 let recovering=false,retryAt=0,retryCount=0;
 async function api(action,extra={}){
  if(busy)return;busy=true;const version=sessionVersion;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);if(action!=='state')error('');
- try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...(['create','join'].includes(action)?{profile:window.biscaProfile?.()||{lang:gameLanguage()}}:{}),...extra}),signal:controller.signal});const data=await response.json();if(version!==sessionVersion)return;if(!response.ok){if(session&&(data.error==='Mesa inexistente ou expirada.'||response.status===403)){returnToLobby(tr('A mesa foi encerrada ou expirou.'));return}throw new Error(tr(data.error||'Pedido falhou.'));}
+ try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...(['create','join'].includes(action)?{profile:window.biscaProfile?.()||{lang:gameLanguage()}}:{}),...extra}),signal:controller.signal});const data=await response.json();if(version!==sessionVersion)return;if(!response.ok){if(session&&(data.error==='Mesa inexistente ou expirada.'||response.status===403)){returnToLobby(tr('A mesa foi encerrada ou expirou.'));return}throw new Error(requestFailure(data.error));}
  if(recovering){recovering=false;retryCount=0;retryAt=0;error('');announce(tr('Ligação recuperada. A partida continua.'),true);}
  if(data.token){
   clearGameAnnouncements();lastTrickEvent=null;
@@ -91,7 +101,7 @@ async function api(action,extra={}){
   if(action==='create'||action==='join')document.dispatchEvent(new Event('bisca:table-entry'));
  }
  if(data.state){const previous=state;state=data.state;render(previous);}
- }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(e.message);}
+ }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error('Ligação interrompida. A tentar recuperar.');}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(requestFailure(e.message));}
  finally{clearTimeout(timeout);if(version===sessionVersion)busy=false}
 }
 // Classic 40-card pack. Only fixed suit paths and known ranks go into the SVG.
@@ -550,7 +560,7 @@ function readScore(){read(state.result?$('result').textContent:scoreText())}
 function normal(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim()}
 const voiceAliases={
  en:{suits:{copas:['hearts','heart'],ouros:['diamonds','diamond'],espadas:['spades','spade'],paus:['clubs','club']},ranks:{A:['ace'],R:['king'],V:['jack'],D:['queen'],'7':['seven'],'6':['six'],'5':['five'],'4':['four'],'3':['three'],'2':['two']}},
- es:{suits:{copas:['copas'],ouros:['oros'],espadas:['espadas'],paus:['bastos']},ranks:{A:['as'],R:['rey'],V:['sota'],D:['caballo'],'7':['siete'],'6':['seis'],'5':['cinco'],'4':['cuatro'],'3':['tres'],'2':['dos']}},
+ es:{suits:{copas:['copas'],ouros:['oros'],espadas:['espadas'],paus:['bastos']},ranks:{A:['as'],R:['rey'],V:['sota'],D:['dama','caballo'],'7':['siete'],'6':['seis'],'5':['cinco'],'4':['cuatro'],'3':['tres'],'2':['dos']}},
  fr:{suits:{copas:['coeurs','coeur'],ouros:['carreaux','carreau'],espadas:['piques','pique'],paus:['trefles','trefle']},ranks:{A:['as'],R:['roi'],V:['valet'],D:['dame'],'7':['sept'],'6':['six'],'5':['cinq'],'4':['quatre'],'3':['trois'],'2':['deux']}},
  de:{suits:{copas:['herz'],ouros:['karo'],espadas:['pik'],paus:['kreuz']},ranks:{A:['ass'],R:['konig','koenig'],V:['bube'],D:['dame'],'7':['sieben'],'6':['sechs'],'5':['funf','fuenf'],'4':['vier'],'3':['drei'],'2':['zwei']}}
 };
@@ -676,13 +686,16 @@ function stopVoice(){
  $('voice').textContent=tr('Dar comando de voz');
  if(r){r.onresult=null;r.onerror=null;r.onend=null;r.onstart=null;try{r.abort()}catch{}}
 }
+function translateVoiceProblem(){
+ voiceStatus(tr(autoStatus.dataset.problem)+' '+tr('A preferência mantém-se guardada. Para tentar novamente, desativa e volta a ativar a escuta automática.'));
+}
 function disableAutomatic(message){
- autoBlocked=true;stopVoice();voiceStatus(message+' A preferência mantém-se guardada. Para tentar novamente, desativa e volta a ativar a escuta automática.');
- announce(message,true);
+ autoBlocked=true;stopVoice();autoStatus.dataset.problem=message;translateVoiceProblem();
+ announce(tr(message),true);
 }
 function startVoice(automatic=false){
  if(window.biscaCallActive){announce(tr('Durante a chamada, usa os botões ou o TalkBack para jogar.'),true);return;}
- if(!SR){announce('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.',true);return;}
+ if(!SR){announce(tr('O navegador não disponibiliza reconhecimento de voz. Usa o TalkBack e os botões.'),true);return;}
  if(recognition){if(!automatic)recognitionMode='manual';return;}
  if(automatic&&!autoEligible())return;
  if(!automatic)window.speechSynthesis?.cancel();
@@ -708,10 +721,10 @@ function startVoice(automatic=false){
    }
    nextAutoAt=Date.now()+(e.error==='no-speech'?1000:3000);
    if(e.error==='no-speech')autoErrors=0;
-  }else announce('Não foi possível reconhecer a voz. Verifica a permissão do microfone.',true);
+  }else announce(tr('Não foi possível reconhecer a voz. Verifica a permissão do microfone.'),true);
  };
  r.onend=()=>{if(recognition!==r)return;recognition=null;recognitionMode=null;$('voice').textContent=tr('Dar comando de voz');nextAutoAt=Math.max(nextAutoAt,Date.now()+900);};
- try{r.start()}catch{stopVoice();if(automatic){disableAutomatic('Não foi possível reativar o microfone automaticamente. Usa o botão de voz.');}else announce('Não foi possível iniciar o microfone.',true);}
+ try{r.start()}catch{stopVoice();if(automatic){disableAutomatic('Não foi possível reativar o microfone automaticamente. Usa o botão de voz.');}else announce(tr('Não foi possível iniciar o microfone.'),true);}
 }
 function syncAutoVoice(){
  if(!autoVoice.checked||autoBlocked)return;
@@ -768,14 +781,14 @@ botStart.onclick=()=>api('create',{difficulty:botDifficulty,match_mode:$('matchM
 $('create').onclick=()=>api('create',{match_mode:$('matchMode').value});$('joinForm').onsubmit=e=>{e.preventDefault();api('join',{room:$('code').value.trim()})};
 $('readHand').onclick=()=>read(handText());$('readTrump').onclick=()=>read(trumpText());$('readScore').onclick=readScore;
 $('audio').checked=saved('bisca-audio')==='1';$('audio').onchange=()=>save('bisca-audio',$('audio').checked?'1':'0');
-$('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce(tr('Convite copiado.'),true)}catch{window.prompt('Copia o endereço do convite:',String(url))}};
+$('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams.set('mesa',session.room);try{if(navigator.share){await navigator.share({title:'Bisca de Nove',url:String(url)});return}await navigator.clipboard.writeText(String(url));announce(tr('Convite copiado.'),true)}catch{window.prompt(tr('Copia o endereço do convite:'),String(url))}};
 function returnToLobby(message){
  clearGameAnnouncements();recovering=false;retryAt=0;retryCount=0;sessionVersion++;session=null;state=null;busy=false;pendingCard=null;lastTrickEvent=null;handSignature='';tableSignature='';
  save('bisca-session',null);history.replaceState(null,'',location.pathname);
  if($('confirm').open)$('confirm').close();
  clearVoiceConfirmation();stopVoice();autoBlocked=false;autoErrors=0;nextAutoAt=0;
  // Only the room/session ends. A saved voice choice is not a request to keep the microphone open.
- voiceStatus(!SR?tr('O navegador não disponibiliza reconhecimento de voz.'):autoVoice.checked?'Escuta automática em espera para o próximo jogo.':tr('Escuta automática desligada.'));
+ voiceStatus(!SR?tr('O navegador não disponibiliza reconhecimento de voz.'):autoVoice.checked?tr('Escuta automática em espera para o próximo jogo.'):tr('Escuta automática desligada.'));
  window.speechSynthesis?.cancel();$('voice').textContent=tr('Dar comando de voz');
  $('leavePanel').hidden=true;$('game').hidden=true;$('lobby').hidden=false;closeBotSetup();
  $('hand').replaceChildren();$('table').replaceChildren();$('code').value='';error('');
@@ -795,7 +808,7 @@ $('confirmLeave').onclick=()=>{
 const invite=new URL(location.href).searchParams.get('mesa');if(invite)$('code').value=invite;
 try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.room)){session=old;api('state')}}catch{}
 setInterval(()=>{if(session&&!busy&&Date.now()>=retryAt&&navigator.onLine!==false)api('state')},500);
-window.addEventListener('offline',()=>{if(session){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}});
+window.addEventListener('offline',()=>{if(session){recovering=true;error('Ligação interrompida. A tentar recuperar.');}});
 window.addEventListener('online',()=>{retryAt=0;if(session&&!busy)api('state')});
 
 
