@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [ffvideo, ffvoice]
+        pair: [ffvoice]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -193,12 +193,32 @@ async function leave(){
   const sequence=order==='voice'?[[1,false],[0,false],[0,true],[1,true]]:[[0,true],[1,false],[1,true],[0,false]];
   for(const [who,video] of sequence){await exercise(who,video);if(order==='voice')await sleep(2500);}
   step='back to play';
-  let lead=await a.locator('#hand button[aria-disabled=false]').count()?a:b;
-  for(const p of [lead,lead===a?b:a]){
-   await p.bringToFront();await p.locator('#hand button[aria-disabled=false]').first().press('Enter');await click(p,'yes');
+  for(let turn=1;turn<=2;turn++){
+   step='trick '+turn+' lead';
+   const previous=await a.evaluate(()=>state?.last_trick?.event??0);
+   const lead=await a.locator('#hand button[aria-disabled=false]').count()?a:b;
+   const reply=lead===a?b:a;
+   for(const p of [lead,reply]){
+    step='trick '+turn+(p===lead?' lead':' response');
+    await p.bringToFront();
+    const card=p.locator('#hand button[aria-disabled=false]').first();
+    await card.waitFor();await card.press('Enter');await click(p,'yes');
+    if(p===lead)await reply.locator('#hand button[aria-disabled=false]').first().waitFor();
+   }
+   step='saved trick '+turn;
+   const checks=[];
+   for(const p of players){
+    await p.bringToFront();
+    await p.waitForFunction(old=>state.last_trick?.event>old&&state.last_trick.cards?.length===2&&state.phase==='play'&&state.table.length===0,previous,{timeout:24000,polling:150});
+    checks.push(await p.evaluate(()=>({event:state.last_trick.event,won:state.last_trick.winner,stock:state.stock_count,turn:state.turn,canPlay:document.querySelectorAll('#hand button[aria-disabled=false]').length>0,buttons:document.querySelectorAll('#hand button').length,available:!document.querySelector('#callAudio').disabled})));
+   }
+   out('saved trick',turn,JSON.stringify(checks));
+   assert.equal(checks[0].event,checks[1].event);
+   assert.equal(checks[0].won,checks[1].won);
+   assert.equal(checks.filter(c=>c.canPlay).length,1);
+   for(const c of checks){assert.equal(c.stock,22-2*turn);assert.equal(c.turn,c.won);assert.equal(c.buttons,9);assert.ok(c.available)}
   }
-  await Promise.all(players.map(p=>p.waitForFunction(()=>document.querySelectorAll('#table .tablecard').length===2)));
-  assert.deepEqual(errors,[]);out('PASS: all calls ended and a trick played');
+  assert.deepEqual(errors,[]);out('PASS: all calls ended and two consecutive tricks verified on both players');
  }catch(e){
   await report('failure').catch(()=>{});
   out('FAIL',call,step,e.name,errors,String(e.message).split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,100));
