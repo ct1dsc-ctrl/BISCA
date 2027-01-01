@@ -45,7 +45,9 @@ Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no A
 
 Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
 
-As preferências de idioma, efeitos, vibração, animações, foco automático das cartas, anúncios adicionais, escuta automática optativa e dificuldade do adversário são guardadas localmente no mesmo navegador, independentemente do identificador da mesa. Sair encerra a mesa e elimina o identificador da sessão, sem apagar as preferências. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
+Ao criar uma mesa, entrar por convite ou jogar contra o computador, cada jogador começa com música, perfil sonoro Completo, vibração e animações ligados. O jogo conserva um volume de efeitos superior a zero. Se estava a zero, regressa aos 80%. A redução de movimento do dispositivo continua a aplicar-se. O navegador e o equipamento determinam se o som e a vibração estão disponíveis.
+
+No Menu, cada jogador pode alterar estas opções. As escolhas mantêm-se nos jogos seguintes, na desforra e ao retomar a mesma mesa no mesmo navegador. O idioma, o foco das cartas, os anúncios de voz, a escuta automática e o nível do adversário continuam a ser preferências pessoais entre mesas. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
 
 ## Versão 5.5
 
