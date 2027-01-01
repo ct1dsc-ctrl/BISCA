@@ -206,6 +206,7 @@
  }
  function frameTable(){
   stopFitting?.();
+  if($('casinoSurface').classList.contains('hand-complete'))return;
   // The call controls and wrapped text can settle after the first paint.
   // Observe only during entry, and yield immediately to user navigation.
   const observer=window.ResizeObserver?new ResizeObserver(alignTable):null;
@@ -320,7 +321,8 @@
   const s=e.detail.current;
   presence(s);
   const playing=s.phase==='play'||s.phase==='trick';
-  const start=playing&&(!document.body.classList.contains('playingTable')||!!e.detail.previous?.result);
+  const start=playing&&(!document.body.classList.contains('playingTable')||$('casinoSurface').classList.contains('hand-complete'));
+  if(!playing)stopFitting?.();
   // Keep the compact felt in place while the last trick and both piles land.
   document.body.classList.toggle('playingTable',playing||!!s.result);
   $('casinoSurface').classList.toggle('hand-complete',!!s.result);

@@ -758,7 +758,14 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
  .playingTable #casinoPlay.with-places #table .tablecard{width:47%}
 }
 @media(min-width:560px) and (max-height:520px) and (orientation:landscape){
- .playingTable #casinoPlay.with-places{--rail:clamp(46px,7.6vw,76px)}
+ /* In landscape the seats are left and right. Stack the glass and cards
+    vertically beside each seat so the two played cards retain their space. */
+ .playingTable #casinoPlay.with-places{--rail:clamp(35px,5.4vw,60px);padding-inline-start:calc(var(--rail) + 7px)}
+ .playingTable #casinoPlay.with-places #casinoStock[hidden]+#table{margin-inline-start:0}
+ .playingTable .felt-place{flex-direction:column;height:100%;padding-inline:3px}
+ .playingTable .felt-place.other{inset-inline:0 auto}
+ .playingTable .felt-place .gin{flex:0 1 auto;width:min(100%,34px);max-width:100%;max-height:39%}
+ .playingTable .felt-place .trick-stack{width:min(100%,32px);max-height:40%}
  body.playingTable #casinoSurface{grid-template-columns:minmax(0,1fr) minmax(297px,2fr) minmax(0,1fr)}
  .playingTable #casinoPlay.with-places #table .tablecard>span{font-size:.74rem;padding-inline:.12rem}
  #diceResultVisual>.felt-effect.riffle{left:auto;right:calc(100% + 29px);bottom:33%;transform:none}

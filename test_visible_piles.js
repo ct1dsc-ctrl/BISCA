@@ -51,7 +51,8 @@ module.exports=async function testVisiblePiles(browser){
      return {
       visible:items.length===4&&items.every(el=>onScreen(rect(el))&&getComputedStyle(el).visibility==='visible'),
       clear:items.every(el=>!playing.some(p=>overlap(rect(el),p))),
-      order:rect(stacks[0]).bottom<rect(stacks[1]).top,
+      order:matchMedia('(min-width:560px) and (max-height:520px) and (orientation:landscape)').matches
+       ?rect(stacks[0]).right<rect(stacks[1]).left:rect(stacks[0]).bottom<rect(stacks[1]).top,
       backs:stacks.map(s=>s.childElementCount),
       left:glasses.map(g=>Number(g.querySelector('.contents').dataset.left)),
       width:stacks.map(s=>Math.round(rect(s).width)),

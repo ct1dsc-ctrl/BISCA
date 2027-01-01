@@ -76,6 +76,7 @@
   place.liquid.dataset.left=String(steps);
   place.liquid.style.transform='translateY('+(steps?2.23*(20-steps):55)+'px)';
  }
+ const stacked=i=>'translateY('+(-i*.22)+'px) rotate('+[5,-4,1,-2,3,0][i%6]+'deg)';
  function pile({stack},count){
   if(stack.dataset.tricks===String(count))return;
   stack.dataset.tricks=String(count);
@@ -83,7 +84,7 @@
   // A pair per trick. The offset increases the visible thickness of the pack.
   for(let i=0;i<2*count;i++){
    const card=back();
-   card.style.transform='translateY('+(-i*.22)+'px) rotate('+[5,-4,1,-2,3,0][i%6]+'deg)';
+   card.style.transform=stacked(i);
    stackCards.push(card);
   }
   stack.replaceChildren(...stackCards);
@@ -193,7 +194,7 @@
    card.animate([
     {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) rotateZ(${i%2?-6:4}deg) scale(${w/width||.6})`},
     {offset:.63,transform:`translate(-50%,-50%) translate(${dx*.22}px,${dy*.35-7}px) rotateZ(${i%2?10:-12}deg)`},
-    {transform:`translate(-50%,-50%) translateY(${-i*.22}px) rotateZ(${[5,-4,1,-2,3,0][i%6]}deg)`}
+    {transform:'translate(-50%,-50%) '+stacked(i)}
    ],{duration:780,delay:i*8,fill:'both',easing:'ease-in-out'});
   });
   // The last back arrives at 1092 ms. Leave a static pack until the next hand.
