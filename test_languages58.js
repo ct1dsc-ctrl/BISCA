@@ -36,6 +36,11 @@ const failures=[];
      const expect=(ok,what)=>{if(!ok)errors.push(what)};
      const text=id=>$(id).textContent.trim();
      const select=code=>{$('language').value=code;$('language').dispatchEvent(new Event('change'))};
+     select(lang);
+     for(const el of document.querySelectorAll('#privateFeedback [data-t], #feedbackIntro, [data-t].creator-credit')){
+      expect(el.innerText.trim()===tr(el.dataset.t||'Envia-nos uma sugestão ou crítica. O nome e o e-mail são facultativos. As respostas são privadas; evita incluir dados de outras pessoas.'),'feedback label '+el.id);
+     }
+     select(lang==='en'?'ja':'en');
      state=a;render(null);$('gameMenu').click();$('readSummary').click();
      select(lang);
      expect(document.documentElement.lang===lang&&document.documentElement.dir===(lang==='ar'?'rtl':'ltr'),'language');
