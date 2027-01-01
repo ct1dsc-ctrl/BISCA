@@ -93,11 +93,13 @@ document.addEventListener('bisca:language',()=>{
  const issue=$('error');
  if(issue.textContent&&issue.dataset.message)error(requestFailure(issue.dataset.message));
  if(!state)return;
- if(!state.hand){return;}
+ if(state.phase==='waiting'){$('notice').textContent=tr('Mesa criada. À espera do segundo jogador.');return;}
+ if(!state.hand)return;
  // Refresh existing cards without disturbing focus or repeating earlier plays.
  handSignature='';tableSignature='';
  for(const el of document.querySelectorAll('#hand [data-card]')){
   const card=el.dataset.card;
+  el.setAttribute('aria-label',label(card)+(state.legal.includes(card)?'':tr(', indisponível para jogar agora')));
   const suit=el.querySelector('small');
   if(suit)suit.textContent=cardNode(card,false,true).querySelector('small').textContent;
  }

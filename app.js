@@ -101,7 +101,7 @@ async function api(action,extra={}){
   if(action==='create'||action==='join')document.dispatchEvent(new Event('bisca:table-entry'));
  }
  if(data.state){const previous=state;state=data.state;render(previous);}
- }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(requestFailure(e.message));}
+ }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error('Ligação interrompida. A tentar recuperar.');}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(requestFailure(e.message));}
  finally{clearTimeout(timeout);if(version===sessionVersion)busy=false}
 }
 // Classic 40-card pack. Only fixed suit paths and known ranks go into the SVG.
@@ -808,7 +808,7 @@ $('confirmLeave').onclick=()=>{
 const invite=new URL(location.href).searchParams.get('mesa');if(invite)$('code').value=invite;
 try{const old=JSON.parse(saved('bisca-session'));if(old&&(!invite||invite===old.room)){session=old;api('state')}}catch{}
 setInterval(()=>{if(session&&!busy&&Date.now()>=retryAt&&navigator.onLine!==false)api('state')},500);
-window.addEventListener('offline',()=>{if(session){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}});
+window.addEventListener('offline',()=>{if(session){recovering=true;error('Ligação interrompida. A tentar recuperar.');}});
 window.addEventListener('online',()=>{retryAt=0;if(session&&!busy)api('state')});
 
 

@@ -4,11 +4,11 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
 const frames=JSON.parse(execFileSync('python',['-c',[
- 'import json, server as g',
+ 'import copy, json, server as g',
  'r,_=g.new_room("learning")',
  'g.begin_dice(r); g.start(r)',
  'r.update(turn=0, hands=[["copas:A","ouros:D"],["copas:7","paus:2"]],trump="paus",stock=[])',
- 'a=g.view(r,0); g.play(r,0,"copas:A"); g.play(r,1,"copas:7")',
+ 'a=copy.deepcopy(g.view(r,0)); g.play(r,0,"copas:A"); g.play(r,1,"copas:7")',
  'r["captured"]=[60,60]; g.collect_due(r, r["trick_deadline"])',
  'print(json.dumps([a,g.view(r,0)]))'
 ].join('\n')],{encoding:'utf8'}));
@@ -47,7 +47,7 @@ const failures=[];
      expect(help.includes(text('preferencesNotice')),'new table defaults');
      for(const key of ['O que mudou?','Rever a mão','Pedir conselho','Simular','Desforra','Iniciar novo jogo','Corrigir jogada','Reduzir animações visuais']){
       expect(help.includes(tr(key)),key+' missing in help');
-      expect(lang==='pt-PT'||tr(key)!==key,key+' not translated');
+      expect(lang==='pt-PT'||(key==='Simular'&&lang==='es')||tr(key)!==key,key+' not translated');
      }
      expect(!/\{\w+\}|undefined|\bNaN\b/.test(help),'help substitution');
      expect(['11','10','61','90','91','119','120','60','TalkBack'].every(n=>help.includes(n)),'rules or points');
@@ -58,7 +58,7 @@ const failures=[];
      $('readSummary').click();
      expect(text('notice').includes(trumpText())&&text('notice').includes(scoreText())&&text('notice').includes(text('turn')),'accessible summary');
      expect(new Set(Object.keys(symbols).flatMap(s=>Object.keys(names).map(r=>label(s+':'+r)))).size===40,'40 distinct cards');
-     expect($('hand').firstElementChild.getAttribute('aria-label')===label('copas:A'),'card name');
+     expect(a.hand.length===2&&a.hand.every((c,i)=>$('hand').children[i].getAttribute('aria-label')===label(c)),'card name');
      expect($('callAudio').getAttribute('aria-label')===tr('Iniciar chamada de voz')&&$('callVideo').getAttribute('aria-label')===tr('Iniciar videochamada'),'call names');
      $('rememberDevice').click();
      expect(text('notice')===tr('Este dispositivo ficará memorizado.'),'remember');
