@@ -546,3 +546,110 @@ header:not(:has(#callShortcuts:not([hidden]) #callAudio:not([hidden]))) #relayCh
 #autoRelay{flex:0 0 1.35rem;inline-size:1.35rem;block-size:1.35rem;min-height:0;margin:0;accent-color:#f8cc6b}
 #autoRelay:focus-visible{outline:3px solid white;outline-offset:3px}
 #incomingCall{width:min(27rem,94vw);max-height:92dvh;overflow:auto;box-sizing:border-box}
+
+/* Live hand only. Let the menu, results, enlarged text and long names grow
+   normally. The score stays in flow and never covers a card. */
+#toggleTableInfo{
+ display:grid;place-items:center;min-width:48px;min-height:48px;padding:.3rem;
+ border:1px solid #bc9b61;border-radius:.7rem;background:#081f30;color:#ffdc81
+}
+#toggleTableInfo[aria-expanded=false] .chevron{transform:translateY(22px) scaleY(-1)}
+#tableBar:has(#tableNumbers[hidden]){display:none}
+body.playingTable main{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.45rem;
+ padding-block:.4rem
+}
+.playingTable main>:not(dialog){grid-column:1/-1;min-width:0}
+.playingTable main>header{grid-row:1}
+.playingTable main>#notice{
+ grid-area:2/1/3/2;align-self:center;line-height:1.25;margin:.2rem 0;
+ overflow-wrap:anywhere
+}
+.playingTable main>#gameEntry{
+ grid-area:2/2/3/3;align-self:center;gap:.45rem;margin-block:.35rem
+}
+.playingTable #gameMenu{min-width:4rem;padding-inline:.65rem}
+.playingTable #game{margin:0}
+.playingTable #tableBar{padding:.35rem .6rem;margin:0}
+.playingTable #tableNumbers{padding:0}
+.playingTable #game #board{margin-block-start:.35rem;padding:.5rem}
+.playingTable #game #stock{margin:0 0 .2rem;line-height:1.25}
+.playingTable #game #turn{
+ margin:0 0 .35rem;padding:.18rem .45rem;border:2px solid transparent;
+ min-height:calc(1.25em + .36rem + 4px);line-height:1.25
+}
+.playingTable #game #turn[data-active=true]{border-color:#ffe2a0}
+.playingTable #casinoSurface{
+ display:flex;flex-flow:row wrap;align-items:center;justify-content:center;column-gap:.55rem;
+ padding:.65rem;margin-bottom:.9rem
+}
+.playingTable #casinoSurface>:is(#casinoOpponent,#casinoPlay,div:last-child){flex:0 0 100%;min-width:0}
+.playingTable #casinoOpponent{flex-direction:row;justify-content:center;gap:.65rem}
+.playingTable .casino-seat{margin:0;max-width:52%;flex:none}
+.playingTable #casinoOpponentCards{min-height:0;min-width:0}
+.playingTable #casinoOpponentCards>*{flex-shrink:1;min-width:0}
+.playingTable #casinoPlay{margin:.35rem 0;min-height:clamp(155px,24dvh,230px)}
+.playingTable #casinoPlayer{margin:0}
+.playingTable #handTitle{margin:.15rem 0;font-size:1.1rem}
+.playingTable #casinoSurface #hand{--space:10px;gap:var(--space);padding:.75rem 0 .45rem}
+body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card{
+ width:clamp(54px,calc((100% - 8 * var(--space) - 1px) / 9),86px)
+}
+@media(min-width:761px){
+ .playingTable:not(.wideTable) main{max-width:960px}
+ .playingTable #casinoSurface #hand{--space:clamp(9px,1.1vw,12px)}
+}
+@media(max-width:760px){
+ body.playingTable main{padding:.3rem}
+ body.playingTable main>header{padding:.35rem .6rem;border-bottom-width:3px}
+ body.playingTable main>header h1{font-size:1.05rem}
+ body.playingTable main>header .creator-credit{margin-top:.1rem;font-size:.84rem;line-height:1.2}
+ body.playingTable header #relayChoice:not([hidden]){
+  font-size:.875rem;line-height:1.2;padding:.25rem 0 0;margin-top:.25rem
+ }
+ .playingTable main>#notice{font-size:.92rem}
+ .playingTable main>#gameEntry{margin-block:.25rem;gap:.35rem}
+ .playingTable #tableBar{padding:.25rem .55rem;border-radius:.75rem}
+ .playingTable #tableNumbers{display:grid;grid-template-columns:minmax(0,1fr);gap:.1rem;font-size:.875rem}
+ .playingTable #tableNumbers :is(#score,#trump){line-height:1.22}
+ .playingTable #game #board{padding:.25rem;margin-block-start:.25rem}
+ .playingTable #game #stock{font-size:.875rem;text-align:center}
+ .playingTable #game #turn{text-align:center;padding:.1rem .25rem;min-height:calc(1.25em + .2rem + 4px)}
+ body.playingTable #casinoSurface{padding:.45rem .4rem;border-width:5px}
+ .playingTable #casinoOpponent{gap:.4rem}
+ .playingTable :is(.casino-seat,#casinoPlayer){padding:.1rem .45rem;gap:.35rem}
+ .playingTable #casinoOpponentCards{gap:2px}
+ .playingTable #casinoOpponentCards>*{width:18px;height:28px}
+ .playingTable #casinoPlay{
+  grid-template-columns:clamp(72px,19vw,108px) minmax(0,1fr);
+  gap:.45rem;min-height:140px;min-height:clamp(130px,19dvh,165px);margin:.3rem 0
+ }
+ .playingTable #casinoStock{width:100%;height:112px}
+ .playingTable #casinoStockCount{inset:auto 0 0}
+ .playingTable #table{gap:.55rem;padding:0}
+ .playingTable #table .tablecard[data-seat]{gap:.32rem}
+ .playingTable #table .tablecard>span{padding:.12rem .25rem}
+ .playingTable #handTitle{font-size:1rem}
+ .playingTable #casinoSurface #hand{--space:clamp(7px,2.1vw,10px);row-gap:10px;padding:.65rem 0 .4rem}
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand{
+  max-width:min(100%,calc(clamp(240px,41.75dvh,380px) + 4 * var(--space)));
+  margin-inline:auto
+ }
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #hand .card{
+  width:clamp(48px,calc((100% - 4 * var(--space) - 1px) / 5),76px);
+  max-width:max(48px,8.35dvh)
+ }
+ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurface #table .card{
+  width:min(100%,clamp(62px,17vw,86px));max-width:max(62px,9.2dvh)
+ }
+}
+@media(max-height:680px) and (max-width:760px){
+ body.playingTable #casinoSurface{padding-block:.3rem}
+ .playingTable #casinoPlay{margin-block:.15rem}
+ .playingTable #game #stock{margin-bottom:.1rem}
+ .playingTable #game #turn{margin-bottom:.2rem}
+}
+@media(max-width:319px){
+ .playingTable #casinoPlay{grid-template-columns:minmax(0,1fr)}
+ .playingTable #casinoStock{width:90px}
+}
