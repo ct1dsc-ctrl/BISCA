@@ -1,24 +1,24 @@
-name: Bisca - acessibilidade e guia nos dez idiomas
+name: Teste externo da Bisca experimental em Linux
 on:
   push:
     branches: [validar-idiomas-2027-01-01]
+    paths: ['test_linux_public.js', '.github/workflows/bisca-regression.yml']
 permissions:
   contents: read
 jobs:
-  browser:
+  desktop:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node test_preferences.js
-      - run: npm install --no-save --no-package-lock playwright
-      - run: npx playwright install --with-deps chromium
       - run: |
-          python server.py >/tmp/bisca-test.log 2>&1 &
-          trap 'kill $! 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
-          node test_languages58.js
-          node test_experimental.js
+          cat /etc/os-release | grep PRETTY_NAME
+          node --check test_linux_public.js
+          npm install --no-package-lock --no-save playwright
+          npx playwright install --with-deps chromium firefox
+      - run: xvfb-run -a node test_linux_public.js
