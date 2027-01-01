@@ -5,6 +5,7 @@ const {chromium}=require('playwright');
  const browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),headless:true,args:['--no-sandbox']});
  try{
   await require('./test_table_fit.js')(browser);
+  await require('./test_visible_piles.js')(browser);
   await require('./test_felt.js')(browser);
   await require('./test_table_entry.js')(browser);
   await require('./test_reply_impact.js')(browser);

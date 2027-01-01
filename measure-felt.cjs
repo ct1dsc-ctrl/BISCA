@@ -19,7 +19,7 @@ while r['phase']=='play':
 print(json.dumps(frames))
 `],{encoding:'utf8'}));
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true});
  try{
  const sizes=process.argv.slice(2).map(s=>s.split('x').map(Number));
  await Promise.all(sizes.map(async ([width,height,red,mode])=>{
