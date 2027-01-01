@@ -185,7 +185,7 @@
   info.title=action;
  }
  // Measure after the previous focused button and the dice panel have left
- // the layout. Use page coordinates so a scrolled lobby cannot offset play.
+ // the layout. Reframe on entry or user action, never on a poll or a play.
  let pendingFrame;
  function alignTable(){
   if(!document.body.classList.contains('playingTable')||bar.hidden||numbers.hidden||
@@ -194,14 +194,23 @@
   const view=window.visualViewport;
   if(view&&view.scale>1.01)return;
   const height=Math.min(innerHeight,view?.height||innerHeight);
-  const top=bar.getBoundingClientRect().top+window.scrollY;
-  const bottom=$('casinoSurface').getBoundingClientRect().bottom+window.scrollY+10;
-  // Only scroll as far as the score. Large print remains scrollable.
-  window.scrollTo({top:Math.max(0,Math.min(top,bottom-height)),behavior:'instant'});
+  const top=bar.getBoundingClientRect().top;
+  const bottom=$('casinoSurface').getBoundingClientRect().bottom+10;
+  if(top<0||bottom-top>=height){
+   // Restoring focus in the previous screen can leave the page scrolled
+   // past the scoreboard. Bring its actual element back into view.
+   bar.scrollIntoView({block:'start',behavior:'instant'});
+  }else if(bottom>height){
+   window.scrollBy({top:bottom-height,behavior:'instant'});
+  }
  }
  function frameTable(){
   cancelAnimationFrame(pendingFrame);
-  pendingFrame=requestAnimationFrame(()=>{pendingFrame=requestAnimationFrame(alignTable)});
+  pendingFrame=requestAnimationFrame(()=>{
+   alignTable();
+   // The next paint includes the call toolbar and wrapped text on mobile.
+   pendingFrame=requestAnimationFrame(alignTable);
+  });
  }
  info.onclick=()=>{
   showNumbers(numbers.hidden);

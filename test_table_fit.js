@@ -32,7 +32,16 @@ module.exports=async function testTableFit(browser){
     await page.setViewportSize({width,height});
     await page.goto('http://127.0.0.1:8000/');
     await page.locator('#startGame').click();
-    await page.evaluate(s=>{state=s;render(null)},frame);
+    await page.evaluate(s=>{
+     state=s;render(null);
+     window.entryFrames=[];
+     const sample=()=>{
+      entryFrames.push([scrollY,Math.round($('tableBar').getBoundingClientRect().top),
+       Math.round($('casinoSurface').getBoundingClientRect().bottom),document.activeElement.id]);
+      if(entryFrames.length<3)requestAnimationFrame(sample);
+     };
+     requestAnimationFrame(sample);
+    },frame);
     await settled();
     const result=await page.evaluate(()=>{
      const box=el=>el.getBoundingClientRect();
@@ -44,6 +53,7 @@ module.exports=async function testTableFit(browser){
      });
      return {bad:bad.map(el=>el.id||el.tagName),top:Math.round(box($('tableBar')).top),
       viewport:[innerWidth,innerHeight,visualViewport.height,visualViewport.scale],scrollY,
+      entryFrames:bad.length?window.entryFrames:undefined,
       bottom:Math.round(box($('casinoSurface')).bottom),cards:cards.length,
       rows:sizes.map(y=>cards.filter(c=>Math.round(c.top)===y).length),
       width:Math.min(...cards.map(r=>Math.round(r.width))),overflow:document.documentElement.scrollWidth-innerWidth,
