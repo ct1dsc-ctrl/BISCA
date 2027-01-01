@@ -1,14 +1,18 @@
-name: Teste externo da Bisca experimental em Linux
+name: Bisca 5.8 - chamadas entre navegadores em Ubuntu
 on:
   push:
     branches: [validar-idiomas-2027-01-01]
-    paths: ['test_linux_public.js', '.github/workflows/bisca-regression.yml']
+    paths: ['test_linux_media.js', '.github/workflows/bisca-regression.yml']
 permissions:
   contents: read
 jobs:
-  desktop:
+  media:
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [cf, cc, ff]
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,8 +21,8 @@ jobs:
         with:
           node-version: '22'
       - run: |
-          cat /etc/os-release | grep PRETTY_NAME
-          node --check test_linux_public.js
+          grep PRETTY_NAME /etc/os-release
+          node --check test_linux_media.js
           npm install --no-package-lock --no-save playwright
           npx playwright install --with-deps chromium firefox
-      - run: xvfb-run -a node test_linux_public.js
+      - run: xvfb-run -a node test_linux_media.js ${{ matrix.pair }}
