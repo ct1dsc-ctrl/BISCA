@@ -22,8 +22,8 @@ g.play(r,1,g.legal(r,1)[0])
 print(json.dumps([end,start,record()]))
 `],{encoding:'utf8'}));
 module.exports=async function testNextDeal(browser){
- await Promise.all([0,1].map(async seat=>{
-  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:seat?320:390,height:seat?568:830}});
+ for(const seat of [0,1]){
+  const page=await browser.newPage({isMobile:true,hasTouch:true,reducedMotion:'no-preference',viewport:{width:seat?320:390,height:seat?568:830}});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -37,10 +37,13 @@ module.exports=async function testNextDeal(browser){
     show(end);
     const sounds=[];
     document.addEventListener('bisca:paper',e=>{if(e.detail==='riffle')sounds.push(performance.now())});
-    const samples=[];
+    const samples=[],timeline=[];
     const peek=()=>{
      const pack=document.querySelector('#casinoCollect>.riffle');
      const box=pack?.getBoundingClientRect();
+     timeline.push([Math.round(performance.now()-t0),state.phase,document.visibilityState,
+      matchMedia('(prefers-reduced-motion: reduce)').matches,document.body.classList.contains('bisca-no-motion'),
+      typeof window.biscaShuffleDeal,document.querySelectorAll('#hand button').length]);
      samples.push({
       pack:pack?.childElementCount,visible:box?.width>0&&box.top>=0&&box.bottom<=innerHeight+1,
       silent:pack?.inert&&pack.getAttribute('aria-hidden')==='true',
@@ -57,11 +60,12 @@ module.exports=async function testNextDeal(browser){
     const elapsed=performance.now()-t0;
     await delay(410);
     const exposed=$('casinoExposed').dataset.card;
-    return {elapsed,samples,shuffles:sounds.length,group:!!document.querySelector('.riffle'),
+    return {elapsed,timeline,samples,shuffles:sounds.length,group:!!document.querySelector('.riffle'),
      cards:$('hand').childElementCount,opponent:$('casinoOpponentCards').childElementCount,
      lead:document.querySelectorAll('#table .card').length,exposed:exposed===lead.exposed,
      focus:lead.seat!==lead.turn||document.activeElement.dataset.card===lead.legal[0]};
    },rows.map(pair=>pair[seat]));
+   console.log('Deal timeline',seat,JSON.stringify(report),errors);
    for(const sample of report.samples)assert.deepEqual(sample,{pack:40,visible:true,silent:true,clear:true});
    assert.ok(report.elapsed>=1990&&report.elapsed<3200,JSON.stringify(report));
    assert.deepEqual([report.shuffles,report.group,report.cards,report.opponent,report.lead,report.exposed,report.focus],
@@ -83,5 +87,5 @@ module.exports=async function testNextDeal(browser){
    assert.deepEqual(errors,[]);
    console.log('Shuffle',seat,Math.round(report.elapsed)+'ms, 40 backs alone, latest lead, focus, pause, exit, reload OK');
   }finally{await page.close()}
- }));
+ }
 };

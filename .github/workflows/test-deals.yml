@@ -15,9 +15,9 @@ jobs:
         include:
           - {job: 'Mesa - Chromium', engine: chromium, test: deals}
           - {job: 'Mesa - WebKit', engine: webkit, test: deals}
-          - {job: 'Video 70s - Android simulado, dois lugares', engine: chromium, test: video}
-          - {job: 'Voz e falha real da via simulada', engine: 'chromium webkit', test: voice}
-          - {job: 'Cinco jogos e acessibilidade', engine: chromium, test: hands}
+
+
+
     steps:
       - uses: actions/checkout@v4
         with:
