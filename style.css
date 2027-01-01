@@ -63,6 +63,16 @@ button{touch-action:manipulation}
  content:"";position:absolute;inset:10px;border:1px solid #d6b97e75;border-radius:inherit;
  pointer-events:none;z-index:-1;
 }
+/* A brief vertical impulse on the felt only. Keep the controls and score steady. */
+@keyframes bisca-reply-impact{
+ 0%,100%{transform:translateY(0)}
+ 18%{transform:translateY(2.5px)}
+ 46%{transform:translateY(-1.25px)}
+ 73%{transform:translateY(.5px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.bisca-no-motion) #casinoSurface.reply-impact{animation:bisca-reply-impact 150ms ease-out}
+}
 #casinoOpponent,#casinoPlayer{display:flex;flex-direction:column;align-items:center;gap:.45rem}
 .casino-seat,#casinoPlayer{width:max-content;max-width:100%;margin:auto;border-radius:2rem;padding:.3rem .8rem;background:#0f3628;border:1px solid #ab915a;color:#fff5da}
 .casino-seat{display:flex;align-items:center;gap:.55rem;font-size:.85rem}

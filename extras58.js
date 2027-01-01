@@ -109,7 +109,7 @@
   if(s.phase==='dice'&&s.can_roll&&(!p?.can_roll||p.dice_round!==s.dice_round))buzz([60,60,60]);
   if(s.paused&&!p?.paused){clearVoiceConfirmation();stopVoice();buzz(280);}
   if(s.phase==='play'&&!s.paused&&s.turn===s.seat&&(p?.phase!=='play'||p.turn!==s.turn||p.paused))buzz([100,65,45]);
-  if(s.phase==='trick'&&p?.phase!=='trick'&&s.trick_winner===s.seat)buzz([50,55,50,55,50]);
+  if(s.phase==='trick'&&p?.phase!=='trick'&&s.trick_winner===s.seat&&!e.detail.winningReply)buzz([50,55,50,55,50]);
   legal.disabled=!s.legal?.length;
   $('score').classList.toggle('series',!!s.match_mode?.startsWith('best'));
  });
