@@ -1,0 +1,64 @@
+name: Bisca - leitores de ecrã
+on:
+  push:
+    branches: [validar-leitores-2027-01-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readers:
+    name: ${{ matrix.reader }} / ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, reader: nvda, browser: chromium}
+          - {os: macos-15, reader: voiceOver, browser: webkit}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-package-lock --no-save playwright @guidepup/guidepup @guidepup/setup
+        shell: bash
+      - run: npx playwright install ${{ matrix.browser }}
+      - run: npx @guidepup/setup setup --ci
+        shell: bash
+      - run: npx @guidepup/setup install
+        shell: bash
+      - run: node a11y/journey.cjs
+        env:
+          READER: ${{ matrix.reader }}
+          BROWSER: ${{ matrix.browser }}
+          PYTHONUTF8: '1'
+  web:
+    name: Interface / ${{ matrix.browser }} / ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {browser: chromium, profile: desktop}
+          - {browser: firefox, profile: desktop}
+          - {browser: webkit, profile: iPhone}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --no-save playwright axe-core
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node a11y/journey.cjs
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PROFILE: ${{ matrix.profile }}
