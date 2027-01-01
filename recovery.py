@@ -32,12 +32,11 @@ def request(method, params=None, payload=None):
         raise StorageError("Snapshot storage unavailable") from None
 
 def encode(room):
-    state = {k:v for k,v in room.items() if k not in ("call", "_seen")}
+    state = {k:v for k,v in room.items() if k not in ("call", "_seen", "next_deadline")}
     state["bot_seen"] = sorted(state.get("bot_seen", ()))
     reference = state.get("pause_start", time.monotonic()) if state.get("paused") else time.monotonic()
-    for k in ("trick_deadline", "next_deadline"):
-        if state.get(k) is not None:
-            state[k] = max(0, state[k] - reference)
+    if state.get("trick_deadline") is not None:
+        state["trick_deadline"] = max(0, state["trick_deadline"] - reference)
     state.pop("pause_start", None)
     return state
 
@@ -45,9 +44,9 @@ def decode(state):
     room = dict(state)
     now = time.monotonic()
     room["bot_seen"] = set(room.get("bot_seen", ()))
-    for k in ("trick_deadline", "next_deadline"):
-        if room.get(k) is not None:
-            room[k] += now
+    room.pop("next_deadline", None)  # Discard countdowns from older snapshots.
+    if room.get("trick_deadline") is not None:
+        room["trick_deadline"] += now
     if room.get("paused"):
         room["pause_start"] = now
     room["call"] = {"mode":[None,None],"last":[0,0],"epoch":0,"seq":0,"messages":[[],[]]}

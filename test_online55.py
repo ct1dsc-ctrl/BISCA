@@ -71,6 +71,52 @@ class Online55(unittest.TestCase):
         self.call(action='next',**a)
         self.assertEqual(self.call(action='next',**b)['state']['scoresheet'],[])
 
+    def test_one_player_starts_the_next_hand(self):
+        a,b=self.two()
+        with g.LOCK:
+            r=g.ROOMS[a['room']]
+            r['match_mode']='five'
+            g.start(r)
+        for n,player in enumerate([b,a,b,a],1):
+            with g.LOCK:
+                lead=r['turn']
+                r.update(phase='trick',trick_deadline=0,trick_winner=0,
+                         stock=[],hands=[[],[]],captured=[90,30])
+            ended=self.call(action='state',**a)['state']
+            self.assertEqual(ended['phase'],'hand_end')
+            self.assertEqual(ended['score'],[n,0])
+            with g.LOCK:
+                snap=dict(g.recovery.encode(r),next_deadline=0)
+                r=g.ROOMS[a['room']]=g.recovery.decode(snap)
+            for peer in (a,b):
+                held=self.call(action='state',**peer)['state']
+                self.assertEqual(held['phase'],'hand_end')
+                self.assertEqual(held['result'],ended['result'])
+            cmd=dict(action='next',hand_no=n,match_id=ended['match_id'])
+            if n==1:
+                self.call(action='pause',choice='request',**a)
+                self.call(action='pause',choice='accept',**b)
+                self.assertEqual(self.call(**cmd,**a)['state']['phase'],'hand_end')
+                self.call(action='pause',choice='request',**b)
+                self.call(action='pause',choice='accept',**a)
+            else:
+                self.assertEqual(self.call(**old,**a)['state']['phase'],'hand_end')
+            old=cmd
+            started=self.call(**cmd,**player)['state']
+            self.assertEqual((started['phase'],started['hand_no'],started['turn']),('play',n+1,1-lead))
+            self.assertIsNone(started['result'])
+            self.assertEqual(started['scoresheet'],ended['scoresheet'])
+            for peer in (a,b):
+                replay=self.call(**cmd,**peer)['state']
+                self.assertEqual(replay['event'],started['event'])
+                self.assertEqual(replay['score'],[n,0])
+        with g.LOCK:
+            r.update(phase='trick',trick_deadline=0,trick_winner=1,
+                     stock=[],hands=[[],[]],captured=[0,120])
+        final=self.call(**old,**b)['state']
+        self.assertEqual(final['phase'],'match_end')
+        self.assertFalse(final['acknowledged'] or final['rematch_pending'])
+
     def test_invalid_profiles(self):
         for bad in [{'name':'x'*41},{'photo':'https://example.com/image.jpg'},{'photo':'data:image/svg+xml;base64,abc'},{'lang':'broken'}]:
             with self.assertRaises(urllib.error.HTTPError):self.call(action='create',profile=bad)

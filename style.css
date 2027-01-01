@@ -241,7 +241,7 @@ header h1{font-size:clamp(1.45rem,5vw,2.4rem);line-height:1.16}
 select{max-width:100%;font:inherit;min-height:46px;color:#0b3250;border:1px solid #276582;border-radius:.55rem;background:#f3faff;padding:.4rem}
 #settingsMenu input[type=range]{accent-color:#036c63;max-width:100%}
 #home button,#lobby button:not([aria-pressed]),#game button:not(.card),#settingsMenu button{border-radius:.7rem;font-weight:700;max-width:100%;overflow-wrap:anywhere}
-#startGame,#lobby #create,#botSetup #botStart,#dicePanel #rollDice,#board #next,#board #voice{background:var(--gold);color:#322300;border:2px solid #845301;box-shadow:0 3px 0 #80500f}
+#startGame,#lobby #create,#botSetup #botStart,#dicePanel #rollDice,#board #next,#board #startNextHand,#board #voice{background:var(--gold);color:#322300;border:2px solid #845301;box-shadow:0 3px 0 #80500f}
 #startGame,#homeHelp,#openMenu{min-height:62px;font-size:1.12rem}
 #openMenu,#openHelp,#lobby #createBot,#callPanel #callVideo,#settingsMenu #backgroundMusicMenu,#backgroundMusicGame{background:#5338b3;color:#fff}
 #lobby #botCancel,#callPanel #callAudio,#share,#settingsMenu #rememberDevice,#board #offerBreak{background:#075cae;color:white}
@@ -325,6 +325,10 @@ body[data-contrast=high] :is(#feedbackDialog,#feedbackDialog details){background
 body[data-contrast=high] #feedbackDialog a{color:#fff}
 
 /* Completed hands and rematches */
+#board #startNextHand{display:block;width:100%;margin:.65rem 0 1rem;scroll-margin-block:8rem 2rem}
+#board #startNextHand[hidden]{display:none}
+#board #result:not(:empty){color:#fff;line-height:1.55}
+body[data-contrast=high] #board #result:not(:empty){background:#000;border-color:#fff}
 #handReview{width:min(40rem,95vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;color:#103b32;background:#fffaf0;border:2px solid #dab776;border-radius:1rem;padding:0 1rem 1rem;overflow-wrap:anywhere;line-height:1.55}
 #handReview::backdrop{background:#031a20bd}
 #handReview button{max-width:100%;font-weight:700;overflow-wrap:anywhere}

@@ -16,7 +16,7 @@
  const changes=button('whatChanged',recap),open=button('reviewHand',openReview);
  open.hidden=true;open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-controls',review.id);
  $('tableQueries').append(changes);
- $('result').after(open);
+ $('startNextHand').after(open);
  let hand=null,index=0,reviewMatch=null;
  function localize(){
   for(const [id,source] of Object.entries({
