@@ -35,40 +35,51 @@ module.exports=async function testNextDeal(browser){
     const delay=ms=>new Promise(r=>setTimeout(r,ms));
     const [end,start,lead]=rows;
     show(end);
-    const sounds=[];
-    document.addEventListener('bisca:paper',e=>{if(e.detail==='riffle')sounds.push(performance.now())});
-    const samples=[],timeline=[];
+    await delay(300);
+    let shuffles=0,painted=0;
+    document.addEventListener('bisca:paper',e=>{if(e.detail==='riffle')shuffles++});
+    const t0=performance.now();
+    const samples=[];
     const peek=()=>{
      const pack=document.querySelector('#casinoCollect>.riffle');
      const box=pack?.getBoundingClientRect();
-     timeline.push([Math.round(performance.now()-t0),state.phase,document.visibilityState,
-      matchMedia('(prefers-reduced-motion: reduce)').matches,document.body.classList.contains('bisca-no-motion'),
-      typeof window.biscaShuffleDeal,document.querySelectorAll('#hand button').length]);
-     samples.push({
-      pack:pack?.childElementCount,visible:box?.width>0&&box.top>=0&&box.bottom<=innerHeight+1,
-      silent:pack?.inert&&pack.getAttribute('aria-hidden')==='true',
-      clear:!document.querySelector('#hand button,#casinoOpponentCards span,#table .card,#casinoExposed .card,.trick-stack .casino-card-back')&&
-       $('casinoStock').hidden&&$('startNextHand').hidden&&!$('result').textContent&&!$('trump').textContent&&!$('notice').textContent
-     });
+     const alone=!document.querySelector('#hand button,#casinoOpponentCards span,#table .card,#casinoExposed .card,.trick-stack .casino-card-back')&&
+      $('casinoStock').hidden&&$('startNextHand').hidden&&!$('result').textContent&&!$('trump').textContent&&!$('notice').textContent;
+     samples.push({ms:Math.round(performance.now()-t0),alone,count:pack?.childElementCount,
+      visible:box?.width>0&&box.top>=0&&box.bottom<=innerHeight+1,
+      silent:pack?.inert&&pack.getAttribute('aria-hidden')==='true'});
     };
-    const t0=performance.now();
+    // Measure the actual DOM change. A busy renderer may service a short
+    // timeout after the deal, so do not sum consecutive sleep intervals.
+    const dealt=new Promise(resolve=>{
+     const observer=new MutationObserver(()=>{
+      if(!$('hand').childElementCount)return;
+      observer.disconnect();
+      resolve({elapsed:performance.now()-t0,overlap:!!document.querySelector('.riffle')});
+     });
+     observer.observe($('hand'),{childList:true});
+    });
     show(start);peek();
-    await delay(500);show(start);peek();
-    await delay(650);show(lead);peek();
-    await delay(450);show(lead);peek();
-    while(!$('hand').childElementCount&&performance.now()-t0<4000)await delay(15);
-    const elapsed=performance.now()-t0;
-    await delay(410);
-    const exposed=$('casinoExposed').dataset.card;
-    return {elapsed,timeline,samples,shuffles:sounds.length,group:!!document.querySelector('.riffle'),
-     cards:$('hand').childElementCount,opponent:$('casinoOpponentCards').childElementCount,
-     lead:document.querySelectorAll('#table .card').length,exposed:exposed===lead.exposed,
+    show(start);show(lead);peek();
+    function frame(){
+     if(state.phase!=='shuffling')return;
+     const pack=document.querySelector('#casinoCollect>.riffle');
+     if(pack&&Number(getComputedStyle(pack).opacity)>.1)painted++;
+     if(samples.length<3||performance.now()-t0>samples.at(-1).ms+350)peek();
+     requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    const timing=await Promise.race([dealt,delay(5000).then(()=>({elapsed:-1}))]);
+    await delay(450);
+    return {...timing,samples,painted,shuffles,cards:$('hand').childElementCount,
+     opponent:$('casinoOpponentCards').childElementCount,
+     lead:document.querySelectorAll('#table .card').length,exposed:$('casinoExposed').dataset.card===lead.exposed,
      focus:lead.seat!==lead.turn||document.activeElement.dataset.card===lead.legal[0]};
    },rows.map(pair=>pair[seat]));
    console.log('Deal timeline',seat,JSON.stringify(report),errors);
-   for(const sample of report.samples)assert.deepEqual(sample,{pack:40,visible:true,silent:true,clear:true});
-   assert.ok(report.elapsed>=1990&&report.elapsed<3200,JSON.stringify(report));
-   assert.deepEqual([report.shuffles,report.group,report.cards,report.opponent,report.lead,report.exposed,report.focus],
+   for(const sample of report.samples)assert.ok(sample.alone&&sample.visible&&sample.silent&&sample.count===40);
+   assert.ok(report.painted>0&&report.elapsed>=1990&&report.elapsed<3300,JSON.stringify(report));
+   assert.deepEqual([report.shuffles,report.overlap,report.cards,report.opponent,report.lead,report.exposed,report.focus],
     [1,false,seat?8:9,seat?9:8,1,true,true]);
    const cleanup=await page.evaluate(async rows=>{
     const show=(s,reload=false)=>{const prev=state;state=structuredClone(s);render(reload?null:prev)};

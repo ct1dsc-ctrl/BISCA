@@ -15,9 +15,10 @@ jobs:
         include:
           - {job: 'Mesa - Chromium', engine: chromium, test: deals}
           - {job: 'Mesa - WebKit', engine: webkit, test: deals}
-
-
-
+          - {job: 'Video 70s - Android simulado, dois lugares', engine: chromium, test: video}
+          - {job: 'Voz e falha simulada da ligação', engine: 'chromium webkit', test: voice}
+          - {job: 'Video 195s - pausas e som bidirecional', engine: chromium, test: pauses}
+          - {job: 'Cinco jogos e acessibilidade', engine: chromium, test: hands}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,5 +46,6 @@ jobs:
               ;;
             video) LONG_NOTICE=1 VIDEO_ONLY=1 TWO_ANDROID=1 ANDROID_CHROME=1 node test_call_relay.js ;;
             voice) VOICE_ONLY=1 WEBKIT=1 node test_call_relay.js ;;
+            pauses) LONG_PAUSES=1 node test_auto_audio.js ;;
             hands) node test_hand_result.js ;;
           esac

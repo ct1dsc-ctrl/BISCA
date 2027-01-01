@@ -139,6 +139,61 @@ const {chromium}=require('playwright');
    for(const p of both)if(await p.locator('#rollDice').isVisible()&&await p.locator('#rollDice').isEnabled())await p.locator('#rollDice').click();
    await a.waitForTimeout(800);
   }
+  if(process.env.LONG_PAUSES==='1'){
+   // Synthetic, independent local media. The remote audio must have the
+   // OTHER player's frequency, and the video must advance across the pause.
+   await start(b,true);
+   const started=Date.now();
+   const elapsed=()=>Math.round((Date.now()-started)/1000);
+   const waitUntil=async seconds=>{
+    while(Date.now()-started<seconds*1000){
+     await a.waitForTimeout(Math.min(15000,Math.max(1,seconds*1000-Date.now()+started)));
+     await checkAudio();
+    }
+   };
+   const videoFrames=()=>Promise.all(both.map(p=>p.evaluate(async()=>{
+    const v=[...(await pc.getStats()).values()].find(x=>x.type==='inbound-rtp'&&x.kind==='video');
+    if($('remoteVideo').paused||!$('remoteVideo').videoWidth||!v?.framesDecoded)throw Error('Missing video');
+    return v.framesDecoded;
+   })));
+   const setQuiet=(senders,value)=>Promise.all(senders.map(p=>p.evaluate(q=>{inputs.at(-1).gain.gain.value=q?0:.25;},value)));
+   const checkPause=async(senders,ms)=>{
+    const before=await videoFrames();
+    const counts=await Promise.all(both.map(p=>p.evaluate(()=>contexts.length)));
+    await setQuiet(senders,true);
+    await a.waitForTimeout(ms);
+    const after=await videoFrames();
+    assert.ok(after.every((n,i)=>n>before[i]),'Video stopped during the pause');
+    if(senders.length===1)await nativeSound(a);
+    for(const p of senders)assert.ok(await p.evaluate(()=>inputs.at(-1).track.enabled));
+    await setQuiet(senders,false);
+    await checkAudio();
+    assert.deepEqual(await Promise.all(both.map(p=>p.evaluate(()=>contexts.length))),counts);
+    console.log('Elapsed',elapsed(),'s: pause',ms,'ms, silent directions',senders.length,
+     'audio resumed, video frames gained',after.map((n,i)=>n-before[i]),'no manual retry or new audio context');
+   };
+   let paired=false;
+   const checkAudio=()=>paired?voice():Promise.all([nativeSound(a),sound(b)]);
+   await rtp(a,false);
+   await checkAudio();
+   await waitUntil(120);
+   await checkPause([a],13000);
+   assert.equal(await a.evaluate(()=>contexts.length),0,'Healthy incoming route must stay unchanged');
+   await rtp(b,false);paired=true;
+   await checkAudio();
+   await waitUntil(180);
+   await checkPause(both,15000);
+   await Promise.all(both.map(p=>rtp(p,true)));
+   await Promise.all(both.map(nativeSound));
+   for(const p of both){
+    await p.waitForFunction(()=>$('callBackupSend').hidden);
+    assert.equal(await p.evaluate(()=>inputs.length),1,'No new microphone request');
+   }
+   await end(b);
+   assert.deepEqual(errors,[]);
+   console.log('Long call ended, direct sound restored and all automatic contexts closed');
+   return;
+  }
   // Both players explicitly select the manual route. Neither a pause nor
   // restored RTP should switch either one away from their chosen output.
   await start(b,true);
