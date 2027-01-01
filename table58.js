@@ -126,7 +126,7 @@
     {offset,transform:cut},
     {offset:offset+.042,transform:pose(side*43,-12-i*.2,side*32,side*6,18)},
     {offset:offset+.076,transform:pose(side*31,-i*.21,side*2,side*3,11)},
-    {offset:.59,transform:pose(side*30,-i*.22,side*4,side*2,11)},
+    {offset:.605,transform:pose(side*30,-i*.22,side*4,side*2,11)},
     {offset:.71,transform:pose(side*8,-7-i*.38,-side*20,side*2,19)},
     {offset:.82,transform:pose(0,-i*.19,0,0,11)},
     {offset:.89,transform:pose(0,-4-i*.2,0,0,12)},
@@ -213,7 +213,7 @@
   const same=previousKey===key&&prev?.id===s.id&&prev.match_id===s.match_id&&prev.hand_no===s.hand_no;
   const starting=!same&&s.phase==='play'&&prev?.id===s.id&&['dice','hand_end','waiting'].includes(prev.phase);
   const ending=same&&s.result&&!prev.result;
-  if(!same||s.paused&&!prev?.paused||ending)clear();
+  if(!same||(s.paused&&!prev?.paused)||ending)clear();
   previousKey=key;lastState=s;
   if(same&&prev.phase===s.phase&&prev.event===s.event&&!!prev.paused===!!s.paused)return;
   const places=seats(s),counts=countsFor(s);
@@ -241,8 +241,9 @@
    // The existing start cue finishes at 1.37s. Nothing waits on this timer.
    later(1400,()=>{if(lastState.phase==='play'&&!lastState.last_trick)shuffle()});
   }else if(ending){
-   // Let applause (1.935s), the loss cue or the draw play out first.
-   later(2050,()=>gather(places,counts));
+   // The final crowd lasts 4s. Keep each shorter hand cue unchanged.
+   const seriesEnd=s.phase==='match_end'&&['best3','best5','best7'].includes(s.match_mode);
+   later(seriesEnd?4250:2050,()=>gather(places,counts));
   }
   if(s.table.length){
    // A quick player can lead immediately. Clear the centre for the card.

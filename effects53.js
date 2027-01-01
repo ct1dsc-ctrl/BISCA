@@ -103,50 +103,57 @@ function ready(play){
  const started=Date.now();
  a.resume().then(()=>{if(enabled&&a.state==='running'&&Date.now()-started<1200)play();}).catch(()=>{});
 }
-// Two short paper sounds use the existing effects channel. Never wait for
-// decoding in the game loop, or start a late effect over a different turn.
-const paperBuffers=new Map();
-let paperSource=null,paperVersion=0;
-function paperBuffer(a,name){
- if(!paperBuffers.has(name)){
+// Keep paper and match effects separate. They share the original local
+// volume, sound profile and audio context, without touching speech or music.
+const samples=new Map(),sampleNames=['riffle','gather','applause','boo'];
+const paper={version:0},crowd={version:0};
+function loadSample(a,name){
+ if(!samples.has(name)){
   const decoded=fetch('/'+name+'.mp3').then(r=>{
-   if(!r.ok)throw Error('Missing card sound');
+   if(!r.ok)throw Error('Missing game sound');
    return r.arrayBuffer();
-  }).then(data=>a.decodeAudioData(data)).catch(()=>{paperBuffers.delete(name);return null});
-  paperBuffers.set(name,decoded);
+  }).then(data=>a.decodeAudioData(data)).catch(()=>{samples.delete(name);return null});
+  samples.set(name,decoded);
  }
- return paperBuffers.get(name);
+ return samples.get(name);
 }
-function stopPaper(){
- paperVersion++;
- if(paperSource){try{paperSource.stop()}catch{}paperSource=null;}
+function stopSample(channel){
+ channel.version++;
+ if(channel.source){try{channel.source.stop()}catch{}channel.source=null;}
 }
-function warmPaper(){
+function stopSamples(){stopSample(paper);stopSample(crowd)}
+function warmSamples(){
  if(soundProfile==='essential'||!enabled)return;
  const a=audio();
- if(a?.decodeAudioData)for(const name of ['riffle','gather'])paperBuffer(a,name);
+ if(a?.decodeAudioData)for(const name of sampleNames)loadSample(a,name);
 }
-document.addEventListener('bisca:table-entry',warmPaper);
-document.addEventListener('pointerdown',warmPaper,{once:true});
-document.addEventListener('bisca:paper',e=>{
- stopPaper();
- const name=e.detail;
- if(!['riffle','gather'].includes(name)||soundProfile==='essential'||document.hidden)return;
+document.addEventListener('bisca:table-entry',warmSamples);
+document.addEventListener('pointerdown',warmSamples,{once:true});
+function playSample(channel,name){
+ stopSample(channel);
+ if(!sampleNames.includes(name)||soundProfile==='essential'||document.hidden)return;
  const a=audio();if(!a?.decodeAudioData)return;
- const version=paperVersion,deadline=performance.now()+360;
- paperBuffer(a,name).then(buffer=>{
-  if(!buffer||version!==paperVersion||performance.now()>deadline||document.hidden||
-     !enabled||!effectVolume()||soundProfile==='essential'||a.state!=='running')return;
+ const version=channel.version,deadline=performance.now()+(channel===crowd?120:360);
+ loadSample(a,name).then(buffer=>{
+  if(version!==channel.version||document.hidden||!enabled||!effectVolume()||
+     soundProfile==='essential'||a.state!=='running')return;
+  if(!buffer||performance.now()>deadline){
+   if(channel===crowd&&performance.now()<deadline+450)(name==='applause'?applause:boo)();
+   return;
+  }
   const src=a.createBufferSource(),gain=a.createGain();
   src.buffer=buffer;
   gain.gain.value=effectVolume()*($('audio').checked ? .28 : .49);
   src.connect(gain);gain.connect(a.destination);
-  src.onended=()=>{if(paperSource===src)paperSource=null;src.disconnect();gain.disconnect()};
-  paperSource=src;src.start();
+  src.onended=()=>{if(channel.source===src)channel.source=null;src.disconnect();gain.disconnect()};
+  channel.source=src;src.start();
  }).catch(()=>{});
-});
-for(const control of [checkbox,profileSelect])control.addEventListener('change',stopPaper);
-$('effectsVolume').addEventListener('input',stopPaper);
+}
+document.addEventListener('bisca:paper',e=>playSample(paper,e.detail));
+document.addEventListener('bisca:return-home',stopSamples);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSamples()});
+for(const control of [checkbox,profileSelect])control.addEventListener('change',stopSamples);
+$('effectsVolume').addEventListener('input',stopSamples);
 function noiseImpact(start,duration,frequency,volume,kind='bandpass'){
  const a=audio();if(!a||a.state!=='running')return;
  const buffer=a.createBuffer(1,Math.ceil(a.sampleRate*duration),a.sampleRate),data=buffer.getChannelData(0);
@@ -176,7 +183,7 @@ function boo(){
   tone(480+i*39,t,1.5,'sine',.014);
  });
 }
-function cue(type,impacts){
+function cue(type,impacts,seriesEnd=false){
  if(type==='card')vibrate(45);
  if(type==='win')vibrate([90,65,90,65,150]);
  if(type==='lose')vibrate([170,100,170]);
@@ -191,8 +198,8 @@ function cue(type,impacts){
    noiseImpact(.005,.07,3600,.29,'highpass');
    tone(strong ? 86 : 100,0,strong ? .085 : .065,'triangle',strong ? .09 : .07);
   }
-  if(type==='win')applause();
-  if(type==='lose')boo();
+  if(type==='win')seriesEnd?playSample(crowd,'applause'):applause();
+  if(type==='lose')seriesEnd?playSample(crowd,'boo'):boo();
   if(type==='draw'){tone(392,0,.25,'triangle',.05);tone(494,.19,.25,'triangle',.05);}
   if(type==='dice')diceRoll(impacts);
  });
@@ -265,6 +272,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTurn()
 
 document.addEventListener('bisca:state',event=>{
  const s=event.detail.current,prev=event.detail.previous,reply=event.detail.winningReply;
+ if(s?.phase!=='match_end'||s.match_id!==prev?.match_id)stopSample(crowd);
  monitorTurn(s);
  if(!s||s.phase==='waiting')return;
  const roomKey=s.id,handKey=s.hand_no;
@@ -284,7 +292,11 @@ document.addEventListener('bisca:state',event=>{
   }
  }
  if((s.phase==='hand_end'||s.phase==='match_end')&&!finished&&s.score&&typeof s.seat==='number'){
-  finished=true;const points=s.result?.points||s.score;const won=points[s.seat]>points[1-s.seat];cue(points[s.seat]===points[1-s.seat]?'draw':won?'win':'lose');
+  finished=true;
+  const seriesEnd=s.phase==='match_end'&&['best3','best5','best7'].includes(s.match_mode);
+  const points=seriesEnd?s.wins:(s.result?.points||s.score);
+  const won=points[s.seat]>points[1-s.seat];
+  cue(points[s.seat]===points[1-s.seat]?'draw':won?'win':'lose',null,seriesEnd);
   if(won&&!document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const board=$('board');if(board){board.classList.remove('celebrate');void board.offsetWidth;board.classList.add('celebrate');}
   }

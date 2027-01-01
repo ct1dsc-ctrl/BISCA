@@ -51,7 +51,10 @@ module.exports=async function testTableFit(browser){
       const r=box(el);
       return !r.width||r.left< -1||r.right>innerWidth+1||r.top< -1||r.bottom>innerHeight+1;
      });
-     return {bad:bad.map(el=>el.id||el.tagName),top:Math.round(box($('tableBar')).top),
+     const kit=[...document.querySelectorAll('.felt-place .gin,.felt-place .trick-stack')].map(box);
+     const faces=[...document.querySelectorAll('#casinoStock,#table .tablecard,#hand button')].map(box);
+     const collision=kit.some(p=>!p.width||!p.height||faces.some(c=>p.right>c.left+1&&p.left<c.right-1&&p.top<c.bottom-1&&p.bottom>c.top+1));
+     return {kit:kit.length,collision,bad:bad.map(el=>el.id||el.tagName),top:Math.round(box($('tableBar')).top),
       viewport:[innerWidth,innerHeight,visualViewport.height,visualViewport.scale],scrollY,
       entryFrames:bad.length?window.entryFrames:undefined,
       bottom:Math.round(box($('casinoSurface')).bottom),cards:cards.length,
@@ -62,6 +65,8 @@ module.exports=async function testTableFit(browser){
     console.log('Table fit',tag,JSON.stringify(result));
     try{
      assert.deepEqual(result.bad,[],tag);
+     assert.equal(result.kit,4,tag);
+     assert.equal(result.collision,false,tag+' decorations must not cover playing cards');
      assert.ok(result.top>=-1&&result.bottom<=height+1&&result.overflow<=1,tag);
      assert.equal(result.cards,9);
      assert.deepEqual(result.rows,width<=430?[5,4]:[9],tag);

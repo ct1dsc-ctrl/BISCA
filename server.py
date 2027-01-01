@@ -571,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         files={'/review58.js':('review58.js','text/javascript; charset=utf-8'),'/extras58.js':('extras58.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/admin-feedback':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/ui53.js':('ui53.js','text/javascript; charset=utf-8'),'/effects53.js':('effects53.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/locales55.js':('locales55.js','text/javascript; charset=utf-8'),'/enhancements55.js':('enhancements55.js','text/javascript; charset=utf-8'),'/call55.js':('call55.js','text/javascript; charset=utf-8')}
-        for clip in ('riffle.mp3','gather.mp3'):
+        for clip in ('riffle.mp3','gather.mp3','applause.mp3','boo.mp3'):
             files['/'+clip]=(clip,'audio/mpeg')
         for script in ('callBackup.js','voiceFrames.js','callRelay.js','table58.js'):
             files['/'+script]=(script,'text/javascript; charset=utf-8')

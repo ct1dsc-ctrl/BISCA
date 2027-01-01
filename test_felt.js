@@ -102,4 +102,61 @@ module.exports=async function testFelt(browser){
   }finally{await page.close()}
  };
  await Promise.all([run(0),run(1)]);
+ await Promise.all(['best3','best5','best7'].map(mode=>seriesTest(browser,mode)));
 };
+
+// Both seats hear the series result exactly once. Make the match tally
+// decisive even if points in another score field give the opposite result.
+async function seriesTest(browser,mode){
+ const page=await browser.newPage({viewport:{width:390,height:740}});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.addInitScript(()=>{
+   window.output=[];
+   const names=new WeakMap(),raw=AudioBufferSourceNode.prototype.start;
+   const decode=AudioContext.prototype.decodeAudioData,bytes=Response.prototype.arrayBuffer;
+   Response.prototype.arrayBuffer=async function(){
+    const data=await bytes.call(this);
+    if(this.url.endsWith('.mp3'))names.set(data,new URL(this.url).pathname);
+    return data;
+   };
+   AudioContext.prototype.decodeAudioData=async function(data){
+    const path=names.get(data),clip=await decode.call(this,data);
+    names.set(clip, path);return clip;
+   };
+   AudioBufferSourceNode.prototype.start=function(...args){
+    const path=names.get(this.buffer);
+    if(path)output.push([path,this.buffer.duration,performance.now()]);
+    return raw.apply(this,args);
+   };
+   localStorage.setItem('bisca-music','0');
+  });
+  await page.goto('http://127.0.0.1:8000/');
+  await page.locator('#startGame').click();
+  await page.waitForFunction(()=>document.readyState==='complete');
+  const reports=await page.evaluate(async({mode,frames})=>{
+   const n=(Number(mode.slice(-1))+1)/2;
+   const results=[];
+   for(const seat of [0,1]){
+    const id='test-'+mode+'-'+seat,match={match_mode:mode,match_id:id,id};
+    let pre={...frames[5][seat],...match,wins:[n-1,n-1]};
+    let end={...frames[6][seat],...match,phase:'match_end',wins:[n,n-1],score:[1,4],rematch_pending:false};
+    state=pre;render(null);
+    await new Promise(resolve=>setTimeout(resolve,240));
+    output.length=0;
+    state=end;render(pre);render(end);
+    await new Promise(resolve=>setTimeout(resolve,4520));
+    results.push(output.slice());
+   }
+   return results;
+  },{frames,mode});
+  for(const [seat,clips] of reports.entries()){
+   assert.deepEqual(clips.map(c=>c[0]),[seat?'/boo.mp3':'/applause.mp3','/gather.mp3'],JSON.stringify({mode,seat,clips}));
+   assert.ok(Math.abs(clips[0][1]-4)<.05);
+   assert.ok(clips[1][2]-clips[0][2]>=4000);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Series OK',mode,'both seats, 4s applause / boo and subsequent collection');
+ }finally{await page.close()}
+}
