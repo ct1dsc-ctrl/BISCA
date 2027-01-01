@@ -161,3 +161,25 @@ console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone pa
  assert.equal(focusCount,1);
  console.log('Resultado acessível, foco único e comando de voz entre jogos: OK.');
 }
+
+// Successful table entry resets effects, not voice consent or accessibility.
+{
+ const box=boot(new Map([['bisca-effects','0'],['bisca-vibration','0'],['bisca-music','0'],
+  ['bisca-animals','0'],['bisca-reduce-motion','1'],['bisca-sound-profile','essential'],
+  ['bisca-effects-volume','0'],['bisca-focus-hand','1'],['bisca-language','en']]));
+ box.get('effectsVolume').value='0';
+ box.run("document.dispatchEvent(new Event('bisca:table-entry'))");
+ for(const id of ['soundEffects','vibrationEffects','animalEffects','autoFocusHand'])assert.equal(box.get(id).checked,true,id);
+ for(const id of ['reduceMotion','autoVoice','audio'])assert.equal(box.get(id).checked,false,id);
+ assert.equal(box.run("document.body.classList.contains('bisca-no-motion')"),false);
+ assert.equal(box.get('soundProfile').value,'full');
+ assert.equal(box.get('backgroundMusicMenu').getAttribute('aria-pressed'),'true');
+ assert.equal(box.get('effectsVolume').value,'80');
+ assert.equal(box.storage.get('bisca-effects-volume'),'80');
+ assert.equal(box.recognizers.length,0);
+ assert.match(box.get('preferencesNotice').textContent,/new table/);
+ box.get('effectsVolume').value='35';
+ box.run("document.dispatchEvent(new Event('bisca:table-entry'))");
+ assert.equal(box.get('effectsVolume').value,'35');
+ console.log('New table: effects enabled, accessibility and voice consent retained: OK.');
+}

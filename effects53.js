@@ -168,6 +168,24 @@ const animalCheck=document.createElement('input');animalCheck.type='checkbox';an
 try{animalCheck.checked=localStorage.getItem('bisca-animals')!=='0'}catch{animalCheck.checked=true}
 animalLabel.append(animalCheck,document.createTextNode(' Animações do macaco e do leão'));$('settingsMenu').append(animalLabel);
 animalCheck.onchange=()=>{try{localStorage.setItem('bisca-animals',animalCheck.checked?'1':'0')}catch{}};
+document.addEventListener('bisca:table-entry',()=>{
+ // Reuse the menu controls so the displayed and persisted choices agree.
+ for(const control of [checkbox,vibrationCheck,animalCheck]){
+  control.checked=true;
+  control.onchange();
+ }
+ musicEnabled=true;
+ save('bisca-music','1');
+ renderMusicButtons();
+ soundProfile='full';
+ profileSelect.value=soundProfile;
+ save('bisca-sound-profile',soundProfile);
+ const volume=$('effectsVolume');
+ if(!(Number(volume.value)>0)){
+  volume.value=volume.defaultValue||'80';
+  save('bisca-effects-volume',volume.value);
+ }
+});
 document.addEventListener('bisca:animal',e=>{
  if(!animalCheck.checked)return;
  const won=e.detail.won;

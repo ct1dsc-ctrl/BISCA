@@ -83,7 +83,13 @@ async function api(action,extra={}){
  if(busy)return;busy=true;const version=sessionVersion;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);if(action!=='state')error('');
  try{const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(session||{}),...(['create','join'].includes(action)?{profile:window.biscaProfile?.()||{lang:gameLanguage()}}:{}),...extra}),signal:controller.signal});const data=await response.json();if(version!==sessionVersion)return;if(!response.ok){if(session&&(data.error==='Mesa inexistente ou expirada.'||response.status===403)){returnToLobby(tr('A mesa foi encerrada ou expirou.'));return}throw new Error(tr(data.error||'Pedido falhou.'));}
  if(recovering){recovering=false;retryCount=0;retryAt=0;error('');announce(tr('Ligação recuperada. A partida continua.'),true);}
- if(data.token){clearGameAnnouncements();lastTrickEvent=null;session={room:data.state.id,token:data.token};save('bisca-session',JSON.stringify(session));history.replaceState(null,'',location.pathname);}
+ if(data.token){
+  clearGameAnnouncements();lastTrickEvent=null;
+  session={room:data.state.id,token:data.token};
+  save('bisca-session',JSON.stringify(session));history.replaceState(null,'',location.pathname);
+  // Only successful seat creation. Polls, reloads and rematches keep the current choices.
+  if(action==='create'||action==='join')document.dispatchEvent(new Event('bisca:table-entry'));
+ }
  if(data.state){const previous=state;state=data.state;render(previous);}
  }catch(e){if(version!==sessionVersion)return;if(session&&(e.name==='AbortError'||e instanceof TypeError)){if(!recovering){recovering=true;error(tr('Ligação interrompida. A tentar recuperar.'));}retryAt=Date.now()+Math.min(8000,500*2**Math.min(retryCount++,4));}else if(action!=='state'||!$('error').textContent)error(e.message);}
  finally{clearTimeout(timeout);if(version===sessionVersion)busy=false}
