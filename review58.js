@@ -176,7 +176,7 @@
   write(toggle,w[wide?1:0]);
   toggle.setAttribute('aria-pressed',String(wide));
   write(open,w[2]);open.setAttribute('aria-label',w[3]);
-  write($('sheetTitle'),w[3]);write($('closeSheet'),tr('Voltar'));
+  write($('sheetTitle'),w[3]);write($('closeSheet'),$('closeMenu').textContent);
  }
  function layout(value){
   wide=value;

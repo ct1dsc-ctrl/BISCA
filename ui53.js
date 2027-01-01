@@ -82,8 +82,8 @@ opener.onclick=()=>{
  target?.focus();
 };
 el('languageBack').onclick=()=>{picker.close();opener.focus({preventScroll:true});};
-el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1');el('notice').textContent=lang==='pt-PT'?'Este dispositivo ficará memorizado.':'Device preference saved in this browser.';}catch{el('notice').textContent=lang==='pt-PT'?'O navegador não permitiu guardar as preferências. Verifica as definições de armazenamento.':'This browser did not allow preferences to be saved.';}};
-el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=lang==='pt-PT'?'Memorização removida neste navegador. A partida atual não foi interrompida.':'Saved device preference removed. Current game continues.';};
+el('rememberDevice').onclick=()=>{try{localStorage.setItem('bisca-remember','1');el('notice').textContent=tr('Este dispositivo ficará memorizado.');}catch{el('notice').textContent=tr('O navegador não permitiu guardar as preferências. Verifica as definições de armazenamento.');}};
+el('forgetDevice').onclick=()=>{try{localStorage.removeItem('bisca-remember');localStorage.removeItem('bisca-session')}catch{}el('notice').textContent=tr('Memorização removida neste navegador. A partida atual não foi interrompida.');};
 const motionLabel=document.createElement('label');motionLabel.className='check';
 const motionCheck=document.createElement('input');motionCheck.type='checkbox';motionCheck.id='reduceMotion';
 motionLabel.append(motionCheck,document.createTextNode(' Reduzir animações visuais'));
@@ -126,6 +126,17 @@ document.addEventListener('bisca:language',()=>{
   const n=document.createElement(i===0||i===3?'h3':'p');
   n.textContent=t;el('help').append(n);
  }
+ const topics=guideTopics58();
+ const section=(tag,text)=>{
+  const n=document.createElement(tag);n.textContent=text;el('help').append(n);
+ };
+ section('p',topics[8]);
+ for(const index of [0,3,6]){
+  section('h3',topics[index]);
+  if(index===6)section('p',el('preferencesNotice').textContent);
+  section('p',topics[index+1]);
+  if(index!==6)section('p',topics[index+2]);
+ }
  // Reuse the full translated guide, including the game formats and accessibility notes.
  const label=el('openHelp').textContent;
  el('homeHelp').textContent=el('helpTitle').textContent=label;
@@ -157,6 +168,6 @@ if(invite){
 }
 try{if(localStorage.getItem('bisca-session'))el('home').hidden=true}catch{}
 document.addEventListener('bisca:return-home',home);
-// Do not claim voice gameplay is translated: the recognizer and card announcements remain pt-PT.
+
 
 })();

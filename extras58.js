@@ -100,6 +100,11 @@
   heading.textContent=tr('Vazas da mão {n}',{n:h.number})+' · '+h.points[s.seat]+' – '+h.points[1-s.seat];
   items.replaceChildren(...h.tricks.map(t=>node('li',null,t.cards.map(played).join(' ')+(t.winner===s.seat?' '+phrase('wonTrick','Ganhaste a baza.'):' '+phrase('lostTrick','O adversário ganhou a baza.')))));
  }
+ document.addEventListener('bisca:language',()=>{
+  if(!state)return;
+  renderBreak(state);
+  if(state.previous_hand)renderLog(state);
+ });
  function buzz(pattern){if($('vibrationEffects')?.checked)try{navigator.vibrate?.(pattern)}catch{}}
  document.addEventListener('bisca:state',e=>{
   const {current:s,previous:p}=e.detail;
