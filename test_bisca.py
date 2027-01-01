@@ -27,7 +27,7 @@ class TestBisca(unittest.TestCase):
                     self.assertEqual(r['turn'],w)
                 self.assertEqual(sum(map(g.points,played)),120);self.assertEqual(sum(r['result']['points']),120)
                 self.assertEqual(r['result']['early'],len(played)<40)
-                if r['phase']=='hand_end':g.advance_next_hand(r,r['next_deadline'])
+                if r['phase']=='hand_end':g.next_hand(r,hand_count%2)
             self.assertGreaterEqual(max(r['score']),5)
     def test_bot_matches(self):
         for level in g.bot.LEVELS:
@@ -46,7 +46,7 @@ class TestBisca(unittest.TestCase):
                     self.assertNotIn('bot_seen',g.view(r,0))
                     self.assertNotIn('hands',g.view(r,0))
                     if r['phase']=='match_end': break
-                    g.advance_next_hand(r,r['next_deadline']);g.advance_bot(r)
+                    g.next_hand(r,0);g.advance_bot(r)
                     self.assertEqual(r['phase'],'play')
                 self.assertEqual(r['phase'],'match_end')
                 g.next_hand(r,0);g.advance_bot(r)
@@ -72,7 +72,7 @@ class TestBisca(unittest.TestCase):
                 self.assertEqual(r['phase'],'match_end' if hand==4 else 'hand_end')
                 self.assertEqual(sum(r['result']['points']),120)
                 self.assertEqual(g.view(r,0)['match_mode'],'five')
-                if hand<4:g.advance_next_hand(r,r['next_deadline'])
+                if hand<4:g.next_hand(r,0)
     def test_early_hand_end_and_delay(self):
         from unittest.mock import patch
         self.assertEqual(g.TRICK_DELAY,4.0)
@@ -188,8 +188,9 @@ class TestBisca(unittest.TestCase):
                 with g.LOCK:g.ROOMS[rid]['trick_deadline']=0
             s=call(action='state',room=rid,token=token)['state']
             self.assertEqual(sum(s['result']['points']),120)
-            with g.LOCK:g.ROOMS[rid]['next_deadline']=0
-            s=call(action='state',room=rid,token=token)['state']
+            self.assertEqual(s['phase'],'hand_end')
+            self.assertEqual(call(action='state',room=rid,token=token)['state'],s)
+            s=call(action='next',room=rid,token=token,match_id=s['match_id'],hand_no=s['hand_no'])['state']
             self.assertEqual(s['phase'],'play')
             self.assertEqual(s['turn'],0)
         finally:http.shutdown();http.server_close()

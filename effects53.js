@@ -80,7 +80,7 @@ function tone(frequency,start,duration,kind='sine',volume=.045){
 }
 // A short, original filtered-noise impact: paper/card slapping felt rather than a beep.
 let cardBuffer=null;
-function cardSlap(){
+function cardSlap(strong=false){
  const a=audio();if(!a||a.state!=='running')return;
  if(!cardBuffer){
   cardBuffer=a.createBuffer(1,Math.ceil(a.sampleRate*.15),a.sampleRate);
@@ -89,9 +89,9 @@ function cardSlap(){
  }
  const now=a.currentTime,src=a.createBufferSource(),filter=a.createBiquadFilter(),gain=a.createGain();
  src.buffer=cardBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(2100,now);
- filter.frequency.exponentialRampToValueAtTime(550,now+.11);
+ filter.frequency.exponentialRampToValueAtTime(strong?430:550,now+.11);
  gain.gain.setValueAtTime(.0001,now);
- gain.gain.exponentialRampToValueAtTime(Math.max(.0001,.30*effectVolume()),now+.008);
+ gain.gain.exponentialRampToValueAtTime(Math.max(.0001,(strong ? .37 : .30)*effectVolume()),now+.008);
  gain.gain.exponentialRampToValueAtTime(.0001,now+.13);
  src.connect(filter);filter.connect(gain);gain.connect(a.destination);
  src.start(now);src.stop(now+.14);
@@ -141,7 +141,12 @@ function cue(type,impacts){
   if(type==='start'){
    [392,494,587,659,587,784,659,523].forEach((f,i)=>{tone(f,i*.16,.23,'triangle',.083);tone(f/2,i*.16,.25,'sine',.035)});
   }
-  if(type==='card'){cardSlap();noiseImpact(.005,.07,3600,.29,'highpass');tone(100,0,.065,'triangle',.07);}
+  if(type==='card'||type==='reply'){
+   const strong=type==='reply'&&soundProfile!=='essential';
+   cardSlap(strong);
+   noiseImpact(.005,.07,3600,.29,'highpass');
+   tone(strong ? 86 : 100,0,strong ? .085 : .065,'triangle',strong ? .09 : .07);
+  }
   if(type==='win')applause();
   if(type==='lose')boo();
   if(type==='draw'){tone(392,0,.25,'triangle',.05);tone(494,.19,.25,'triangle',.05);}
@@ -149,11 +154,38 @@ function cue(type,impacts){
  });
 }
 document.addEventListener('bisca:dice-roll',e=>cue('dice',e.detail?.impacts));
+document.addEventListener('bisca:winning-reply',e=>{
+ // One landing. Preserve the winner's three-pulse signal for nonvisual play.
+ vibrate(e.detail.won?[65,55,50,55,50]:65);
+ cue('reply');
+ if(document.body.classList.contains('bisca-no-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const felt=$('casinoSurface');
+ felt.classList.add('reply-impact');
+ setTimeout(()=>felt.classList.remove('reply-impact'),200);
+});
 const animalLabel=document.createElement('label');animalLabel.className='check';
 const animalCheck=document.createElement('input');animalCheck.type='checkbox';animalCheck.id='animalEffects';
 try{animalCheck.checked=localStorage.getItem('bisca-animals')!=='0'}catch{animalCheck.checked=true}
 animalLabel.append(animalCheck,document.createTextNode(' Animações do macaco e do leão'));$('settingsMenu').append(animalLabel);
 animalCheck.onchange=()=>{try{localStorage.setItem('bisca-animals',animalCheck.checked?'1':'0')}catch{}};
+document.addEventListener('bisca:table-entry',()=>{
+ // Reuse the menu controls so the displayed and persisted choices agree.
+ for(const control of [checkbox,vibrationCheck,animalCheck]){
+  control.checked=true;
+  control.onchange();
+ }
+ musicEnabled=true;
+ save('bisca-music','1');
+ renderMusicButtons();
+ soundProfile='full';
+ profileSelect.value=soundProfile;
+ save('bisca-sound-profile',soundProfile);
+ const volume=$('effectsVolume');
+ if(!(Number(volume.value)>0)){
+  volume.value=volume.defaultValue||'80';
+  save('bisca-effects-volume',volume.value);
+ }
+});
 document.addEventListener('bisca:animal',e=>{
  if(!animalCheck.checked)return;
  const won=e.detail.won;
@@ -188,7 +220,7 @@ function monitorTurn(s){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTurn();else monitorTurn(state);});
 
 document.addEventListener('bisca:state',event=>{
- const s=event.detail.current,prev=event.detail.previous;
+ const s=event.detail.current,prev=event.detail.previous,reply=event.detail.winningReply;
  monitorTurn(s);
  if(!s||s.phase==='waiting')return;
  const roomKey=s.id,handKey=s.hand_no;
@@ -202,6 +234,8 @@ document.addEventListener('bisca:state',event=>{
   let stagger=0;
   for(const t of played){
    const key=t.seat+':'+t.card;if(sounded.has(key))continue;sounded.add(key);
+   // The same reply also occurs in last_trick. Both copies share one cue.
+   if(t.card===reply?.card)continue;
    if(sameRoom&&(prev.hand_no===handKey||prev.phase==='dice')){const delay=stagger++*105;if(delay)setTimeout(()=>{if(room===roomKey&&hand===handKey)cue('card');},delay);else cue('card');}
   }
  }

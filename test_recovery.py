@@ -17,12 +17,13 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(restored["trick_deadline"],504)
         self.assertNotIn("call",state)
     def test_paused_timer(self):
-        room={"paused":True,"pause_start":100,"next_deadline":110}
+        room={"paused":True,"pause_start":100,"trick_deadline":104}
         with patch("recovery.time.monotonic",return_value=150):
             state=recovery.encode(room)
         with patch("recovery.time.monotonic",return_value=900):
-            restored=recovery.decode(state)
-        self.assertEqual(restored["next_deadline"],910)
+            restored=recovery.decode(dict(state, next_deadline=10))
+        self.assertNotIn("next_deadline",restored)
+        self.assertEqual(restored["trick_deadline"],904)
         self.assertEqual(restored["pause_start"],900)
 
 if __name__=="__main__":

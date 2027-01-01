@@ -15,7 +15,6 @@ const localeRows = [
 ['Jogar contra o computador','コンピューターと対戦','与电脑对战','العب ضد الكمبيوتر','Gioca contro il computer','Graj z komputerem'],
 ['Código da mesa','テーブルコード','牌桌代码','رمز الطاولة','Codice del tavolo','Kod stołu'],
 ['Entrar na mesa','テーブルに参加','加入牌桌','انضم إلى الطاولة','Entra al tavolo','Dołącz do stołu'],
-['As preferências de jogo ficam guardadas automaticamente neste navegador, mesmo depois de sair da mesa.','設定はテーブルを離れた後もこのブラウザーに保存されます。','离开牌桌后，设置仍会自动保存在此浏览器中。','تُحفظ التفضيلات في هذا المتصفح حتى بعد مغادرة الطاولة.','Le preferenze restano salvate in questo browser anche dopo aver lasciato il tavolo.','Ustawienia pozostają zapisane w przeglądarce po opuszczeniu stołu.'],
 ['Volume dos efeitos sonoros','効果音の音量','音效音量','مستوى المؤثرات الصوتية','Volume effetti sonori','Głośność efektów'],
 ['Volume dos anúncios de voz','音声案内の音量','语音播报音量','مستوى الإعلانات الصوتية','Volume annunci vocali','Głośność komunikatów'],
 ['Efeitos sonoros do jogo','ゲームの効果音','游戏音效','المؤثرات الصوتية','Effetti sonori','Efekty dźwiękowe'],
@@ -198,7 +197,7 @@ const guide58={
   "Para fazer uma pausa ou retomar, o outro jogador tem de aceitar. Contra o computador é imediato. Qualquer jogador pode terminar a chamada de voz ou vídeo para ambos sem sair da mesa.",
   "No Menu podes mudar o feltro, aumentar os símbolos das cartas, ativar o alto contraste e escolher o detalhe dos anúncios. As estatísticas ficam neste navegador. Depois de cada mão podes rever as vazas.",
   "Usa os botões ou, se o navegador permitir, diz «Resumo da mesa», «Que cartas posso jogar?» ou «Que copas tenho?».",
-  "Entre mãos da mesma partida, a próxima começa automaticamente após 10 segundos; a pausa suspende a contagem. No fim da partida, ambos os jogadores têm de confirmar para jogar novamente. Contra o computador, basta a tua confirmação."
+  "Os pontos ficam no ecrã até um dos jogadores escolher «Iniciar novo jogo» no botão ou por voz. O botão recebe o foco e tem o resultado como descrição. Durante uma chamada, usa o botão. Contra o computador, decides quando avançar."
  ],
  "en": [
   "Dice and match formats",
@@ -208,7 +207,7 @@ const guide58={
   "The other player must agree to pause or resume. Against the computer both are immediate. Either player can end a voice or video call for both without leaving the table.",
   "Use Menu to change the felt, enlarge card symbols, enable high contrast or adjust announcement detail. Statistics stay in this browser. Review tricks after each hand.",
   "Use the buttons or, if your browser supports voice input, say “Table summary”, “What cards can I play?” or “Hearts”.",
-  "Between hands of the same match, the next hand starts automatically after 10 seconds; pausing suspends the countdown. At the end of the match, both players must confirm to play again. Against the computer, only your confirmation is needed."
+  "The score stays visible until either player selects “Start next hand” by button or voice. The button receives focus and its description includes the result. During a call, use the button. Against the computer, you decide when to continue."
  ],
  "es": [
   "Dados y formatos",
@@ -218,7 +217,7 @@ const guide58={
   "El rival debe aceptar la pausa y la reanudación. Contra el ordenador son inmediatas. Cualquiera puede finalizar la llamada de voz o vídeo para ambos sin salir de la mesa.",
   "En el menú puedes cambiar el tapete, ampliar los símbolos, activar el alto contraste y ajustar los avisos. Las estadísticas se guardan en este navegador. Revisa las bazas al final de cada mano.",
   "Usa los botones o, si el navegador lo permite, di «Resumen de la mesa», «¿Qué cartas puedo jugar?» o «Copas».",
-  "Entre manos de la misma partida, la siguiente empieza automáticamente tras 10 segundos; la pausa detiene la cuenta atrás. Al final de la partida, ambos jugadores deben confirmar para volver a jugar. Contra el ordenador basta tu confirmación."
+  "El resultado permanece hasta que uno de los jugadores elija «Iniciar nueva mano» con el botón o por voz. El botón recibe el foco y su descripción incluye el resultado. Durante una llamada, usa el botón. Contra el ordenador, tú decides cuándo continuar."
  ],
  "fr": [
   "Dés et formats",
@@ -228,7 +227,7 @@ const guide58={
   "Il faut l’accord de l’adversaire pour suspendre ou reprendre la partie. Contre l’ordinateur, c’est immédiat. Chacun peut mettre fin à l’appel audio ou vidéo pour les deux sans quitter la table.",
   "Dans le menu, changez le tapis, agrandissez les symboles, activez le contraste élevé ou réglez les annonces. Les statistiques restent dans ce navigateur. Consultez les plis après chaque manche.",
   "Utilisez les boutons ou, si le navigateur le permet, dites « Résumé de la table », « Quelles cartes puis-je jouer ? » ou « Cœurs ».",
-  "Entre les manches d’une même partie, la suivante commence automatiquement après 10 secondes ; la pause suspend le compte à rebours. En fin de partie, les deux joueurs doivent confirmer pour rejouer. Contre l’ordinateur, votre confirmation suffit."
+  "Le score reste affiché jusqu’à ce que l’un des joueurs choisisse « Commencer la manche suivante » avec le bouton ou par la voix. Le bouton reçoit le focus et sa description indique le résultat. Pendant un appel, utilise le bouton. Contre l’ordinateur, tu décides quand continuer."
  ],
  "de": [
   "Würfel und Spielarten",
@@ -238,7 +237,7 @@ const guide58={
   "Beide müssen der Pause und der Fortsetzung zustimmen. Gegen den Computer geht das sofort. Beide können den Sprach- oder Videoanruf für beide beenden, ohne den Tisch zu verlassen.",
   "Im Menü kannst du die Tischfarbe ändern, Symbole vergrößern, hohen Kontrast aktivieren und Ansagen anpassen. Statistiken bleiben in diesem Browser. Nach jeder Runde kannst du die Stiche prüfen.",
   "Nutze die Tasten oder sage bei unterstützter Spracherkennung „Tischübersicht“, „Welche Karten kann ich spielen?“ oder „Herz“.",
-  "Zwischen Runden desselben Spiels beginnt die nächste Runde automatisch nach 10 Sekunden; eine Pause hält den Countdown an. Am Spielende müssen beide erneut bestätigen. Gegen den Computer genügt deine Bestätigung."
+  "Der Spielstand bleibt sichtbar, bis jemand per Taste oder Sprachbefehl „Nächste Runde starten“ wählt. Die Taste erhält den Fokus und ihre Beschreibung enthält das Ergebnis. Verwende bei einem Anruf die Taste. Gegen den Computer entscheidest du, wann es weitergeht."
  ],
  "ja": [
   "サイコロと対戦形式",
@@ -248,7 +247,7 @@ const guide58={
   "一時停止と再開には相手の同意が必要です。対コンピューターではすぐに切り替わります。どちらかが通話を終了すると、両者の音声・ビデオ通話が終了し、対戦は続きます。",
   "メニューでテーブルの色、カードの大きな記号、高コントラスト、読み上げの詳しさを設定できます。統計はこのブラウザーに保存されます。各ゲームの後にトリックを確認できます。",
   "ボタンを使うか、音声入力に対応していれば「テーブルの概要」「出せるカード」「ハート」と言ってください。",
-  "同じ対戦の次のゲームは10秒後に自動で始まります。一時停止中はカウントダウンも止まります。対戦終了後に再戦するには両者の確認が必要です。対コンピューターでは自分の確認だけで十分です。"
+  "どちらかのプレイヤーがボタンまたは音声で「次のラウンドを開始」を選ぶまで、得点が表示されます。ボタンにフォーカスが移り、説明に結果が含まれます。通話中はボタンを使います。コンピューター戦では自分で次のラウンドを開始します。"
  ],
  "zh-CN": [
   "掷骰子与赛制",
@@ -258,7 +257,7 @@ const guide58={
   "暂停和继续都需对方同意。与电脑对战时立即生效。任一方都能结束双方的语音或视频通话，牌局继续。",
   "可在菜单中更换桌布、放大牌面符号、开启高对比度及调整播报详略。统计保存在此浏览器中。每局结束后可以回顾各墩。",
   "使用按钮，或在浏览器支持语音时说“牌桌概况”、“可出的牌”或“红桃”。",
-  "同一场比赛的下一局将在10秒后自动开始；暂停时倒计时停止。整场比赛结束后，双方均须确认才能再赛。与电脑对战时只需你确认。"
+  "分数会一直显示，直到任一玩家使用按钮或语音选择“开始下一局”。焦点会移至按钮，按钮说明包含比赛结果。通话时请使用按钮。与电脑对战时，由你决定何时继续。"
  ],
  "ar": [
   "النرد وأنماط اللعب",
@@ -268,7 +267,7 @@ const guide58={
   "يتطلب إيقاف اللعب واستئنافه موافقة الخصم. أمام الكمبيوتر يحدث ذلك فورًا. يمكن لأي لاعب إنهاء المكالمة الصوتية أو المرئية للطرفين دون مغادرة الطاولة.",
   "من القائمة يمكنك تغيير لون الطاولة وتكبير رموز الأوراق وتفعيل التباين العالي وضبط تفاصيل الإعلانات. تُحفظ الإحصاءات في هذا المتصفح. يمكنك مراجعة اللمات بعد كل جولة.",
   "استخدم الأزرار أو قل «ملخص الطاولة» أو «ما الأوراق التي يمكنني لعبها؟» أو «قلوب» إذا كان المتصفح يدعم الأوامر الصوتية.",
-  "تبدأ الجولة التالية من المباراة نفسها تلقائيًا بعد 10 ثوانٍ، ويتوقف العد التنازلي أثناء الإيقاف المؤقت. عند انتهاء المباراة يجب أن يؤكد اللاعبان الرغبة في اللعب مجددًا. أمام الكمبيوتر يكفي تأكيدك."
+  "تبقى النتيجة ظاهرة حتى يختار أحد اللاعبين «بدء الجولة التالية» بالزر أو بالصوت. ينتقل التركيز إلى الزر ويتضمن وصفه النتيجة. أثناء المكالمة استخدم الزر. عند اللعب ضد الكمبيوتر تقرر أنت متى تتابع."
  ],
  "it": [
   "Dadi e formati",
@@ -278,7 +277,7 @@ const guide58={
   "Per la pausa e la ripresa serve il consenso dell’altro giocatore. Contro il computer sono immediate. Entrambi possono terminare la chiamata audio o video per tutti e due senza lasciare il tavolo.",
   "Nel menu puoi cambiare il panno, ingrandire i simboli, attivare il contrasto elevato e regolare gli annunci. Le statistiche restano in questo browser. Rivedi le prese dopo ogni mano.",
   "Usa i pulsanti o, se il browser lo consente, pronuncia «Riepilogo del tavolo», «Quali carte posso giocare?» o «Cuori».",
-  "Tra le mani della stessa partita, la successiva inizia automaticamente dopo 10 secondi; la pausa sospende il conto alla rovescia. A fine partita entrambi devono confermare per giocare ancora. Contro il computer basta la tua conferma."
+  "Il risultato resta visibile finché uno dei giocatori sceglie «Inizia la mano successiva» con il pulsante o a voce. Il pulsante riceve il focus e la sua descrizione riporta il risultato. Durante una chiamata usa il pulsante. Contro il computer decidi tu quando continuare."
  ],
  "pl": [
   "Kostka i tryby gry",
@@ -288,7 +287,7 @@ const guide58={
   "Obaj gracze muszą zaakceptować przerwę i wznowienie. W grze z komputerem następuje to od razu. Każdy może zakończyć rozmowę głosową lub wideo dla obu stron bez opuszczania stołu.",
   "W menu możesz zmienić kolor stołu, powiększyć symbole, włączyć wysoki kontrast i dostosować komunikaty. Statystyki pozostają w tej przeglądarce. Po rozdaniu można przejrzeć lewy.",
   "Użyj przycisków lub, jeśli przeglądarka na to pozwala, powiedz „Podsumowanie stołu”, „Które karty mogę zagrać?” lub „Kier”.",
-  "Między rozdaniami tego samego meczu następne zaczyna się automatycznie po 10 sekundach; przerwa wstrzymuje odliczanie. Po zakończeniu meczu obaj gracze muszą potwierdzić ponowną grę. Z komputerem wystarczy twoje potwierdzenie."
+  "Wynik pozostaje na ekranie, aż jeden z graczy wybierze „Rozpocznij następne rozdanie” przyciskiem lub głosem. Fokus przechodzi na przycisk, a jego opis zawiera wynik. Podczas rozmowy użyj przycisku. W grze z komputerem to ty decydujesz, kiedy grać dalej."
  ]
 };
 const translations58=[
@@ -365,6 +364,10 @@ for(const [pt,en,es,fr,de,...other] of translations58){
 
 // Review, training and the rematch invitation use the same local dictionaries.
 for(const [pt,en,es,fr,de,...other] of [
+["Iniciar novo jogo","Start next hand","Iniciar nueva mano","Commencer la manche suivante","Nächste Runde starten","次のラウンドを開始","开始下一局","بدء الجولة التالية","Inizia la mano successiva","Rozpocznij następne rozdanie"],
+["Ganhaste o jogo.","You won this hand.","Has ganado esta mano.","Tu as gagné cette manche.","Du hast diese Runde gewonnen.","このラウンドに勝ちました。","你赢了这一局。","فزت بهذه الجولة.","Hai vinto questa mano.","Wygrywasz rozdanie."],
+["O adversário ganhou o jogo.","Your opponent won this hand.","Tu rival ha ganado esta mano.","Ton adversaire a gagné cette manche.","Dein Gegner hat diese Runde gewonnen.","相手がこのラウンドに勝ちました。","对手赢了这一局。","فاز خصمك بهذه الجولة.","Il tuo avversario ha vinto questa mano.","Przeciwnik wygrywa rozdanie."],
+["O jogo terminou empatado.","This hand was a draw.","La mano terminó en empate.","Égalité pour cette manche.","Diese Runde endete unentschieden.","このラウンドは引き分けです。","本局平局。","انتهت الجولة بالتعادل.","La mano è finita in parità.","Rozdanie zakończyło się remisem."],
 ['Rever a mão','Review hand','Revisar la mano','Revoir la manche','Runde ansehen','対局を振り返る','回顾本局','مراجعة الجولة','Rivedi la mano','Przejrzyj rozdanie'],
 ['O que mudou?','What changed?','¿Qué ha cambiado?','Quoi de neuf ?','Was hat sich geändert?','何が変わった？','有什么变化？','ما الذي تغير؟','Cosa è cambiato?','Co się zmieniło?'],
 ['Vaza anterior','Previous trick','Baza anterior','Pli précédent','Voriger Stich','前のトリック','上一墩','اللمّة السابقة','Presa precedente','Poprzednia lewa'],
@@ -396,6 +399,7 @@ guide58['pt-PT'].push('O botão ou comando «O que mudou?» resume as novidades 
 for(const [pt,en,es,fr,de,...other] of [
 ["Volume dos efeitos sonoros","Sound effects volume","Volumen de efectos","Volume des effets","Lautstärke der Effekte"],
 ["Volume dos anúncios de voz","Voice volume","Volumen de voz","Volume de la voix","Sprachlautstärke"],
+["Em cada mesa nova, a música, os efeitos sonoros, a vibração e as animações começam ligados. Podes ajustá-los no Menu. Ao retomar a mesma mesa, manténs as tuas escolhas.","Music, sound effects, vibration and animations start on at every new table. Adjust them in the Menu. Your choices stay in effect when you return to the same table.","Cada mesa nueva empieza con música, efectos de sonido, vibración y animaciones. Cámbialos en el menú. Al volver a la misma mesa se respetan tus ajustes.","La musique, les sons, les vibrations et les animations sont activés à chaque nouvelle table. Règle-les dans le menu. Tes choix restent actifs quand tu reviens à la même table.","An jedem neuen Tisch sind Musik, Geräusche, Vibration und Animationen aktiv. Du kannst sie im Menü ändern. Am selben Tisch bleiben deine Einstellungen erhalten.","新しいテーブルでは音楽、効果音、振動、アニメーションがオンになります。メニューから変更できます。同じテーブルに戻ると設定が維持されます。","每张新牌桌都会开启音乐、音效、振动和动画。你可以在菜单中调整。返回同一张牌桌时会保留你的选择。","تبدأ كل طاولة جديدة بالموسيقى والمؤثرات الصوتية والاهتزاز والحركات مفعّلة. يمكنك ضبطها في القائمة. تُحفظ خياراتك عند العودة إلى الطاولة نفسها.","Musica, effetti sonori, vibrazione e animazioni sono attivi a ogni nuovo tavolo. Puoi regolarli nel menu. Se torni allo stesso tavolo le tue scelte restano valide.","Przy każdym nowym stole muzyka, dźwięki, wibracje i animacje są włączone. Możesz je zmienić w menu. Po powrocie do tego samego stołu ustawienia pozostają bez zmian."],
 ["Efeitos sonoros do jogo","Game sounds","Sonidos del juego","Sons du jeu","Spielgeräusche"],
 ["Vibração ao jogar cartas e no fim da partida","Vibrate when playing a card and at the end","Vibrar al jugar una carta y al terminar","Vibrer à chaque carte jouée et à la fin","Beim Ausspielen und am Ende vibrieren"],
 ["Reduzir animações visuais","Reduce animation","Reducir animaciones","Réduire les animations","Weniger Animationen"],
@@ -499,6 +503,9 @@ for(const [pt,en,es,fr,de,...other] of [
 ["O dispositivo pode desligar o ecrã.","Your screen may switch off.","La pantalla puede apagarse.","L’écran peut s’éteindre.","Der Bildschirm kann sich ausschalten.","画面が消える場合があります。","屏幕可能会关闭。","قد تنطفئ الشاشة.","Lo schermo potrebbe spegnersi.","Ekran może się wyłączyć."],
 ["Não foi possível verificar a receção de som.","Could not verify incoming audio.","No se pudo verificar la recepción de audio.","Impossible de vérifier la réception du son.","Audioempfang konnte nicht überprüft werden.","音声の受信を確認できませんでした。","无法确认是否收到音频。","تعذر التحقق من استقبال الصوت.","Impossibile verificare la ricezione audio.","Nie udało się sprawdzić odbioru dźwięku."],
 ["O navegador interrompeu o microfone. Usa «Reiniciar microfone».","The browser interrupted the microphone. Choose “Restart microphone”.","El navegador interrumpió el micrófono. Elige «Reiniciar micrófono».","Le navigateur a interrompu le micro. Choisis « Redémarrer le micro ».","Der Browser hat das Mikrofon unterbrochen. Wähle „Mikrofon neu starten“.","マイクが中断されました。「マイクを再起動」を選択してください。","浏览器中断了麦克风。请选择“重启麦克风”。","أوقف المتصفح الميكروفون مؤقتًا. اختر «إعادة تشغيل الميكروفون».","Il browser ha interrotto il microfono. Scegli «Riavvia microfono».","Przeglądarka przerwała działanie mikrofonu. Wybierz „Uruchom mikrofon ponownie”."],
+["Se a ligação direta falhar, autorizo a passagem automática da chamada cifrada pelo servidor da Bisca.","If the direct connection fails, I allow Bisca’s server to relay this encrypted call automatically.","Si falla la conexión directa, autorizo que el servidor de Bisca retransmita automáticamente la llamada cifrada.","En cas d’échec de la connexion directe, j’autorise le serveur de Bisca à relayer automatiquement l’appel chiffré.","Wenn die direkte Verbindung fehlschlägt, darf der Bisca-Server den verschlüsselten Anruf automatisch weiterleiten.","直接接続できない場合、暗号化した通話を Bisca サーバーが自動で中継することを許可します。","如果直连失败，我允许 Bisca 服务器自动中转此加密通话。","إذا تعذّر الاتصال المباشر، أسمح لخادم بيسكا بتمرير المكالمة المشفّرة تلقائيًا.","Se la connessione diretta non riesce, autorizzo il server di Bisca a inoltrare automaticamente la chiamata cifrata.","Jeśli połączenie bezpośrednie się nie uda, zezwalam serwerowi Bisca na automatyczne przekazanie zaszyfrowanej rozmowy."],
+["Mudança automática desligada.","Automatic switching is off.","Cambio automático desactivado.","Basculement automatique désactivé.","Automatischer Wechsel deaktiviert.","自動切り替えはオフです。","自动切换已关闭。","التبديل التلقائي متوقف.","Cambio automatico disattivato.","Automatyczne przełączanie wyłączone."],
+["A ligação direta falhou. A mudar de via automaticamente…","Direct connection failed. Switching automatically…","Falló la conexión directa. Cambiando de vía automáticamente…","Échec de la connexion directe. Changement de voie automatique…","Direkte Verbindung fehlgeschlagen. Automatischer Wechsel…","直接接続に失敗しました。自動的に切り替えています…","直连失败。正在自动切换…","تعذر الاتصال المباشر. جارٍ التبديل تلقائيًا…","Connessione diretta non riuscita. Cambio automatico in corso…","Nie udało się połączyć bezpośrednio. Automatyczna zmiana połączenia…"],
 ["Tentar por outra via","Try another route","Probar otra vía","Essayer une autre voie","Andere Verbindung versuchen","別の経路で試す","尝试其他连接方式","جرّب طريقًا آخر","Prova un’altra via","Spróbuj innego połączenia"],
 ["Aceitar por outra via","Accept another route","Aceptar por otra vía","Accepter par une autre voie","Andere Verbindung annehmen","別の経路で受ける","接受其他连接方式","قبول الاتصال البديل","Accetta tramite un’altra via","Zaakceptuj inne połączenie"],
 ["Se ambos aceitarem, o servidor da Bisca transmite som e vídeo cifrados.","If you both agree, the Bisca server relays encrypted audio and video.","Si ambos aceptáis, el servidor de Bisca transmite audio y vídeo cifrados.","Si vous acceptez tous les deux, le serveur de Bisca transmet le son et la vidéo chiffrés.","Wenn beide zustimmen, überträgt der Bisca-Server Ton und Video verschlüsselt.","双方が同意すると、暗号化された音声と映像をビスカのサーバーが中継します。","双方同意后，Bisca 服务器将转发加密的音频和视频。","إذا وافق الطرفان، سينقل خادم بيسكا الصوت والفيديو مشفّرين.","Se entrambi accettate, il server di Bisca trasmette audio e video cifrati.","Za zgodą obu graczy serwer Bisca przekaże zaszyfrowany dźwięk i obraz."],

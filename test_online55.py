@@ -71,6 +71,52 @@ class Online55(unittest.TestCase):
         self.call(action='next',**a)
         self.assertEqual(self.call(action='next',**b)['state']['scoresheet'],[])
 
+    def test_one_player_starts_the_next_hand(self):
+        a,b=self.two()
+        with g.LOCK:
+            r=g.ROOMS[a['room']]
+            r['match_mode']='five'
+            g.start(r)
+        for n,player in enumerate([b,a,b,a],1):
+            with g.LOCK:
+                lead=r['turn']
+                r.update(phase='trick',trick_deadline=0,trick_winner=0,
+                         stock=[],hands=[[],[]],captured=[90,30])
+            ended=self.call(action='state',**a)['state']
+            self.assertEqual(ended['phase'],'hand_end')
+            self.assertEqual(ended['score'],[n,0])
+            with g.LOCK:
+                snap=dict(g.recovery.encode(r),next_deadline=0)
+                r=g.ROOMS[a['room']]=g.recovery.decode(snap)
+            for peer in (a,b):
+                held=self.call(action='state',**peer)['state']
+                self.assertEqual(held['phase'],'hand_end')
+                self.assertEqual(held['result'],ended['result'])
+            cmd=dict(action='next',hand_no=n,match_id=ended['match_id'])
+            if n==1:
+                self.call(action='pause',choice='request',**a)
+                self.call(action='pause',choice='accept',**b)
+                self.assertEqual(self.call(**cmd,**a)['state']['phase'],'hand_end')
+                self.call(action='pause',choice='request',**b)
+                self.call(action='pause',choice='accept',**a)
+            else:
+                self.assertEqual(self.call(**old,**a)['state']['phase'],'hand_end')
+            old=cmd
+            started=self.call(**cmd,**player)['state']
+            self.assertEqual((started['phase'],started['hand_no'],started['turn']),('play',n+1,1-lead))
+            self.assertIsNone(started['result'])
+            self.assertEqual(started['scoresheet'],ended['scoresheet'])
+            for peer in (a,b):
+                replay=self.call(**cmd,**peer)['state']
+                self.assertEqual(replay['event'],started['event'])
+                self.assertEqual(replay['score'],[n,0])
+        with g.LOCK:
+            r.update(phase='trick',trick_deadline=0,trick_winner=1,
+                     stock=[],hands=[[],[]],captured=[0,120])
+        final=self.call(**old,**b)['state']
+        self.assertEqual(final['phase'],'match_end')
+        self.assertFalse(final['acknowledged'] or final['rematch_pending'])
+
     def test_invalid_profiles(self):
         for bad in [{'name':'x'*41},{'photo':'https://example.com/image.jpg'},{'photo':'data:image/svg+xml;base64,abc'},{'lang':'broken'}]:
             with self.assertRaises(urllib.error.HTTPError):self.call(action='create',profile=bad)
@@ -150,6 +196,77 @@ class Online55(unittest.TestCase):
         self.assertFalse(self.call(action='call_poll',epoch=ep,**b)['call']['messages'])
         with g.LOCK:g.ROOMS[a['room']]['call']['last'][1]-=21
         self.assertEqual(self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['modes'],[None,None])
+
+    def test_relay_after_first_direct_attempt(self):
+        a,b=self.two()
+        def poll(auth,ep,**kw):
+            return self.call(action='call_poll',epoch=ep,relay_capable=True,**auth,**kw)['call']
+        for mode,compatible,consent in [('video',True,True),('audio',True,True),
+                                        ('video',False,True),('audio',True,False)]:
+            offer=self.call(action='call_join',mode=mode,auto_relay=True,first_relay=True,**a)['call']
+            joined=self.call(action='call_join',mode=mode,accept_epoch=offer['epoch'],
+                             auto_relay=consent,first_relay=compatible,**b)['call']
+            ep=joined['epoch']
+            self.assertEqual(bool(joined.get('first_relay')),compatible and consent)
+            self.assertNotIn('switch_relay',poll(a,ep,request_auto=True))
+            result=poll(b,ep,first_relay=True,auto_relay=True,request_auto=True)
+            self.assertEqual(bool(result.get('switch_relay')),compatible and consent)
+            if compatible and consent:
+                # A late retry must not undo the switch already decided for both.
+                late=poll(a,ep,retry='auto')
+                self.assertEqual((late['epoch'],late['attempt'],late['switch_relay']),(ep,0,True))
+                manual=poll(a,ep,retry='manual')
+                self.assertNotIn('auto_relay',manual)
+                self.assertNotIn('switch_relay',poll(b,manual['epoch'],request_auto=True))
+            else:
+                next_ep=poll(a,ep,retry='auto')['epoch']
+                self.assertEqual(next_ep,ep+1)
+                self.assertEqual(bool(poll(b,next_ep,request_auto=True).get('switch_relay')),consent)
+            self.call(action='call_leave',**a)
+            self.assertNotIn('switch_relay',poll(b,ep,request_auto=True))
+
+    def test_auto_relay_consent_and_retry(self):
+        a,b=self.two()
+        def join():
+            invite=self.call(action='call_join',mode='video',auto_relay=True,**a)['call']
+            self.assertNotIn('auto_relay',invite)
+            return self.call(action='call_join',mode='video',accept_epoch=invite['epoch'],auto_relay=True,**b)['call']['epoch']
+        def poll(auth,ep,**kw):
+            return self.call(action='call_poll',epoch=ep,relay_capable=True,**auth,**kw)['call']
+        first=join()
+        poll(a,first)
+        self.assertNotIn('switch_relay',poll(b,first,request_auto=True))
+        second=poll(a,first,retry='auto')['epoch']
+        self.assertNotIn('switch_relay',poll(b,first,request_auto=True))
+        self.assertTrue(poll(b,second,request_auto=True)['switch_relay'])
+        self.assertTrue(poll(a,second)['switch_relay'])
+        key=g.base64.b64encode(b'\x04'+b'a'*64).decode()
+        self.assertNotIn('relay',poll(b,second,relay_key=key))
+        self.assertIn('relay',poll(b,second,relay_key=key,auto_key=True))
+        self.assertNotIn('switch_relay',poll(a,second,cancel_auto=True))
+        self.assertNotIn('relay',poll(b,second,relay_key=key,auto_key=True,request_auto=True))
+        self.assertIn('relay',poll(a,second,relay_key=key))
+        self.call(action='call_leave',**b)
+        self.assertNotIn('relay',poll(a,second,request_auto=True))
+        # A previous call cannot authorise the next, even with a late poll.
+        invite=self.call(action='call_join',mode='video',auto_relay=True,**b)['call']
+        ep=self.call(action='call_join',mode='video',accept_epoch=invite['epoch'],**a)['call']['epoch']
+        poll(a,ep)
+        ep=poll(b,ep,retry='auto')['epoch']
+        self.assertNotIn('switch_relay',poll(a,ep,auto_relay=True,request_auto=True))
+        self.assertNotIn('switch_relay',poll(b,second,request_auto=True))
+        self.assertNotIn('relay',poll(b,ep,auto_key=True,relay_key=key))
+
+    def test_auto_relay_requires_two_matching_modes_and_capabilities(self):
+        a,b=self.two()
+        for audio,capable in [(True,True),(False,False)]:
+            self.call(action='call_join',mode='video',auto_relay=True,**a)
+            ep=self.call(action='call_join',mode='audio' if audio else 'video',auto_relay=True,**b)['call']['epoch']
+            self.call(action='call_poll',epoch=ep,relay_capable=capable,**b)
+            ep=self.call(action='call_poll',epoch=ep,retry='auto',**a)['call']['epoch']
+            result=self.call(action='call_poll',epoch=ep,request_auto=True,relay_capable=True,**a)['call']
+            self.assertNotIn('switch_relay',result)
+            self.call(action='call_leave',**a)
 
     def relay_pair(self):
         a,b=self.two()

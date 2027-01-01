@@ -13,7 +13,7 @@ A aplicação mantém as mesas em memória: reiniciar o servidor perde as mesas 
 
 ## Jogar contra o computador
 
-Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O Especialista usa simulações Monte Carlo de distribuições hipotéticas, limitadas em tempo, e procura resolver os finais sem monte por minimax a partir das cartas já observadas. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga e aceita a próxima mão automaticamente. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
+Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o computador». Não é preciso convite. O nível fácil escolhe cartas legais ao acaso; o médio usa uma estratégia de pontos e conservação de trunfos; o difícil estima probabilidades a partir das cartas observadas, mantendo apenas memória não ordenada durante a mão. O Especialista usa simulações Monte Carlo de distribuições hipotéticas, limitadas em tempo, e procura resolver os finais sem monte por minimax a partir das cartas já observadas. Nenhum nível recebe a mão adversária nem as cartas ocultas do monte. O adversário joga automaticamente. Tu decides quando começar a mão seguinte. O motor virtual é local ao servidor e não depende de serviços de IA externos. Os comandos de voz continuam sujeitos ao suporte do navegador.
 
 ## Regras definidas
 
@@ -27,6 +27,12 @@ Escolhe Fácil, Médio, Difícil ou Especialista e ativa «Jogar contra o comput
 
 ## Acessibilidade e voz
 
+Quando a segunda carta ganha a vaza, a mesa dá um pequeno toque de 150 milissegundos ao aterrar a carta. Cada jogador controla o movimento, o som e a vibração nas suas preferências. Reduzir animações elimina o movimento. O perfil sonoro Essencial mantém o som habitual da carta. Nos dispositivos com vibração, o vencedor continua a distinguir as três pulsações.
+
+No fim de cada jogo, o resultado e a pontuação da partida ficam disponíveis, sem contagem decrescente. O foco passa para **Iniciar novo jogo** e o botão tem o resultado como descrição acessível. Para reler os pontos, volta ao texto anterior ao botão ou escolhe **Ouvir pontuação**.
+
+Basta um dos jogadores ativar **Iniciar novo jogo** para ambos continuarem. Contra o computador, decides quando avançar. Podes também dizer «Iniciar novo jogo» se o reconhecimento de voz estiver disponível e ativo. Durante uma chamada, usa o botão. No fim da partida mantém-se a desforra por acordo dos dois jogadores.
+
 Os botões e cartas têm nomes acessíveis; a região de estado anuncia as jogadas e mudanças de turno. A voz adicional é opcional e independente em cada navegador. O botão «Dar comando de voz» usa o reconhecimento disponibilizado pelo navegador. Exemplos: «jogar o ás de copas», «as minhas cartas», «trunfo», «pontuação», «monte», «vez». Uma jogada por voz precisa de confirmação. O reconhecimento depende do suporte do navegador, das permissões de microfone e pode usar um serviço do próprio navegador. Recomenda-se Chrome com HTTPS; quando indisponível, os botões e o TalkBack permanecem utilizáveis.
 
 ## Verificação
@@ -39,7 +45,9 @@ Ainda faltam testes reais de navegação em TalkBack, reconhecimento de voz no A
 
 Mesa verde com lugares do jogador e adversário, cartas do adversário viradas para baixo (apenas o número público de cartas), movimentos visuais das jogadas e recolha, e efeitos de início, fim de mão e carta cerca de 30% mais fortes. Mantêm-se os controlos de acessibilidade e a opção de reduzir animações. As animações não interferem com o tempo de jogo.
 
-As preferências de idioma, efeitos, vibração, animações, foco automático das cartas, anúncios adicionais, escuta automática optativa e dificuldade do adversário são guardadas localmente no mesmo navegador, independentemente do identificador da mesa. Sair encerra a mesa e elimina o identificador da sessão, sem apagar as preferências. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
+Ao criar uma mesa, entrar por convite ou jogar contra o computador, cada jogador começa com música, perfil sonoro Completo, vibração e animações ligados. O jogo conserva um volume de efeitos superior a zero. Se estava a zero, regressa aos 80%. A redução de movimento do dispositivo continua a aplicar-se. O navegador e o equipamento determinam se o som e a vibração estão disponíveis.
+
+No Menu, cada jogador pode alterar estas opções. As escolhas mantêm-se nos jogos seguintes, na desforra e ao retomar a mesma mesa no mesmo navegador. O idioma, o foco das cartas, os anúncios de voz, a escuta automática e o nível do adversário continuam a ser preferências pessoais entre mesas. O microfone é desligado ao sair e a escuta automática, se escolhida, só pode retomar no jogo ativo, em primeiro plano e no momento elegível, sujeita à permissão do navegador. Apagar os dados do site ou usar um navegador/perfil diferente pode impedir a recuperação das preferências.
 
 ## Versão 5.5
 
@@ -64,7 +72,17 @@ O novo teste HTTP `python -m unittest -v test_online55.py` verifica os perfis e 
 
 Antes do teste, ambos os jogadores devem atualizar a página da experimental. Um escolhe **Iniciar chamada de voz** ou **Iniciar videochamada** e o outro aceita. Pode ser necessário autorizar o microfone e, para vídeo, a câmara. Falem à vez durante alguns segundos.
 
-**Se não houver som nem imagem e aparecer o aviso de falha de ligação direta**, a aplicação já tentou ligar novamente sem voltar a pedir acesso à câmara e ao microfone.
+**Recuperação automática.** Junto aos botões de chamada e na janela de atendimento há uma caixa de autorização, inicialmente marcada nos navegadores compatíveis. Cada jogador pode desmarcá-la antes de ligar ou atender. O jogo recolhe a escolha de cada um ao iniciar ou aceitar essa chamada. As autorizações terminam com a chamada.
+
+Com as duas páginas atualizadas e a autorização de ambos, o jogo anuncia **A ligar a chamada** uma vez. Se a ligação direta não se estabelecer, o jogo pede a mudança de via ao fim de cerca de 3,5 segundos em primeiro plano, ou mais cedo se detetar a falha. A troca de dados com o servidor leva algum tempo adicional. Se a mensagem inicial se perder, o jogo pode recuperá-la sem repetir o anúncio. Com uma página antiga, pode ainda haver uma segunda tentativa direta.
+
+O aviso **A ligação direta falhou. A mudar de via automaticamente…** anuncia a transição. O servidor da Bisca transmite a chamada cifrada sem pedir um segundo toque. **Chamada ligada por outra via** indica que os navegadores já trocaram dados em ambos os sentidos. O jogo mantém o microfone silenciado e a câmara desligada se assim os deixaram.
+
+Para testar o vídeo, falem à vez e movam uma mão de um lado para o outro. Confirmem que cada pessoa vê as mudanças de posição da outra. Nos navegadores compatíveis, o jogo lê as imagens diretamente da câmara já autorizada, mesmo que a pequena pré-visualização local pare. Nos outros, tenta retomar a pré-visualização se ficar em pausa.
+
+O silêncio durante uma conversa não desencadeia esta mudança. Se o navegador bloquear o som, pode ser necessário selecionar **Ativar som da chamada**.
+
+**Recuperação manual.** Se um jogador desmarcar a opção ou se a mudança automática falhar, podem usar os botões após o aviso de falha.
 
 1. Um jogador escolhe **Tentar por outra via**, logo a seguir ao aviso. O jogo confirma o envio do pedido.
 2. O outro escolhe **Aceitar por outra via** no prazo de um minuto. Ambos podem terminar a chamada a qualquer momento. Antes da escolha de ambos, o servidor não recebe blocos de som ou imagem.
@@ -92,7 +110,7 @@ Para testar a escolha da via com áudio e relógios simulados, executa `node tes
 
 Para testar perdas de mensagens e da ligação direta em dois processos Chromium, executa `node test_call_connection.js`. Para testar a escolha manual nos dois sentidos em dois perfis de Chrome para Android, executa `ANDROID_CHROME=1 TWO_ANDROID=1 MANUAL_ONLY=1 node test_auto_audio.js`. A variável `CHROMIUM` pode indicar o caminho do executável local.
 
-Para bloquear a ligação direta e testar o envio de som e imagem pelo servidor, executa `node test_call_relay.js`. Repete com `WEBKIT=1 CHROME=1 ANDROID_CHROME=1`, com `TWO_ANDROID=1 CHROME=1 ANDROID_CHROME=1` e com `TWO_ANDROID=1 CHROME=1 REVERSE=1`. O teste mede o tom e verifica a cor recebida do outro lado, testa o silêncio e a câmara, interrompe a rede e confirma o fim da transmissão. Os perfis de Android e iPhone usam sinais de teste e não validam o equipamento físico.
+Para bloquear a ligação direta, executa `node test_call_relay.js`. O teste conta os avisos e as tentativas, mede o som, verifica o movimento de um marcador nos dois sentidos e testa a recuperação manual após uma interrupção. Usa `TWO_ANDROID=1 FREEZE_PREVIEW=1 VIDEO_ONLY=1 node test_call_relay.js` para manter a pré-visualização do primeiro aparelho em pausa enquanto a câmara continua ativa. Repete com `MANUAL_ONLY=1` para verificar a recusa de um jogador, com `TWO_ANDROID=1 REVERSE=1 PAUSE_CAMERA=1` para testar a câmara desligada e com `WEBKIT=1 CHROME=1 ANDROID_CHROME=1` se tiveres os dois motores instalados. Os perfis de Android e iPhone usam sinais de teste e não validam o equipamento físico.
 
 Para cruzar dois motores, instala o WebKit do Playwright e usa o Google Chrome instalado. Executa `node test_webkit_chrome.js`, depois repete com `ANDROID_PROFILE=AndroidChrome` e `ANDROID_PROFILE=Samsung`. Os perfis móveis simulam a identificação do navegador. Quando o WebKit inicia a chamada, o teste móvel interrompe a receção normal num sentido, mede a frequência do som recuperado e verifica o regresso à via normal.
 

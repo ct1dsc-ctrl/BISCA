@@ -12,7 +12,6 @@ SUITS = ['copas','ouros','espadas','paus']
 RANKS = ['2','3','4','5','6','D','V','R','7','A']
 POINTS = dict(zip(RANKS,[0,0,0,0,0,2,3,4,10,11]))
 TRICK_DELAY = 4.0
-NEXT_HAND_DELAY = 10.0
 ROOMS = {}
 LOCK = threading.RLock()
 ROOT = Path(__file__).resolve().parent
@@ -34,17 +33,34 @@ def profile(data):
         except (ValueError,TypeError): raise ValueError('Fotografia inválida.')
     return {'name':''.join(c for c in name.strip() if c.isprintable()),'photo':photo,'lang':lang}
 
+def auto_allowed(call):
+    modes=call['mode']
+    return bool(all(modes) and modes[0]==modes[1] and call.get('attempt',0)<=1
+                and all(call.get('relay_consent',[False,False])))
+
 def relay_offer(call,seat,data,now):
-    # Each player has to opt in on this specific call. No automatic relay.
+    # A poll can withdraw the initial choice, never grant it. Manual offers
+    # still work with clients that did not opt in at call_join.
     # Only public keys are exchanged, never audio, video or private keys.
     capable=call.setdefault('relay_capable',[False,False])
     capable[seat]=data.get('relay_capable') is True
     relay=call.get('relay')
+    if data.get('cancel_auto') is True and call.pop('switch_relay',False):
+        call['relay_consent'][seat]=False
+        call.pop('relay',None)
+        return
     if relay and (data.get('cancel_relay')==relay['id'] or (not all(relay['keys']) and now-relay['created']>60)):
         call.pop('relay')
         relay=None
+    # Older pages expect a new signaling generation before switching. Both
+    # pages must support switching on the initial attempt and both must opt in.
+    if (data.get('request_auto') is True and
+        (call.get('attempt')==1 or all(call.get('first_relay',[False,False]))) and
+        not relay and all(capable) and auto_allowed(call)):
+        call['switch_relay']=True
     key=data.get('relay_key')
     if not key or not all(capable): return
+    if (data.get('auto_key') is True)!=bool(call.get('switch_relay')): return
     if not isinstance(key,str) or len(key)!=88:
         raise ValueError('Chave da chamada inválida.')
     raw=base64.b64decode(key,validate=True)
@@ -99,10 +115,12 @@ def call_signal(room,seat,data,now):
         # A retry changes only the signaling generation, never permissions,
         # the two seats, their chosen modes or the game state.
         call.pop('relay',None)
+        call.pop('switch_relay',None)
         call.update(messages=[[],[]], epoch=call['epoch']+1, sent=[0,0], attempt=attempt)
     def disconnect(by):
         reset_exchange()
-        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,relay_capable=[False,False])
+        call.update(mode=[None,None], accepted=[None,None], ended_by=by, declined=False,
+                    relay_capable=[False,False],relay_consent=[False,False],first_relay=[False,False])
     # The media packets themselves never extend either seat's consent.
     for i in range(2):
         if call['mode'][i] and now-call['last'][i]>20:
@@ -115,6 +133,9 @@ def call_signal(room,seat,data,now):
         if mode not in ('audio','video'): raise ValueError('Modo de chamada inválido.')
         if call['mode'][seat]!=mode:
             reset_exchange()
+            call.setdefault('relay_consent',[False,False])[seat]=data.get('auto_relay') is True
+            call.setdefault('first_relay',[False,False])[seat]=data.get('first_relay') is True
+            call.setdefault('relay_capable',[False,False])[seat]=False
             call.setdefault('accepted',[None,None])[seat]=data.get('accept_epoch')
             call['declined']=False;call['ended_by']=None;call['mode'][seat]=mode
         call['last'][seat]=now
@@ -157,15 +178,21 @@ def call_signal(room,seat,data,now):
         # generation. A delayed poll cannot reopen a declined or ended call.
         if data.get('epoch')==call['epoch'] and all(call['mode']):
             attempt=call.get('attempt',0)
-            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt and not call.get('relay')):
+            if data.get('retry')=='manual' or (data.get('retry')=='auto' and not attempt and not call.get('relay') and not call.get('switch_relay')):
+                if data.get('retry')=='manual':
+                    call.setdefault('relay_consent',[False,False])[seat]=False
                 reset_exchange(attempt+1)
             else:
                 relay_offer(call,seat,data,now)
     if data.get('epoch')==call['epoch']:
         call['messages'][seat]=[m for m in call['messages'][seat] if m['id']>ack]
     result={'epoch':call['epoch'],'attempt':call.get('attempt',0),'ended_by':call.get('ended_by'),'declined':call.get('declined',False),'modes':call['mode'],'messages':call['messages'][seat] if call['mode'][seat] else []}
+    if auto_allowed(call):
+        result['auto_relay']=True
+        if all(call.get('first_relay',[False,False])): result['first_relay']=True
     if action=='call_poll' and all(call['mode']) and all(call.get('relay_capable',[False,False])):
         result['relay_capable']=True
+        if call.get('switch_relay') and auto_allowed(call): result['switch_relay']=True
         relay=call.get('relay')
         if relay:
             result['relay']={'id':relay['id'],'mine':bool(relay['keys'][seat]),'key':relay['keys'][1-seat]}
@@ -231,7 +258,7 @@ def start(room):
     # O fundo do monte é a carta de trunfo, que sai em último lugar.
     room.update(history=[],practice=[],last_draw=[None,None],hands=[sort_cards(h) for h in hands], stock=deck, trump=deck[0].split(':')[0],
         exposed=deck[0], table=[], captured=[0,0], tricks=[0,0], phase='play', turn=lead,
-        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, next_deadline=None, event=room['event']+1)
+        ack=[False,False], trick_winner=None, trick_deadline=None, last_trick=None, result=None, event=room['event']+1)
 
 def new_room(difficulty=None,player=None,match_mode="points"):
     if match_mode not in ("points","five","best3","best5","best7"): raise ValueError("Formato de partida inválido.")
@@ -302,8 +329,8 @@ def pause_action(room,seat,choice):
         raise ValueError('O pedido já não está ativo.')
     now=time.monotonic()
     if room['paused']:
-        for k in ('trick_deadline','next_deadline'):
-            if room.get(k) is not None: room[k]+=now-room['pause_start']
+        if room.get('trick_deadline') is not None:
+            room['trick_deadline']+=now-room['pause_start']
     else: room['pause_start']=now
     room.update(paused=not room['paused'],proposal=None,event=room['event']+1)
 
@@ -340,28 +367,29 @@ def collect_due(room,now=None):
             room['previous_hand']['practice']=room.pop('practice')
         if ended: room['proposal']=None
         room['phase']='match_end' if ended else 'hand_end'; room['ack']=[False,False]
-        room['next_deadline']=None if ended else now+NEXT_HAND_DELAY
     else: room['phase']='play'; room['turn']=w; room['ack']=[False,False]
     return True
 
-def advance_next_hand(room,now=None):
-    if room.get('paused'): return
-    if now is None: now=time.monotonic()
-    if room['phase']=='hand_end' and room.get('next_deadline') is not None and now>=room['next_deadline']:
+def next_hand(room,seat,request=None):
+    # A second tap or a delayed command must never start another hand or
+    # accept a rematch. The caller receives the current snapshot instead.
+    if request is not None and 'hand_no' in request:
+        if (room['phase']!='hand_end' or request['hand_no']!=room['hand_no']
+                or request.get('match_id')!=room.get('match_id')):
+            return
+    if room['phase']=='hand_end':
+        if room.get('paused'): return
+        room['proposal']=None
         start(room)
-
-def next_hand(room,seat):
-    if room['phase']=='hand_end': return
-    if room['phase'] not in ('hand_end','match_end'): raise ValueError('A mão ainda não terminou.')
+        return
+    if room['phase']!='match_end': raise ValueError('A mão ainda não terminou.')
     if room['ack'][seat]: return
     room['rematch_note']=None
     room['ack'][seat]=True; room['event']+=1
     if room.get('difficulty'): room['ack'][1]=True
     if all(room['ack']):
-        if room['phase']=='match_end':
-            room.update(score=[0,0],hand_no=0)
-            begin_dice(room)
-        else: start(room)
+        room.update(score=[0,0],hand_no=0)
+        begin_dice(room)
 
 def rematch(room,seat,data):
     if (room['phase']!='match_end' or data.get('match_id')!=room['match_id']
@@ -675,12 +703,11 @@ class Handler(BaseHTTPRequestHandler):
                             self.send(200,result); return
                         try:
                             collect_due(room)
-                            advance_next_hand(room)
                             advance_bot(room)
                             if action=='pause': pause_action(room,seat,data.get('choice'))
                             elif action=='play': play(room,seat,data.get('card'))
                             elif action=='ack': pass # compatibilidade com clientes antigos; nunca antecipa a recolha
-                            elif action=='next': next_hand(room,seat)
+                            elif action=='next': next_hand(room,seat,data)
                             elif action=='rematch': rematch(room,seat,data)
                             elif action=='roll': roll_dice(room,seat)
                             elif action=='profile': room['profiles'][seat]=profile(data.get('profile'))

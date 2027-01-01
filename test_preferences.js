@@ -126,3 +126,60 @@ console.log('Preferências: guardar, sair, reabrir, opt-in/opt-out, microfone pa
  assert.deepEqual(read(),[turn.textContent,trump.textContent]);
  console.log('Leitura junto à mão, sem repetição ou avisos extra: OK.');
 }
+
+// A hand can end on a draw or before the last zero-value cards are played.
+{
+ const box=boot(),btn=box.get('startNextHand');
+ let focusCount=0;
+ btn.focus=()=>{focusCount++;box.run("document.activeElement=$('startNextHand')")};
+ box.run(`session={room:'table'};state={id:'table',match_id:'a',phase:'hand_end',hand_no:2,
+  match_mode:'five',seat:0,hand:[],legal:[],score:[2,1],result:{points:[60,60],gained:[0,0],early:true}};
+  renderResult(state,null)`);
+ const text=box.get('result').textContent;
+ assert.match(text,/empatado.*Tu 60, adversário 60.*tu 0, adversário 0.*tu 2, adversário 1.*antecipado/);
+ assert.equal(btn.hidden,false);
+ box.run("document.activeElement=$('reviewHand');renderResult(state,state)");
+ assert.equal(focusCount,1);
+ assert.equal(box.run('document.activeElement.id'),'reviewHand');
+ box.run("autoVoice.checked=true;window.biscaCallActive=true");
+ assert.equal(box.run('autoEligible()'),false);
+ box.run("window.biscaCallActive=false");
+ assert.equal(box.run('autoEligible()'),true);
+ box.run("let calls=[];api=(action,data)=>calls.push({action,...data});parseVoice('Não iniciar novo jogo',true)");
+ assert.equal(box.run('calls.length'),0);
+ box.run("parseVoice('Iniciar novo jogo!',true)");
+ assert.deepEqual(JSON.parse(box.run('JSON.stringify(calls)')),[{action:'next',match_id:'a',hand_no:2}]);
+ for(const lang of ['pt-PT','en','es','fr','de','ja','zh-CN','ar','it','pl']){
+  box.run("activeGameLanguage='"+lang+"'");
+  const caption=box.run("tr('Iniciar novo jogo')");
+  if(lang!=='pt-PT')assert.notEqual(caption,'Iniciar novo jogo');
+  assert.equal(box.run("normalizeVoiceCommand(tr('Iniciar novo jogo'))"),'proxima mao');
+ }
+ box.run("activeGameLanguage='pt-PT';state.phase='match_end';state.hand_no=5;renderResult(state,null)");
+ assert.equal(btn.hidden,true);
+ assert.match(box.get('result').textContent,/Ganhaste a partida/);
+ assert.equal(focusCount,1);
+ console.log('Resultado acessível, foco único e comando de voz entre jogos: OK.');
+}
+
+// Successful table entry resets effects, not voice consent or accessibility.
+{
+ const box=boot(new Map([['bisca-effects','0'],['bisca-vibration','0'],['bisca-music','0'],
+  ['bisca-animals','0'],['bisca-reduce-motion','1'],['bisca-sound-profile','essential'],
+  ['bisca-effects-volume','0'],['bisca-focus-hand','1'],['bisca-language','en']]));
+ box.get('effectsVolume').value='0';
+ box.run("document.dispatchEvent(new Event('bisca:table-entry'))");
+ for(const id of ['soundEffects','vibrationEffects','animalEffects','autoFocusHand'])assert.equal(box.get(id).checked,true,id);
+ for(const id of ['reduceMotion','autoVoice','audio'])assert.equal(box.get(id).checked,false,id);
+ assert.equal(box.run("document.body.classList.contains('bisca-no-motion')"),false);
+ assert.equal(box.get('soundProfile').value,'full');
+ assert.equal(box.get('backgroundMusicMenu').getAttribute('aria-pressed'),'true');
+ assert.equal(box.get('effectsVolume').value,'80');
+ assert.equal(box.storage.get('bisca-effects-volume'),'80');
+ assert.equal(box.recognizers.length,0);
+ assert.match(box.get('preferencesNotice').textContent,/new table/);
+ box.get('effectsVolume').value='35';
+ box.run("document.dispatchEvent(new Event('bisca:table-entry'))");
+ assert.equal(box.get('effectsVolume').value,'35');
+ console.log('New table: effects enabled, accessibility and voice consent retained: OK.');
+}
