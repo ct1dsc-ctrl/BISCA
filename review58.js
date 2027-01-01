@@ -176,7 +176,7 @@
   write(toggle,w[wide?1:0]);
   toggle.setAttribute('aria-pressed',String(wide));
   write(open,w[2]);open.setAttribute('aria-label',w[3]);
-  write($('sheetTitle'),w[3]);write($('closeSheet'),tr('Voltar'));
+  write($('sheetTitle'),w[3]);write($('closeSheet'),$('closeMenu').textContent);
  }
  function layout(value){
   wide=value;
@@ -252,7 +252,12 @@
    if(wide&&(!s.hand.length||s.phase==='match_end'))layout(false);
   }else shortcuts.hidden=true;
  });
- document.addEventListener('bisca:language',()=>{caption();if(sheet.open)renderSheet(state);});
+ document.addEventListener('bisca:language',()=>{
+  caption();
+  if(sheet.open)renderSheet(state);
+  if(peer.textContent&&state&&seenRoom===state.id)
+   write(peer,words()[away?7:8].replace('{n}',()=>name(state,1-state.seat)));
+ });
  document.addEventListener('bisca:return-home',()=>{clearPeer();setBoard(false);shortcuts.hidden=true;});
  // Keep a selected card raised while its confirmation is pending, including voice.
  const highlight=()=>{
