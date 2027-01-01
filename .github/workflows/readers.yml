@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - {os: windows-2025, reader: nvda, browser: chromium}
-          - {os: macos-latest, reader: voiceOver, browser: webkit}
+          - {os: macos-15-intel, reader: voiceOver, browser: webkit}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +29,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check for an available JAWS installation before starting NVDA
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $jaws = Get-ChildItem -Path "$env:ProgramFiles\Freedom Scientific\JAWS\*\jfw.exe", "${env:ProgramFiles(x86)}\Freedom Scientific\JAWS\*\jfw.exe" -ErrorAction SilentlyContinue
+          if ($jaws) { Write-Output "JAWS installed" } else { Write-Output "JAWS unavailable on this Windows runner" }
       - run: npm install --no-package-lock --no-save playwright @guidepup/guidepup @guidepup/setup
         shell: bash
       - run: npx playwright install ${{ matrix.browser }}

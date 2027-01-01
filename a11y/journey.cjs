@@ -73,7 +73,11 @@ async function run(){
   await page.waitForFunction(()=>document.getElementById('notice').textContent.includes('tua vez'));
   },500);
   await audit('table');
-  console.log('RANK',await page.locator('#hand button').first().innerText());
+  const firstCard=page.locator('#hand button').first();
+  assert.equal(await firstCard.getAttribute('aria-label'),'dois de copas, indisponível para jogar agora');
+  assert.equal(await firstCard.locator('svg use').count(),2);
+  assert.ok(await firstCard.locator('svg use').evaluateAll(nodes=>nodes.every(g=>
+   g.href.baseVal==='#bisca-rank-2'&&g.getBBox().width>0&&g.getBBox().height>0)));
   assert.equal(await page.getByRole('button',{name:/ás de ouros/i}).count(),1);
   assert.equal(await page.getByRole('button',{name:/dois de copas.*indisponível/i,disabled:true}).count(),1);
   const links=await page.evaluate(()=>[...document.getElementById('hand').parentNode.children].slice(0,4).map(n=>n.id));
@@ -95,16 +99,23 @@ async function run(){
    console.log('TAB',await focus());
    if(await focus()!=='ouros:A')await listen('focused-card',()=>page.locator(card).focus());
   }
+  await page.evaluate(()=>{
+   window.focusedInConfirm=[];
+   document.querySelector('#confirm').addEventListener('focusin',e=>window.focusedInConfirm.push(e.target.id));
+  });
   await listen('confirm',()=>click(card));
   await page.locator('#confirm[open]').waitFor();
   assert.equal(await focus(),'yes');
   assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
+  assert.equal(await page.getByRole('dialog',{name:/Confirmas jogar ás de ouros/i}).count(),1);
+  assert.deepEqual(await page.evaluate(()=>window.focusedInConfirm),['yes']);
   await audit('confirm');
   await listen('cancel',()=>click('#no'));
   console.log('RESTORE',await focus());
   if(!mobile)assert.equal(await focus(),'ouros:A');
   await listen('confirm-again',()=>click(card));
   await page.locator('#confirm[open]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.focusedInConfirm.filter(id=>id==='yes')),['yes','yes']);
   await listen('trick',()=>click('#yes'),500);
   await page.waitForFunction(()=>state?.phase==='trick');
   await listen('result',()=>page.locator('#startNextHand').waitFor(),700);
@@ -124,7 +135,13 @@ async function run(){
    for(const [key,re] of Object.entries({card:/ás de ouros/i,confirm:/confirmar jogada/i,turn:/tua vez/i,result:/66.+54/i,next:/iniciar novo jogo/i}))
     report[key]=Object.values(speech).some(s=>re.test(s));
    console.log('SPOKEN CHECKS',JSON.stringify(report));
-   assert.ok(report.card&&report.confirm&&report.next,'Missing spoken controls');
+   if(native==='nvda'){
+    assert.ok(Object.values(report).every(Boolean),'Missing spoken game information');
+    assert.match(speech.disabled,/dois de copas.*indisponível/i);
+    for(const key of ['confirm','confirm-again']){
+     assert.equal((speech[key].match(/Confirmas jogar ás de ouros/gi)||[]).length,1,'Expected a single question at '+key);
+    }
+   }else assert.ok(report.card&&report.confirm&&report.next,'Missing spoken controls');
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(issues,[]);

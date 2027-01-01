@@ -109,6 +109,7 @@ button{touch-action:manipulation}
  box-shadow:0 3px 5px #092a1d7a;line-height:1.04;
 }
 .card.red{color:#9e172c}
+.card .card-rank::before,.card .card-corner::before{content:attr(data-rank)}
 .card .card-rank{align-self:flex-start;font-size:1.04rem;font-weight:750}
 .card .card-suit{font-family:Georgia,'Times New Roman',serif;font-size:2rem;line-height:1}
 .card small{font-size:.64rem;text-transform:capitalize;margin-bottom:.3rem}

@@ -149,7 +149,9 @@ const printCard=(()=>{
  return (el,s,r)=>{
   if(!Object.hasOwn(shapes,s)||!Object.hasOwn(names,r))return;
   const pip=(x,y,k=1)=>`<path fill="currentColor" d="${shapes[s]}" transform="translate(${x} ${y}) scale(${y>75?-k:k})"/>`;
-  const corner=`<text x="14" y="28" text-anchor="middle" fill="currentColor" font-family="Georgia,serif" font-size="30" font-weight="bold">${r}</text>`+pip(14,41,.93);
+  // The two printed indices are instances of one decorative glyph.
+  // Keep the spoken rank and suit together on the card's accessible name.
+  const corner=`<use href="#bisca-rank-${r}" x="14" y="28" fill="currentColor" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold"/>`+pip(14,41,.93);
   let centre;
   if(r==='A'){
    const flourishes='<path fill="none" stroke="#b48b3a" stroke-width="1.8" d="M21 58Q50 10 79 58M31 50Q50 23 69 50"/><path fill="#b48b3a" d="M50 24L54 30L50 36L46 30Z"/>';
@@ -166,11 +168,18 @@ const printCard=(()=>{
  };
 })();
 
+function showCardConfirmation(prompt){
+ const dialog=$('confirm');
+ if(dialog.open)return;
+ $('confirmText').textContent=prompt;
+ // Native autofocus places focus once and restores the card on dismissal.
+ dialog.showModal();
+}
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?tr(', indisponível para jogar agora'):''));if(!action)el.setAttribute('role','img');
- const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
+ const rank=document.createElement('span');rank.dataset.rank=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.dataset.rank=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
  printCard(el,s,r);
  el.classList.toggle('isTrump',s===state?.trump);
- if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
+ if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});showCardConfirmation(prompt);}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
 function scoreText(){
  if(state.match_mode.startsWith('best'))return tr('À melhor de {n}',{n:state.match_mode.slice(-1)})+'. '+tr('Vitórias')+': '+tr('Tu')+' '+state.wins[state.seat]+', '+tr('Adversário')+' '+state.wins[1-state.seat]+'.';
  return (state.match_mode==='five'?tr('Jogo {n} de 5. ',{n:state.hand_no}):'')+phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
@@ -602,7 +611,7 @@ function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!
  if(/\b(minhas cartas|ler cartas|ouvir cartas|mao)\b/.test(t)){read(handText());return}
  if(/\b(vez|mesa|jogada)\b/.test(t)&&!t.includes('jogar')){read(state.table.length?state.table.map(x=>played(x)).join(' '):$('turn').textContent||tr('Não há cartas na mesa.'));return}
  const c=state.hand.find(card=>voiceCardMatch(card,t));
- if(c&&state.legal.includes(c)){pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();if($('audio').checked)say(prompt);}return;}
+ if(c&&state.legal.includes(c)){pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{showCardConfirmation(prompt);if($('audio').checked)say(prompt);}return;}
  announce(c?tr('Essa carta não pode ser jogada agora.'):tr('Não reconheci uma carta da tua mão. Tenta novamente.'),true);
 }
 function clearVoiceConfirmation(){pendingCard=null;if($('confirm').open)$('confirm').close();autoConfirmation.hidden=true;}
