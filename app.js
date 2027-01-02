@@ -178,7 +178,7 @@ function trumpText(){return phrase('trump','Trunfo: ')+ (extraSuits[gameLanguage
 function handText(){return state.hand.length?phrase('have','Tens ')+state.hand.map(label).join(', ')+'.':phrase('noCards','Não tens cartas.')}
 function stockWarning(count){return count===4?tr('Penúltima vaza antes de esgotar o monte.'):count===2?tr('Última vaza antes de esgotar o monte.'):'';}
 // Visual-only opponent representation; the server exposes the count, never the hidden cards.
-function renderCasino(s,previous){
+function renderCasino(s){
  const opponent=$('casinoOpponent'),backs=$('casinoOpponentCards'),player=$('casinoPlayer');
  $('casinoOpponentName').textContent=s.difficulty?tr('Adversário virtual'):s.profiles?.[1-s.seat]?.name||tr('Adversário');
  opponent.dataset.turn=String(!s.paused&&s.phase==='play'&&s.turn!==s.seat);
@@ -195,17 +195,6 @@ function renderCasino(s,previous){
   $('casinoStockCount').textContent=String(s.stock_count);
   deck.style.setProperty('--stack',s.stock_count>12?'5px':s.stock_count>4?'3px':'1px');
  }else{exposed.replaceChildren();exposed.dataset.card='';}
- const collect=$('casinoCollect');
- const sameHand=previous&&previous.id===s.id&&previous.hand_no===s.hand_no;
- if(!sameHand)collect.replaceChildren();
- // A short, decorative pair of face-down cards leaves the centre on collection.
- // It cannot delay the server, expose card identities or add screen-reader events.
- if(sameHand&&previous.table?.length===2&&Number.isInteger(previous.trick_winner)&&!s.table.some(t=>previous.table.some(p=>p.card===t.card))&&
-    !document.body.classList.contains('bisca-no-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const pair=document.createElement('span');pair.className='casino-sweep '+(previous.trick_winner===s.seat?'towards-you':'towards-opponent');
-  for(let i=0;i<2;i++){const back=document.createElement('span');back.className='casino-card-back';pair.append(back);}
-  collect.replaceChildren(pair);pair.addEventListener('animationend',()=>pair.remove(),{once:true});setTimeout(()=>pair.remove(),550);
- }
 }
 // The server supplies the score. Rotate a rounded cube with opposite faces summing to seven.
 const diceArt=(()=>{
@@ -342,7 +331,53 @@ function updateHandReading(s){
  sync('handOpponent',lastOpponentCard?lastOpponentLine.textContent:'');
  sync('handTrump',$('trump').textContent);
 }
+// Between hands keep the dealt cards out of the DOM, speech and voice commands
+// until the shuffle finishes. Polling continues, including a fast first lead.
+let pendingDeal=null;
+function cancelDeal(){
+ if(pendingDeal)clearTimeout(pendingDeal.timer);
+ pendingDeal=null;
+}
+document.addEventListener('bisca:return-home',cancelDeal);
+function waitForShuffle(previous){
+ const next=state;
+ const opening=next.phase==='play'&&!next.paused&&!next.last_trick&&!document.hidden;
+ if(pendingDeal){
+  const {waiting,latest}=pendingDeal;
+  if(opening&&previous===waiting&&next.id===latest.id&&next.seat===latest.seat&&
+     next.match_id===latest.match_id&&next.hand_no===latest.hand_no){
+   pendingDeal.latest=next;
+   state=waiting;
+   return true;
+  }
+  // A pause, a reload or a change of table takes precedence.
+  cancelDeal();
+  return false;
+ }
+ const duration=2000;
+ if(!opening||previous?.phase!=='hand_end'||previous.id!==next.id||previous.seat!==next.seat||
+    previous.match_id!==next.match_id||next.hand_no!==previous.hand_no+1||
+    !window.biscaShuffleDeal?.(duration))return false;
+ // The completed hand has no playable cards. Retire its result and start
+ // button now, and keep the normal new-turn announcement and focus for later.
+ const waiting={...previous,phase:'shuffling',result:null};
+ state=waiting;
+ const job=pendingDeal={waiting,latest:next};
+ job.timer=setTimeout(()=>{
+  if(pendingDeal!==job||state!==waiting)return;
+  pendingDeal=null;
+  state=job.latest;
+  render(waiting);
+ },duration);
+ $('startNextHand').hidden=true;
+ $('result').textContent='';
+ $('trump').textContent='';
+ $('stock').textContent='';
+ if($('perfectHand'))$('perfectHand').hidden=true;
+ return true;
+}
 function render(previous){
+ if(waitForShuffle(previous))return;
  const s=state;
  const sameTable=previous&&previous.id===s.id&&previous.match_id===s.match_id&&previous.hand_no===s.hand_no;
  // The server's play order, not the visual order, determines the reply.
@@ -396,7 +431,7 @@ function render(previous){
  const turn=s.paused?tr('Jogo em pausa.'):s.phase==='play'?(s.turn===s.seat?phrase('yourTurn','É a tua vez de jogar.'):phrase('theirTurn','É a vez do adversário.')):' ';if($('turn').textContent!==turn)$('turn').textContent=turn;$('turn').dataset.active=String(!s.paused&&s.phase==='play'&&s.turn===s.seat);
  const flightOrigins=new Map([...$('hand').children].map(el=>[el.dataset.card,el.getBoundingClientRect()]));
  const opponentOrigin=$('casinoOpponentCards').lastElementChild?.getBoundingClientRect()||$('casinoOpponent').getBoundingClientRect();
- renderCasino(s,previous);
+ renderCasino(s);
  const sig=JSON.stringify([s.table,s.trick_winner,s.trump,s.profiles.map(p=>p?.name),gameLanguage()]);if(sig!==tableSignature){
   tableSignature=sig;
   const incoming=[];
@@ -538,7 +573,10 @@ function renderResult(s,previous){
  if(!pendingResultFocus||!more||s.paused||document.hidden||!$('settingsMenu').hidden||
     !$('leavePanel').hidden||document.querySelector('dialog[open]'))return;
  pendingResultFocus=false;
- button.focus();
+ // Keep the score and centre of the felt in view. Default focus scrolling
+ // can put the button in the middle and the entire collection above the screen.
+ button.focus({preventScroll:true});
+ if(document.activeElement===button)button.scrollIntoView?.({block:'nearest',behavior:'instant'});
  if(document.activeElement!==button)announce(text,true,false,'',false);
  // Let the reader finish naming the control before hands-free recognition.
  nextAutoAt=Math.max(nextAutoAt,Date.now()+2500);

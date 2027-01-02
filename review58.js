@@ -164,6 +164,78 @@
  };
  const words=()=>labels[gameLanguage()]||labels['pt-PT'];
  const bar=$('tableBar'),toggle=$('expandTable'),open=$('showSheet'),sheet=$('scoreSheet');
+ const info=$('toggleTableInfo'),numbers=$('tableNumbers');
+ const infoActions={
+  'pt-PT':['Ocultar pontuação e trunfo','Mostrar pontuação e trunfo'],
+  en:['Hide score and trump','Show score and trump'],
+  es:['Ocultar puntuación y triunfo','Mostrar puntuación y triunfo'],
+  fr:['Masquer le score et l’atout','Afficher le score et l’atout'],
+  de:['Punktestand und Trumpf ausblenden','Punktestand und Trumpf anzeigen'],
+  ja:['得点と切り札を隠す','得点と切り札を表示'],
+  'zh-CN':['隐藏比分和王牌','显示比分和王牌'],
+  ar:['إخفاء النتيجة والحكم','إظهار النتيجة والحكم'],
+  it:['Nascondi punteggio e briscola','Mostra punteggio e briscola'],
+  pl:['Ukryj wynik i atut','Pokaż wynik i atut']
+ };
+ function showNumbers(show){
+  numbers.hidden=!show;
+  const action=(infoActions[gameLanguage()]||infoActions['pt-PT'])[show?0:1];
+  info.setAttribute('aria-expanded',String(show));
+  info.setAttribute('aria-label',action);
+  info.title=action;
+ }
+ // Measure after the previous focused button and the dice panel have left
+ // the layout. Reframe on entry or user action, never on a poll or a play.
+ let pendingFrame,stopFitting;
+ function alignTable(){
+  if(!document.body.classList.contains('playingTable')||bar.hidden||numbers.hidden||
+     !$('settingsMenu').hidden||!$('leavePanel').hidden||$('error').textContent||
+     document.querySelector('dialog[open], #incomingCall:not([hidden])'))return;
+  const view=window.visualViewport;
+  if(view&&view.scale>1.01)return;
+  const height=Math.min(innerHeight,view?.height||innerHeight);
+  const top=bar.getBoundingClientRect().top;
+  const bottom=$('casinoSurface').getBoundingClientRect().bottom+10;
+  if(top<0||bottom-top>=height){
+   // Restoring focus in the previous screen can leave the page scrolled
+   // past the scoreboard. Bring its actual element back into view.
+   if(Math.abs(top)>.5)bar.scrollIntoView({block:'start',behavior:'instant'});
+  }else if(bottom>height){
+   window.scrollBy({top:bottom-height,behavior:'instant'});
+  }
+ }
+ function frameTable(){
+  stopFitting?.();
+  if($('casinoSurface').classList.contains('hand-complete'))return;
+  // The call controls and wrapped text can settle after the first paint.
+  // Observe only during entry, and yield immediately to user navigation.
+  const observer=window.ResizeObserver?new ResizeObserver(alignTable):null;
+  const events=['pointerdown','touchstart','wheel','keydown'];
+  const stop=()=>{
+   observer?.disconnect();
+   clearTimeout(deadline);
+   cancelAnimationFrame(pendingFrame);
+   for(const name of events)window.removeEventListener(name,stop,true);
+   stopFitting=null;
+  };
+  stopFitting=stop;
+  const deadline=setTimeout(stop,650);
+  for(const name of events)window.addEventListener(name,stop,{capture:true,passive:true});
+  observer?.observe(document.querySelector('main'));
+  observer?.observe($('casinoSurface'));
+  pendingFrame=requestAnimationFrame(alignTable);
+ }
+ info.onclick=()=>{
+  showNumbers(numbers.hidden);
+  if(!numbers.hidden)frameTable();
+ };
+ // Reframe after rotation, not when the mobile browser chrome scrolls away.
+ let lastWidth=innerWidth;
+ window.addEventListener('resize',()=>{
+  if(innerWidth===lastWidth)return;
+  lastWidth=innerWidth;
+  if(!numbers.hidden&&!bar.hidden&&bar.getBoundingClientRect().bottom>0)frameTable();
+ });
  const peer=$('peerNotice'),shortcuts=$('callAudio').parentElement;
  shortcuts.id='callShortcuts';
  shortcuts.removeAttribute('style');
@@ -173,6 +245,7 @@
  const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
  function caption(){
   const w=words();
+  showNumbers(!numbers.hidden);
   write(toggle,w[wide?1:0]);
   toggle.setAttribute('aria-pressed',String(wide));
   write(open,w[2]);open.setAttribute('aria-label',w[3]);
@@ -185,7 +258,7 @@
  }
  toggle.onclick=()=>{
   layout(!wide);
-  bar.scrollIntoView({block:'start',behavior:'instant'});
+  if(!numbers.hidden)frameTable();
   $('gameMenu').focus({preventScroll:true});
  };
  const name=(s,i)=>i!==s.seat&&s.difficulty?tr('Adversário virtual'):
@@ -236,7 +309,9 @@
  function setBoard(visible){
   if(bar.hidden===!visible)return;
   bar.hidden=!visible;
+  info.hidden=!visible;
   if(!visible){
+   showNumbers(true);
    if(sheet.open)sheet.close();
    layout(false);signature='';
   }
@@ -245,7 +320,14 @@
  document.addEventListener('bisca:state',e=>{
   const s=e.detail.current;
   presence(s);
+  const playing=s.phase==='play'||s.phase==='trick';
+  const start=playing&&(!document.body.classList.contains('playingTable')||$('casinoSurface').classList.contains('hand-complete'));
+  if(!playing)stopFitting?.();
+  // Keep the compact felt in place while the last trick and both piles land.
+  document.body.classList.toggle('playingTable',playing||!!s.result);
+  $('casinoSurface').classList.toggle('hand-complete',!!s.result);
   setBoard(Array.isArray(s.hand));
+  if(start)frameTable();
   if(!bar.hidden){
    shortcuts.hidden=$('callPanel').hidden;
    if(sheet.open)renderSheet(s);
@@ -258,7 +340,12 @@
   if(peer.textContent&&state&&seenRoom===state.id)
    write(peer,words()[away?7:8].replace('{n}',()=>name(state,1-state.seat)));
  });
- document.addEventListener('bisca:return-home',()=>{clearPeer();setBoard(false);shortcuts.hidden=true;});
+ document.addEventListener('bisca:return-home',()=>{
+  stopFitting?.();
+  document.body.classList.remove('playingTable');
+  $('casinoSurface').classList.remove('hand-complete');
+  clearPeer();setBoard(false);shortcuts.hidden=true;
+ });
  // Keep a selected card raised while its confirmation is pending, including voice.
  const highlight=()=>{
   const selected=$('confirm').open||!autoConfirmation.hidden?pendingCard:null;

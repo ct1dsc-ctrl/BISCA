@@ -544,14 +544,30 @@ function connectPhrases(pc){
  }catch{} // The audio/video call can proceed without a data channel.
 }
 // Keep the live region empty when idle. Polls must not retrigger TalkBack.
+let confirmationTimer;
 function status(t){
  const el=$('callStatus'),out=t?tr(t):'';
  if(el.textContent===out)return;
+ clearTimeout(confirmationTimer);
+ if(el.getAttribute('aria-live')==='off'){
+  // Remove the old confirmation while it is still passive.
+  el.textContent='';
+  el.setAttribute('role','status');
+ }
  const incoming=t.startsWith('O adversário quer iniciar uma chamada.');
  el.classList.toggle('incoming-call',incoming);
  const priority=incoming?'assertive':'polite';
  if(el.getAttribute('aria-live')!==priority)el.setAttribute('aria-live',priority);
  el.textContent=out;
+ // Only the successful relay confirmation becomes ordinary, readable text.
+ // A failure, an invitation or a hang-up always gets its own live update.
+ if(t==='Chamada ligada por outra via.'){
+  confirmationTimer=setTimeout(()=>{
+   if(el.textContent!==out)return;
+   el.setAttribute('aria-live','off');
+   el.removeAttribute('role');
+  },5000);
+ }
  if(incoming)ring();
 }
 let ringtone=null;
