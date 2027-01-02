@@ -145,10 +145,15 @@ module.exports=async function testOrder(page,engine,touch){
  await check(arranged);
  // Two independent browser tabs on the same table. No network actions:
  // supply only the other seat's public snapshot, without the first hand.
- const other=await page.context().newPage();
+ const seatContext=await page.context().browser().newContext({locale:'pt-PT'});
+ const other=await seatContext.newPage();
  try{
-  await other.addInitScript(()=>localStorage.removeItem('bisca-session'));
+  await other.addInitScript(()=>{
+   for(const k of ['audio','music','effects','animals','auto-voice','focus-hand'])localStorage.setItem('bisca-'+k,'0');
+   localStorage.setItem('bisca-language','pt-PT');
+  });
   await other.goto(page.url());
+  await other.locator('#startGame').click();
   const second=await page.evaluate(()=>{
    const opponent=['copas:2','copas:3','copas:D','ouros:4','ouros:5','espadas:3','espadas:4','paus:3','paus:5'];
    return {...deal,seat:1,hand:opponent,legal:[]};
@@ -165,10 +170,11 @@ module.exports=async function testOrder(page,engine,touch){
   assert.deepEqual(await other.evaluate(()=>state.hand),[...second.hand.slice(3,5),...second.hand.slice(0,3),...second.hand.slice(5)]);
   await available(false,'Applying on the second seat cannot enable the first');
   await other.reload();
+  await other.locator('#startGame').click();
   await other.evaluate(s=>{state=s;render(null)},second);
   assert.equal(await other.evaluate(()=>state.hand[0]),'ouros:4');
   console.log('ORDER privacy: two independent seats, editing or applying on one did not enable the other. Reload preserved the deal.');
- }finally{await other.close();await page.bringToFront()}
+ }finally{await seatContext.close();await page.bringToFront()}
  await available(false,'Reopen compares with last applied order');
  await select('orderSuit','ouros');
  await select('orderCard','ouros:2');

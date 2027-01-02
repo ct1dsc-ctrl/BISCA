@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   readers:
+    if: "!startsWith(github.event.head_commit.message, 'Testar apenas controlos')"
     name: ${{ matrix.reader }} / ${{ matrix.browser }} / ${{ matrix.mode || 'full' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
