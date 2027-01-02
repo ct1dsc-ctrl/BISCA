@@ -21,6 +21,39 @@ $scope=[System.Windows.Automation.TreeScope]
 if (!(Get-Process jfw -ErrorAction SilentlyContinue)) {
   Start-Process $jfw -ArgumentList '/default /nobraille'
 }
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+public class TrialControls {
+ public delegate bool Each(IntPtr handle,IntPtr data);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr w, Each each, IntPtr data);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w,StringBuilder b,int sz);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w,int msg,IntPtr n,StringBuilder b,int flags,int ms,out IntPtr count);
+ [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+ [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w,int msg,IntPtr a,IntPtr b);
+ public static Dictionary<IntPtr,string> Buttons(IntPtr window){
+  var labels=new Dictionary<IntPtr,string>();
+  EnumChildWindows(window,(w,d)=>{
+   var b=new StringBuilder(160);
+   GetClassName(w,b,b.Capacity);
+   if(b.ToString().Equals("Button",StringComparison.OrdinalIgnoreCase)&&IsWindowVisible(w)&&IsWindowEnabled(w)){
+    b.Clear(); IntPtr n;
+    SendMessageTimeout(w,13,(IntPtr)b.Capacity,b,2,500,out n);
+    labels[w]=b.ToString().Replace("&","").Trim();
+   }
+   return true;
+  },IntPtr.Zero);
+  return labels;
+ }
+}
+'@
+$demo='^((Continue (to )?)?(Run )?(in |as )?(Demo(nstration)?|40[ -]Minute)( Mode)?|Continue without (signing in|an account)|Later|Skip|Remind me later|No thanks|Not now)\.?$'
 $seen=@{}
 for($i=0;$i -lt 12;$i++){
   Start-Sleep 2
@@ -30,22 +63,48 @@ for($i=0;$i -lt 12;$i++){
       $p=Get-Process -Id $w.Current.ProcessId -ErrorAction SilentlyContinue
       if (!$p -or $p.ProcessName -notmatch '^(jfw|fsactivate|fsactwiz|fslogin|FSAuth|fsauthentication|fsactivation|FSStartUpWizard|FsWelcome|FSAuthManager|ILMAuth|fslicense|JStartupWizard)$') {continue}
       $title=$w.Current.Name
-      $buttons=@($w.FindAll($scope::Descendants,$all)|Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' })
+      $hwnd=[IntPtr]$w.Current.NativeWindowHandle
+      if(![TrialControls]::IsWindowVisible($hwnd)){continue}
+      $native=[TrialControls]::Buttons($hwnd)
+      $buttons=@($w.FindAll($scope::Descendants,$all)|Where-Object { $_.Current.Name -and $_.Current.ControlType.Id -eq 50000 })
       $labels=($buttons|ForEach-Object {$_.Current.Name}) -join ' | '
       if(!$seen.ContainsKey($title+$labels)){
         $seen[$title+$labels]=$true
-        Write-Host "Startup: $title controls: $labels"
+        Write-Host "Startup: $title controls: $labels win32: $($native.Values -join ' | ')"
       }
-      foreach($b in $buttons) {
-        $label=$b.Current.Name.Replace('&','').Trim()
-        if ($label -match '^(Run (in |as )?(Demo(nstration)?|40[ -]Minute)( Mode)?|Continue (in )?(Demo|40[ -]Minute)( Mode)?|Continue without (signing in|an account)|Later|Skip|Remind me later|No thanks|Not now)$' -or
-          ($title -match 'Startup Wizard|Getting Started' -and $label -eq 'Cancel')) {
+      $handled=$false
+      foreach($control in $native.GetEnumerator()){
+        $label=$control.Value
+        if($label -match $demo -or ($title -match 'Startup Wizard|Getting Started' -and $label -eq 'Cancel')){
           Write-Host "Local trial choice: $label"
-          $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          [void][TrialControls]::SetForegroundWindow($hwnd)
+          [void][TrialControls]::PostMessage($control.Key,245,[IntPtr]::Zero,[IntPtr]::Zero)
+          $handled=$true
           break
         }
       }
-    } catch {Write-Host 'Startup window changed'}
+      if($handled){continue}
+      foreach($b in $buttons) {
+        $label=$b.Current.Name.Replace('&','').Trim()
+        if ($label -match $demo -or
+          ($title -match 'Startup Wizard|Getting Started' -and $label -eq 'Cancel')) {
+          Write-Host "Local trial choice: $label"
+          $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          $handled=$true
+          break
+        }
+      }
+      # The installer can expose only the title of the trial prompt.
+      if(!$handled -and $title -eq 'JAWS Activation' -and !$labels -and !$native.Count -and !$seen.ContainsKey('trialShortcut')){
+        [void][TrialControls]::SetForegroundWindow($hwnd)
+        Start-Sleep -Milliseconds 250
+        if([TrialControls]::GetForegroundWindow() -eq $hwnd){
+          Write-Host 'Local trial shortcut in JAWS Activation'
+          [System.Windows.Forms.SendKeys]::SendWait('%c')
+          $seen.trialShortcut=$true
+        }
+      }
+    } catch {Write-Host "Startup window changed: $($_.Exception.Message)"}
   }
 }
 if (!(Get-Process jfw -ErrorAction SilentlyContinue)) {throw 'JAWS exited before the game'}

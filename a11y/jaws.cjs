@@ -23,7 +23,7 @@ async function test(){
   const history=async label=>{
    await wait(1800);
    console.log('History for',label);
-   const text=execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1')],{encoding:'utf8',timeout:20000});
+   let text;try{text=execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1')],{encoding:'utf8',timeout:22000});}catch(e){console.log(e.stdout||'No reader output');return ''}
    console.log(text);
    await wait(800);
    return text;
@@ -57,6 +57,7 @@ async function test(){
   const card=await focused();
   console.log('First Tab on next hand:',card);
   const last=await history('result and new hand');
+  assert.equal(card,await page.locator('#hand button').first().getAttribute('data-card'));
   assert.match(first,/ouros/i);assert.match(first,/Corrigir jogada/i);
   assert.match(last,/novo jogo/i);
   console.log('JAWS history contains the game, correction and result control');

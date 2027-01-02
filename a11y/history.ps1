@@ -33,6 +33,7 @@ Start-Sleep -Milliseconds 1400
 $w=Current-Window
 $p=Get-Process -Id $w.Current.ProcessId
 Write-Host "Foreground: $($p.ProcessName) / $($w.Current.Name)"
+if($p.ProcessName -ne 'jfw') {Get-Process jfw | ForEach-Object { Write-Host "JAWS window: $($_.MainWindowTitle)" }}
 if ($p.ProcessName -ne 'jfw' -and $w.Current.Name -notmatch 'Speech History') {throw 'JAWS speech history did not open'}
 $all=[System.Windows.Automation.Condition]::TrueCondition
 $items=$w.FindAll([System.Windows.Automation.TreeScope]::Descendants,$all)
