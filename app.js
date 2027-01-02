@@ -760,24 +760,39 @@ function requestCardPlay(card){
  };
  attempt();
 }
-// Put the acknowledgement in the same utterance as the card. Firefox
-// sometimes reports focus before a changed description reaches NVDA.
+// Cancel immediately, but allow the browser to expose the description
+// before popover dismissal restores focus. A new action takes precedence.
 function correctCardChoice(){
- const card=keyboardChoice?.card,original=card?.getAttribute('aria-label');
- if(!card?.isConnected||!original)return confirm(false);
- const reason=tr('Jogada cancelada.'),withReason=original+'. '+reason;
- card.setAttribute('aria-label',withReason);
+ const choice=keyboardChoice,card=choice?.card,reason=$('correctionReason');
+ if(choice?.correcting)return;
+ if(!reason||!card?.isConnected||card.hasAttribute('aria-describedby'))return confirm(false);
+ choice.correcting=true;
+ pendingCard=null;
+ stopVoice();
+ const previousFocus=document.activeElement;
+ const signal=choice.listen.signal;
+ card.setAttribute('aria-describedby',reason.id);
  const forget=()=>{
-  if(card.getAttribute('aria-label')===withReason)card.setAttribute('aria-label',original);
+  if(card.getAttribute('aria-describedby')===reason.id)card.removeAttribute('aria-describedby');
  };
- card.addEventListener('blur',forget,{once:true});
- clearVoiceConfirmation();stopVoice();
- if(document.activeElement!==card){
-  card.removeEventListener('blur',forget);
-  forget();announce(reason,true);
- }else if($('audio').checked)say(withReason);
+ signal.addEventListener('abort',forget,{once:true});
+ setTimeout(()=>{
+  if(keyboardChoice!==choice)return;
+  if(!card.isConnected||document.hidden||document.activeElement!==previousFocus||
+     !state?.legal?.includes(card.dataset.card)){
+   closeKeyboardChoice(false);
+   return;
+  }
+  signal.removeEventListener('abort',forget);
+  card.addEventListener('blur',forget,{once:true});
+  closeKeyboardChoice(true);
+  if(document.activeElement!==card){
+   card.removeEventListener('blur',forget);
+   forget();announce(reason.textContent,true);
+  }else if($('audio').checked)say(reason.textContent);
+ },100);
 }
-function confirm(ok){const c=pendingCard;clearVoiceConfirmation();stopVoice();if(ok&&c)requestCardPlay(c);else announce(tr('Jogada cancelada.'),true)}
+function confirm(ok){if(keyboardChoice?.correcting)return;const c=pendingCard;clearVoiceConfirmation();stopVoice();if(ok&&c)requestCardPlay(c);else announce(tr('Jogada cancelada.'),true)}
 // A persistent fallback remains available after automatic trick collection.
 const lastOpponentLine=document.createElement('p');
 lastOpponentLine.textContent=tr('O adversário ainda não jogou.');

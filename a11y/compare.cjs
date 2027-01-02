@@ -228,6 +228,17 @@ async function run(){
    });
    assert.ok(incoming,'An incoming call can interrupt a pending choice safely');
    await allowed.focus();
+   await page.keyboard.press('Enter');
+   await page.evaluate(()=>{
+    $('no').focus();$('no').click();
+    $('gameMenu').focus();
+   });
+   await page.waitForTimeout(240);
+   assert.equal(await focus(),'gameMenu');
+   assert.equal(await allowed.getAttribute('aria-describedby'),null);
+   assert.ok(await page.evaluate(()=>!pendingCard&&!$('keyboardPlay')&&state.hand.length===2));
+   console.log('GUARD: an intervening action cancels the delayed focus return');
+   await allowed.focus();
    await page.evaluate(()=>parseVoice('jogar ás de ouros'));
    assert.ok(await page.locator('#confirm').isVisible());
    assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
@@ -284,10 +295,13 @@ async function run(){
     await hear('tab-correct',()=>page.keyboard.press('Tab'));
     assert.equal(await focus(),'no');
    }
-   const back=await hear('back-'+action,()=>page.keyboard.press(action==='escape'?'Escape':'Enter'),1250);
+   const back=await hear('back-'+action,async()=>{
+    await page.keyboard.press(action==='escape'?'Escape':'Enter');
+    await page.waitForFunction(()=>document.activeElement?.dataset.card==='ouros:A',{},{timeout:2000});
+   },1250);
    if(native&&!/ás de ouros/i.test(back))fail('return to card '+action,back);
-   assert.equal(await allowed.getAttribute('aria-describedby'),null);
-   assert.equal(await allowed.getAttribute('aria-label'),action==='correct'?'ás de ouros. Jogada cancelada.':'ás de ouros');
+   assert.equal(await allowed.getAttribute('aria-describedby'),action==='correct'?'correctionReason':null);
+   assert.equal(await allowed.getAttribute('aria-label'),'ás de ouros');
    if(action==='correct'&&native){
     console.log('CORRECTION: card',/ás de ouros/i.test(back),'notice',/Jogada cancelada/i.test(back));
     if(!/ás de ouros.*jogada cancelada/is.test(back)||(back.match(/jogada cancelada/gi)||[]).length!==1)fail('card then notice',back);
