@@ -193,47 +193,73 @@ async function run(){
   assert.match(a,/Trunfo: paus[\s\S]*Última carta do adversário: dois de ouros[\s\S]*tua vez[\s\S]*dois de copas[\s\S]*ás de ouros/i);
   assert.doesNotMatch(a,/três de espadas/i);
   await checkWindows(page);
-  await page.evaluate(()=>{
-   window.origHeading=$('confirmHeading');window.origText=$('confirmText');
-   window.confirmFocus=[];
-   $('confirm').addEventListener('focusin',e=>confirmFocus.push(e.target.id));
-  });
-  for(const mode of (touch?['published-again']:['published','compact','compact-alert','compact-name','published-again'])){
-   // Variants exist only in this page, and are reset before the actual move.
+  const modes=touch?['original']:!native?['original','final']:['original','compact','modal','form','group','question','question-box','inline','pop','pop-dialog','plain','final'];
+  for(const mode of modes){
    await page.evaluate(mode=>{
-    const d=$('confirm'),b=$('yes');
+    const d=$('confirm'),b=$('yes'),q=$('confirmText'),h=$('confirmHeading');
     window.confirmFocus=[];
-    for(const attr of ['aria-labelledby','aria-label','aria-describedby','role','aria-modal'])d.removeAttribute(attr);
-    b.removeAttribute('aria-describedby');b.removeAttribute('autofocus');
-    if($('confirmText')!==window.origText)$('confirmText').replaceWith(window.origHeading,window.origText);
-    if(mode.startsWith('published')){
-     d.setAttribute('aria-labelledby','confirmHeading');d.setAttribute('aria-describedby','confirmText');
-    }else{
-     // Use just one visible question instead of a heading and a paragraph.
-     const q=document.createElement('h2');q.id='confirmText';
-     window.origHeading.remove();window.origText.replaceWith(q);
-     b.setAttribute('autofocus','');
-     if(mode!=='compact'){d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true')}
-     if(mode==='compact-name')d.setAttribute('aria-labelledby','confirmText');
-     else{
-      d.setAttribute('aria-label','Jogada');
-      b.setAttribute('aria-describedby','confirmText');
-     }
+    if(!window.originalShow){
+     d.addEventListener('focusin',e=>confirmFocus.push(e.target.id));
+     window.originalShow=d.showModal.bind(d);
     }
+    const original=mode==='original';
+    const direct=mode.startsWith('question');
+    const inline=['inline','pop','pop-dialog'].includes(mode);
+    const plain=mode==='plain';
+    h.hidden=!original;
+    q.tabIndex=-1;
+    q.toggleAttribute('autofocus',direct);
+    b.toggleAttribute('autofocus',!direct&&!original);
+    for(const attr of ['aria-labelledby','aria-label','aria-describedby','role','aria-modal'])d.removeAttribute(attr);
+    if(original){
+     d.setAttribute('aria-labelledby','confirmHeading');
+     d.setAttribute('aria-describedby','confirmText');
+    }else if(!inline)d.setAttribute('aria-label','Jogada');
+    if(mode==='modal')d.setAttribute('aria-modal','true');
+    if(!direct&&!original)b.setAttribute('aria-describedby','confirmText');
+    else b.removeAttribute('aria-describedby');
+    if(mode==='question-box')q.setAttribute('role','heading');
+    else q.removeAttribute('role');
+    if(window.box){d.append(...window.box.childNodes);window.box.remove();window.box=null}
+    if(mode==='form'||mode==='group'){
+     const box=document.createElement(mode==='form'?'form':'div');
+     if(mode==='group')box.setAttribute('role','group');
+     box.append(b,$('no'),$('voiceConfirm'));d.append(box);window.box=box;
+    }
+    if(inline){
+     const panel=document.createElement('div');panel.id='trial';
+     panel.setAttribute('role',mode==='pop-dialog'?'dialog':'group');
+     panel.setAttribute('aria-label','Jogada');
+     if(mode!=='inline')panel.popover='manual';
+     panel.hidden=true;d.before(panel);
+     const origin=document.activeElement,close=()=>{
+      if(panel.matches(':popover-open'))panel.hidePopover();
+      d.append(...panel.childNodes);panel.remove();origin.focus();
+     };
+     d.showModal=()=>{
+      panel.append(q,b,$('no'),$('voiceConfirm'));
+      panel.hidden=false;if(panel.popover)panel.showPopover();b.focus();
+     };
+     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();clearVoiceConfirmation();close()}});
+    }else if(plain)d.showModal=()=>d.show();
+    else if(direct)d.showModal=()=>{
+     window.originalShow();
+     // Skip the production's immediate second focus call for this test only.
+     b.focus=()=>{delete b.focus};
+    };
+    else d.showModal=window.originalShow;
    },mode);
    assert.equal(await focus(),'ouros:A');
-   const heard=await hear('confirm-'+mode,()=>page.keyboard.press('Enter'),1050);
-   assert.equal(await focus(),'yes');
+   const heard=await hear('confirm-'+mode,()=>page.keyboard.press('Enter'),1300);
    const f=await page.evaluate(()=>window.confirmFocus);
    console.log('CONFIRM',mode,'questions',(heard.match(/Confirmas jogar ás de ouros/gi)||[]).length,
     'confirm-labels',(heard.match(/Confirmar jogada/gi)||[]).length,'focus events',JSON.stringify(f));
-   assert.ok(await page.locator('#confirm').isVisible());
    assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
    assert.equal(await page.getByRole('button',{name:'Confirmar jogada',exact:true}).count(),1);
-   if(mode==='published-again'){await checkWindows(page,true);break}
-   if(mode==='compact'||mode==='compact-alert'){
+   if(mode==='final'||touch){await checkWindows(page,true);break}
+   if(mode==='compact'||mode==='plain'){
     await page.keyboard.press('Tab');
-    if(await focus()!=='no')await page.locator('#no').focus();
+    assert.equal(await focus(),'no');
     await hear('correct-'+mode,()=>page.keyboard.press('Enter'));
    }else await hear('escape-'+mode,()=>page.keyboard.press('Escape'));
    await page.locator('#confirm').waitFor({state:'hidden'});
