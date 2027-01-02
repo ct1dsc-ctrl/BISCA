@@ -244,7 +244,9 @@ async function run(){
    assert.equal(await focus(),'ouros:A');
    console.log('GUARD: pointer dialog, outside focus, voice button and Shift+Tab OK');
   }
-  for(const action of (touch?['play']:['escape','correct','play'])){
+  // Repeat the full correction with the same card to catch stale descriptions.
+  const corrections=native==='nvda'&&engine==='firefox'?3:1;
+  for(const action of (touch?['play']:['escape',...Array(corrections).fill('correct'),'play'])){
    await page.evaluate(()=>{window.entered=[]});
    assert.equal(await focus(),'ouros:A');
    let spoken;
@@ -298,7 +300,7 @@ async function run(){
    await page.waitForFunction(()=>state.phase==='trick');
   });
   const resultSpeech=await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
-  if(native&&!/Iniciar novo jogo/i.test(resultSpeech))fail('result',resultSpeech);
+  if(native&&(!/Iniciar novo jogo/i.test(resultSpeech)||!/Tu 66, adversário 54/i.test(resultSpeech)))fail('result',resultSpeech);
   assert.equal(await focus(),'startNextHand');
   assert.match(await page.locator('#result').innerText(),/Tu 66, adversário 54/);
   const previous=await page.evaluate(()=>structuredClone(state));
