@@ -1,0 +1,32 @@
+name: Bisca experimental - acessibilidade em Android
+on:
+  push:
+    branches: [ensaio-android-mao-58-2027-01-02]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --no-save playwright
+      - run: bash a11y/android/launch.sh
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --no-save playwright
+      - run: npx playwright install chromium
+      - run: node a11y/android/table.cjs --mobile
