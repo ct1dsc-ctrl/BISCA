@@ -166,15 +166,21 @@ const printCard=(()=>{
  };
 })();
 
-// A screen reader can invoke a control with a click, without any DOM key
-// event. Only an actual press of a pointer counts as a mouse interaction.
+// An accessibility action can include pointerdown and a click with detail 1.
+// Chromium still sends mousedown with click count 0 for that action.
 let pressedControl=null;
+function trackPress(e,physical){
+ pressedControl=physical?e.target.closest?.('#hand button, #startNextHand')||null:null;
+}
 document.addEventListener('pointerdown',e=>{
- pressedControl=e.target.closest?.('#hand button, #startNextHand')||null;
+ trackPress(e,e.pointerType==='touch'||e.pointerType==='pen');
+},true);
+document.addEventListener('mousedown',e=>{
+ trackPress(e,e.detail>0);
 },true);
 for(const event of ['pointercancel','keydown','bisca:return-home'])
  document.addEventListener(event,()=>{pressedControl=null},true);
-document.addEventListener('pointerup',()=>{
+document.addEventListener('mouseup',()=>{
  const pressed=pressedControl;
  if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
 },true);
@@ -182,7 +188,7 @@ function keyboardOrReader(e,button){
  const pointer=pressedControl===button;
  pressedControl=null;
  return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
-  !matchMedia('(pointer:coarse)').matches;
+  !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(pointer:coarse)').matches;
 }
 
 // Keyboard confirmation is a short group of actions, not a second document

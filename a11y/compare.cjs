@@ -100,7 +100,12 @@ async function run(){
  const errors=[];
  let browser,reader;
  try{
-  browser=await pw[engine].launch({headless:!native,...edge?{channel:'msedge'}:{}});
+  const launch=()=>pw[engine].launch({headless:!native,timeout:65000,...edge?{channel:'msedge'}:{}});
+  try{browser=await launch()}catch(error){
+   if(error.name!=='TimeoutError')throw error;
+   console.log('Retrying browser startup before the test');
+   browser=await launch();
+  }
   const page=await browser.newPage({...touch?pw.devices[engine==='webkit'?'iPhone 13':'Pixel 7']:{},locale:'pt-PT',reducedMotion:'no-preference'});
   page.setDefaultTimeout(16000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -164,6 +169,20 @@ async function run(){
    assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
    await page.locator('#no').click();
    await allowed.focus();
+   // Regression from a real NVDA/Chromium trace. No native keydown.
+   await allowed.evaluate(button=>{
+    const params={bubbles:true,button:0,buttons:1,pointerType:'mouse'};
+    button.dispatchEvent(new PointerEvent('pointerdown',params));
+    button.dispatchEvent(new MouseEvent('mousedown',params));
+    button.dispatchEvent(new PointerEvent('pointerup',{...params,buttons:0}));
+    button.dispatchEvent(new MouseEvent('mouseup',{...params,buttons:0}));
+    button.dispatchEvent(new PointerEvent('click',{...params,detail:1}));
+   });
+   assert.equal(await focus(),'yes');
+   assert.ok(await page.locator('#keyboardPlay').isVisible());
+   await page.keyboard.press('Escape');
+   assert.equal(await focus(),'ouros:A');
+   console.log('GUARD: reader-generated pointer events use accessible confirmation');
    await page.keyboard.press('Enter');
    await page.locator('#gameMenu').focus();
    assert.equal(await focus(),'gameMenu');
@@ -232,14 +251,19 @@ async function run(){
   assert.equal(await focus(),'startNextHand');
   assert.match(await page.locator('#result').innerText(),/Tu 66, adversário 54/);
   const previous=await page.evaluate(()=>structuredClone(state));
-  await hear('new-hand',async()=>{
+  const dealt=()=>page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
+  if(voMode==='command'){
+   // Reader commands have their own capture. Avoid a second capture around it.
+   if(mac)await reader.act({capture:'initial'});
+   else await reader.press('Enter',{capture:true});
+   console.log('NEW HAND ACTIVATION',JSON.stringify(await page.evaluate(()=>window.activity.slice(-5))));
+   await dealt();
+   await pause(1900);
+   console.log('HEARD new-hand',JSON.stringify(await reader.lastSpokenPhrase()),'FOCUS',await focus());
+  }else await hear('new-hand',async()=>{
    if(touch)await page.locator('#startNextHand').tap();
-   else if(voMode==='command'){
-    if(mac)await reader.act({capture:false});
-    else await reader.press('Enter',{capture:false});
-    console.log('NEW HAND ACTIVATION',JSON.stringify(await page.evaluate(()=>window.activity.slice(-5))));
-   }else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
-   await page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
+   else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
+   await dealt();
   },1900);
   assert.equal(await page.locator('#hand button').count(),9);
   const first=await page.locator('#hand button').first().getAttribute('data-card');
