@@ -8,6 +8,7 @@ const {join}=require('node:path');
 const pw=require('playwright');
 const engine=process.env.BROWSER||'chromium',native=process.env.READER;
 const mac=native==='voiceOver';
+const voMode=mac&&process.env.VERIFY_VO;
 const profile=process.env.PROFILE||'desktop',edge=profile==='edge';
 const touch=profile==='phone';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -111,7 +112,7 @@ async function run(){
   const hear=async(label,action,ms=650)=>{
    let said='';
    if(reader){
-    const capture=await reader.capture(async()=>{await action();await pause(ms)},{capture:mac&&!label.startsWith('back-')&&!label.startsWith('confirm-')?'initial':true});
+    const capture=await reader.capture(async()=>{await action();await pause(ms)},{capture:mac&&(voMode||!label.startsWith('back-')&&!label.startsWith('confirm-'))?'initial':true});
     said=capture.spokenPhrase||'';
    }else await action();
    console.log('HEARD',label,JSON.stringify(said).slice(0,660),'FOCUS',await focus());
@@ -172,7 +173,13 @@ async function run(){
   for(const action of (touch?['play']:['escape','correct','play'])){
    await page.evaluate(()=>{window.entered=[]});
    assert.equal(await focus(),'ouros:A');
-   const spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
+   let spoken;
+   if(voMode==='command'&&action==='correct'){
+    await reader.act({capture:'initial'});
+    await pause(800);
+    spoken=await reader.lastSpokenPhrase();
+    console.log('HEARD VoiceOver default action',JSON.stringify(spoken),'FOCUS',await focus());
+   }else spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
    assert.equal(await focus(),'yes');
    assert.equal(await allowed.getAttribute('aria-describedby'),null);
    const events=await page.evaluate(()=>window.entered);
@@ -201,7 +208,10 @@ async function run(){
    const back=await hear('back-'+action,()=>page.keyboard.press(action==='escape'?'Escape':'Enter'),1250);
    if(native&&!/ás de ouros/i.test(back))fail('return to card '+action,back);
    assert.equal(await allowed.getAttribute('aria-describedby'),action==='correct'?'correctionReason':null);
-   if(action==='correct'&&native)console.log('CORRECTION: card',/ás de ouros/i.test(back),'notice',/Jogada cancelada/i.test(back));
+   if(action==='correct'&&native){
+    console.log('CORRECTION: card',/ás de ouros/i.test(back),'notice',/Jogada cancelada/i.test(back));
+    if(!/ás de ouros.*jogada cancelada/is.test(back))fail('card then notice',back);
+   }
    assert.equal(await focus(),'ouros:A');
    assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard&&!$('keyboardPlay')&&!$('confirm').open),true);
    assert.equal(await allowed.evaluate(e=>e.classList.contains('picked')),false);
