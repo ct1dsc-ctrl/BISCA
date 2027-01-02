@@ -166,13 +166,32 @@ const printCard=(()=>{
  };
 })();
 
+// A screen reader can invoke a control with a click, without any DOM key
+// event. Only an actual press of a pointer counts as a mouse interaction.
+let pressedControl=null;
+document.addEventListener('pointerdown',e=>{
+ pressedControl=e.target.closest?.('#hand button, #startNextHand')||null;
+},true);
+for(const event of ['pointercancel','keydown','bisca:return-home'])
+ document.addEventListener(event,()=>{pressedControl=null},true);
+document.addEventListener('pointerup',()=>{
+ const pressed=pressedControl;
+ if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
+},true);
+function keyboardOrReader(e,button){
+ const pointer=pressedControl===button;
+ pressedControl=null;
+ return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
+  !matchMedia('(pointer:coarse)').matches;
+}
+
 // Keyboard confirmation is a short group of actions, not a second document
 // to read from the beginning. Keep the original modal for touch, pointer,
 // spoken moves and browsers without popovers. Reuse its translated controls.
 let keyboardChoice=null;
 function openCardChoice(card,event){
  const dialog=$('confirm'),yes=$('yes');
- if(event.detail!==0||event.pointerType||matchMedia('(pointer:coarse)').matches||
+ if(!keyboardOrReader(event,card)||
     typeof HTMLElement.prototype.showPopover!=='function'){
   dialog.showModal();
   if(document.activeElement!==yes)yes.focus();

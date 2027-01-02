@@ -39,6 +39,12 @@ async function test(){
   await key('Tab');await wait(1350);
   const focused=()=>page.evaluate(()=>document.activeElement?.dataset.card||document.activeElement?.id);
   assert.equal(await focused(),'ouros:A');
+  await key('Enter');await wait(1600);
+  assert.equal(await focused(),'yes');
+  await key('Escape');await wait(1100);
+  assert.equal(await focused(),'ouros:A');
+  assert.equal(await page.evaluate(()=>!pendingCard&&state.hand.length===2),true);
+  console.log('Escape restored the card without playing it');
   await key('Enter');await wait(1900);
   assert.equal(await focused(),'yes');
   await key('Tab');await wait(1000);assert.equal(await focused(),'no');
@@ -56,12 +62,12 @@ async function test(){
   await key('Tab');await wait(1100);
   const card=await focused();
   console.log('First Tab on next hand:',card);
-  const last=await history('result and new hand');
+  const firstCard=page.locator('#hand button').first();
+  const firstName=(await firstCard.getAttribute('aria-label')).split(',')[0];
+  const last=await history('sequence: escape, correct, play, result, new hand');
   assert.equal(card,await page.locator('#hand button').first().getAttribute('data-card'));
-  assert.match(last,/JAWS> .*ouros/i);assert.match(last,/JAWS> .*Corrigir jogada/i);
-  assert.match(last,/JAWS> .*Confirmas jogar/i);
-  assert.match(last,/JAWS> .*novo jogo/i);
-  console.log('JAWS history contains the game, correction and result control');
+  require('./check-history.cjs')(last,firstName,true);
+  console.log('JAWS verified: three single prompts, Escape, correction, result and first card');
  }finally{server.kill();await browser?.close()}
 }
 test().catch(error=>{console.error(error.message.slice(0,600));process.exitCode=1});

@@ -120,7 +120,7 @@ document.addEventListener('bisca:state',event=>{
  },prior?.phase==='dice'?6000:300);
 });
 
-// After starting a hand with a physical key, resume just before the cards.
+// After a keyboard or screen-reader activation, resume just before the cards.
 // Keep Tab native, leave touch / voice / mouse alone, and let a new action win.
 let nextHandFocus=null;
 const cancelNextFocus=()=>{nextHandFocus=null};
@@ -130,10 +130,10 @@ for(const event of ['pointerdown','touchstart','focusin','visibilitychange','bis
  document.addEventListener(event,cancelNextFocus,true);
 window.addEventListener('blur',cancelNextFocus);
 document.addEventListener('keydown',e=>{
- if(['Control','Alt','Shift','Meta'].includes(e.key))return;
- cancelNextFocus();
- if(e.target!==el('startNextHand')||!['Enter',' '].includes(e.key)||e.repeat||e.isComposing||
-    e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||!e.isTrusted||
+ if(!['Control','Alt','Shift','Meta'].includes(e.key))cancelNextFocus();
+},true);
+el('startNextHand').addEventListener('click',e=>{
+ if(!keyboardOrReader(e,e.currentTarget)||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||
     e.target.disabled||focusCheck.checked||focusBlocked()||state?.phase!=='hand_end'||state.paused)return;
  nextHandFocus={version:sessionVersion,table:state.id,match:state.match_id,seat:state.seat,
                 hand:state.hand_no+1,expires:performance.now()+12000};
