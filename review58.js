@@ -450,7 +450,16 @@ const editingAllowed=s=>s?.phase==='play'&&!s.paused&&s.proposal==null&&s.hand?.
  !s.last_trick&&!s.table.some(play=>play.seat===s.seat);
 const blocked=()=>pendingCard||requestedPlay||incoming&&!incoming.hidden||!$('leavePanel').hidden;
 const suitName=s=>extraSuits[gameLanguage()]?.[model.suits.indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;
-let active=null,draft=null,editingKey=null;
+let active=null,draft=null,editingKey=null,original=null;
+const automaticMode=new Map();
+function hasChanges(){
+ if(!draft||!original)return false;
+ return draft.suits.some((s,i)=>{
+  const a=draft.bySuit[s],b=original.bySuit[s];
+  return s!==original.suits[i]||a.mode!==b.mode||
+   (a.mode==='free'&&a.cards.join(',')!==b.cards.join(','));
+ });
+}
 try{
  const saved=JSON.parse(sessionStorage.getItem(storage));
  if(typeof saved?.key==='string'&&model.valid(saved.plan))active=saved;
@@ -478,7 +487,8 @@ window.biscaOrderedHand=s=>{
 function discard(){
  cancelDrag();
  deck.replaceChildren();
- draft=null;editingKey=null;
+ draft=null;editingKey=null;original=null;automaticMode.clear();
+ $('applyOrder').disabled=true;
  cards.replaceChildren();suits.replaceChildren();
  $('orderPreview').textContent='';status.textContent='';
 }
@@ -502,6 +512,7 @@ const bounds=(prefix,i,n)=>{
 };
 function showCards(selected){
  const suit=suits.value,part=draft.bySuit[suit];
+ $('applyOrder').disabled=!hasChanges();
  mode.value=part.mode;
  const ordered=model.apply(state,draft).hand;
  $('orderPreview').textContent=ordered.map(label).join(', ')+'.';
@@ -524,7 +535,9 @@ function begin(){
  if(!editingAllowed(state)||blocked()||document.querySelector('dialog[open]'))return;
  stopVoice();
  editingKey=model.key(state);
- draft=active?.key===editingKey?JSON.parse(JSON.stringify(active.plan)):model.init();
+ original=active?.key===editingKey?JSON.parse(JSON.stringify(active.plan)):model.init();
+ draft=JSON.parse(JSON.stringify(original));
+ automaticMode.clear();
  status.textContent='';
  showSuits(draft.suits[0]);
  editor.showModal();
@@ -538,6 +551,7 @@ suits.onchange=()=>{
 mode.onchange=()=>{
  const suit=suits.value,part=draft.bySuit[suit];
  if(part.mode===mode.value)return;
+ automaticMode.delete(suit);
  // Start manual editing from the order the player has just reviewed.
  part.cards=mode.value==='free'?model.group(model.apply(state,draft).hand,suit):[];
  part.mode=mode.value;
@@ -545,17 +559,27 @@ mode.onchange=()=>{
  status.textContent=model.group(model.apply(state,draft).hand,suit).map(label).join(', ')||tr('Nenhuma carta.');
 };
 cards.onchange=()=>{bounds('card',cards.selectedIndex,cards.length);status.textContent=''};
-function place(kind,suit,card,to){
+function place(kind,suit,card,to,byDrag=false){
  if(!draft)return;
  const isSuit=kind==='suit',part=draft.bySuit[suit];
  const list=isSuit?draft.suits:model.group(model.apply(state,draft).hand,suit);
  const from=list.indexOf(isSuit?suit:card);
  if(from<0||to<0||to>=list.length||to===from)return;
+ if(byDrag&&!isSuit&&part.mode!=='free')automaticMode.set(suit,{mode:part.mode,before:list.slice()});
  list.splice(to,0,list.splice(from,1)[0]);
- if(!isSuit){part.mode='free';part.cards=list}
+ if(!isSuit){
+  // Undoing a drag also restores the previous automatic insertion rule.
+  // An explicitly selected free order stays free, even if it looks sorted.
+  if(!byDrag)automaticMode.delete(suit);
+  const prior=automaticMode.get(suit);
+  if(prior&&prior.before.every((c,i)=>c===list[i])){
+   draft.bySuit[suit]={mode:prior.mode,cards:[]};
+   automaticMode.delete(suit);
+  }else draft.bySuit[suit]={mode:'free',cards:list};
+ }
  showSuits(suit,card);
  status.textContent=(isSuit?suitName(suit):label(card))+', '+(to+1)+positionWord+list.length+'.'+
-  (isSuit?'':' '+$('orderFree').textContent+'.');
+  (isSuit?'':' '+mode.selectedOptions[0].textContent+'.');
 }
 for(const kind of ['suit','card']){
  const move=delta=>place(kind,suits.value,cards.value,(kind==='suit'?suits:cards).selectedIndex+delta);
@@ -563,11 +587,13 @@ for(const kind of ['suit','card']){
  $(kind+'Later').onclick=()=>move(1);
 }
 $('resetOrder').onclick=()=>{
+ automaticMode.clear();
  draft=model.init();showSuits(draft.suits[0]);
  status.textContent=draft.suits.map(suitName).join(', ')+'. '+$('orderLow').textContent+'.';
 };
 $('cancelOrder').onclick=()=>{dismiss();if(!open.hidden)open.focus()};
 $('applyOrder').onclick=()=>{
+ if(!hasChanges())return;
  if(!draft||!editingAllowed(state)||editingKey!==model.key(state)||blocked())return dismiss();
  active={key:editingKey,plan:draft};persist();
  dismiss();
@@ -672,7 +698,7 @@ deck.addEventListener('pointerup',e=>{
   status.textContent='';
  }else if(target){
   const to=Array.from(target.parentElement.children).indexOf(target);
-  place(card?'card':'suit',suit,card,to);
+  place(card?'card':'suit',suit,card,to,true);
  }
 });
 for(const event of ['pointercancel','lostpointercapture']){

@@ -27,6 +27,10 @@ module.exports=async function testOrder(page,engine,touch){
   await q('handOrganizer').waitFor();
  };
  const snapshot=()=>q('handOrganizer').ariaSnapshot();
+ const available=async (expected,label)=>{
+  assert.equal(await q('applyOrder').isEnabled(),expected,label);
+  assert.equal(await q('applyOrder').evaluate(b=>b.disabled),!expected);
+ };
  const check=async expected=>{
   assert.deepEqual(await current(),expected);
   assert.ok(await page.evaluate(wanted=>handText()==='Tens '+wanted.map(label).join(', ')+'.'&&
@@ -34,12 +38,26 @@ module.exports=async function testOrder(page,engine,touch){
  };
  await check(initial);
  await open();
+ await available(false,'No changes to this hand');
+ await q('applyOrder').evaluate(b=>b.click());
+ assert.ok(await q('handOrganizer').isVisible());
+ await select('orderSuit','ouros');
+ await available(false,'Selecting a suit changes nothing');
+ await select('orderMode','desc');
+ await available(true,'Descending rule selected');
+ await select('orderMode','asc');
+ await available(false,'Undo descending rule');
+ await select('orderSuit','copas');
  assert.equal(await page.getByRole('dialog',{name:'Organizar a mão'}).count(),1);
  assert.equal(await page.getByRole('combobox',{name:'Naipe',exact:true}).count(),1);
  assert.match(await snapshot(),/Adiantar naipe/);
  assert.equal(await q('orderSuit').locator('option').count(),4);
  assert.equal(await value('orderMode'),'asc');
  assert.ok(await q('handOrganizer').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ await click('suitLater');
+ await available(true,'Changed the suit order');
+ await click('suitEarlier');
+ await available(false,'Undid the suit order');
  await click('suitLater');
  assert.match(await q('orderStatus').innerText(),/copas, 2 de 4/i);
  await check(initial);
@@ -74,7 +92,13 @@ module.exports=async function testOrder(page,engine,touch){
  };
  const grip=s=>'[data-suit="'+s+'"] .orderGrip';
  const tile=c=>'[data-value="'+c+'"]';
+ await drag(tile('ouros:R'),tile('ouros:2'));
+ await available(true,'First drag enables Apply');
+ await drag(tile('ouros:R'),tile('ouros:6'));
+ await available(false,'Reversing the drag restores the original rule');
+ assert.equal(await value('orderMode'),'asc');
  await drag(grip('paus'),grip('copas'));
+ await available(true,'Moving an empty suit affects future draws');
  assert.equal(await value('orderSuit'),'paus','Moved the empty suit');
  assert.equal(await page.evaluate(()=>$('orderSuit').selectedIndex),0);
  await drag(tile('ouros:R'),tile('ouros:2'));
@@ -88,6 +112,7 @@ module.exports=async function testOrder(page,engine,touch){
  await check(initial);
  console.log('ORDER drag:',touch&&engine==='chromium'?'touch':'mouse','whole empty suit, card, invalid cross-suit drop OK');
  await click('resetOrder');
+ await available(false,'Reset without previous changes');
  assert.equal(await value('orderMode'),'asc');
  assert.equal(await value('orderSuit'),'copas');
  await select('orderSuit','paus');
@@ -103,6 +128,7 @@ module.exports=async function testOrder(page,engine,touch){
  assert.match(await q('orderStatus').innerText(),/seis de ouros, 1 de 3/i);
  assert.ok((await snapshot()).includes('Atrasar carta'));
  await present({}); // A poll shouldn't reset the player's draft.
+ await available(true,'Poll preserved edits');
  assert.equal(await value('orderCard'),'ouros:6');
  assert.equal(await page.evaluate(()=>$('orderCard').selectedIndex),0);
  await click('applyOrder');
@@ -117,13 +143,52 @@ module.exports=async function testOrder(page,engine,touch){
  }
  await present({});
  await check(arranged);
- await open();
+ // Two independent browser tabs on the same table. No network actions:
+ // supply only the other seat's public snapshot, without the first hand.
+ const other=await page.context().newPage();
+ try{
+  await other.addInitScript(()=>localStorage.removeItem('bisca-session'));
+  await other.goto(page.url());
+  const second=await page.evaluate(()=>{
+   const opponent=['copas:2','copas:3','copas:D','ouros:4','ouros:5','espadas:3','espadas:4','paus:3','paus:5'];
+   return {...deal,seat:1,hand:opponent,legal:[]};
+  });
+  await other.evaluate(s=>{state=s;render(null);$('gameMenu').click();$('organizeHand').click()},second);
+  assert.ok(await other.locator('#applyOrder').isDisabled());
+  await open();
+  await available(false,'No changes on the first seat');
+  await other.locator('#suitLater').click();
+  assert.ok(await other.locator('#applyOrder').isEnabled());
+  await available(false,'A change on the second seat cannot enable the first');
+  await other.locator('#applyOrder').click();
+  await check(arranged);
+  assert.deepEqual(await other.evaluate(()=>state.hand),[...second.hand.slice(3,5),...second.hand.slice(0,3),...second.hand.slice(5)]);
+  await available(false,'Applying on the second seat cannot enable the first');
+  await other.reload();
+  await other.evaluate(s=>{state=s;render(null)},second);
+  assert.equal(await other.evaluate(()=>state.hand[0]),'ouros:4');
+  console.log('ORDER privacy: two independent seats, editing or applying on one did not enable the other. Reload preserved the deal.');
+ }finally{await other.close();await page.bringToFront()}
+ await available(false,'Reopen compares with last applied order');
+ await select('orderSuit','ouros');
+ await select('orderCard','ouros:2');
+ await available(false,'Only selecting a card');
+ await click('cardLater');
+ await available(true,'Shifted card via button');
+ await click('cardEarlier');
+ await available(false,'Restored free order');
  await click('resetOrder');
+ await available(true,'Restoring the dealt order is a change');
  await click('cancelOrder');
  await check(arranged);
  await click('gameMenu');
  await present({table:[{seat:1,card:'paus:3'}],legal:['ouros:2','ouros:6','ouros:R']});
  assert.ok(await page.evaluate(()=>!$('organizeHand').hidden));
+ await open();
+ await available(false,'The other player cannot enable my button');
+ await click('cancelOrder');
+ await click('gameMenu');
+ console.log('ORDER Apply: disabled on open, unchanged selection, reset, undo by buttons and drag, or opponent action. Enabled only for local edits.');
  assert.deepEqual(await page.evaluate(()=>state.legal),['ouros:6','ouros:2','ouros:R']);
  await present({hand:initial.slice(1),legal:[],table:[{seat:0,card:initial[0]}],turn:1});
  assert.ok(await page.evaluate(()=>$('organizeHand').hidden));

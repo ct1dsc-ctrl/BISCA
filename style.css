@@ -807,6 +807,7 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
 #handOrganizer button{flex:1 1 8rem;font-size:1rem;min-height:48px;line-height:1.25;overflow-wrap:anywhere}
 #handOrganizer button:not(#applyOrder){background:#e8f3ec;color:#123629;border:1px solid #416251}
 #handOrganizer #applyOrder{background:#15523d;color:#fff}
+#handOrganizer #applyOrder:disabled{background:#efefeb;color:#545c56;border:1px dashed #64736d;opacity:1;cursor:default}
 #handOrganizer #resetOrder{flex-basis:100%}
 #handOrganizer #orderStatus{color:#144f3b;font-weight:650;margin-top:.55rem}
 #handOrganizer button[aria-disabled=true]{border:1px dashed #64736d;color:#46554f;background:#f0f0eb}

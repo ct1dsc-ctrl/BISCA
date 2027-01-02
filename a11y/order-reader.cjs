@@ -15,6 +15,7 @@ module.exports=async function orderReader(page,hear){
  await say('menu','gameMenu');
  const dialogSpeech=await say('organize','organizeHand');
  await page.locator('#handOrganizer').waitFor();
+ assert.ok(await page.locator('#applyOrder').isDisabled());
  assert.equal(await page.evaluate(()=>document.activeElement.id),'orderSuit');
  await page.locator('#orderSuit').selectOption(suit);
  const moves=groups.indexOf(group);
@@ -22,6 +23,7 @@ module.exports=async function orderReader(page,hear){
  await page.locator('#orderMode').selectOption('free');
  await page.waitForTimeout(500);
  await say('move','cardLater');
+ assert.ok(await page.locator('#applyOrder').isEnabled());
  assert.equal(await page.locator('#orderCard').inputValue(),group[0]);
  assert.match(await page.locator('#orderStatus').innerText(),/2 de [3-9]/);
  const speech=await say('apply','applyOrder');
