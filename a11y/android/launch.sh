@@ -36,7 +36,7 @@ if ! test -s "$ANDROID_AVD_HOME/isolated.ini"; then
 fi
 emulator -list-avds | grep -x isolated
 adb start-server
-emulator -avd isolated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -cores 2 -memory 3072 >"$tmp/device.log" 2>&1 &
+emulator -avd isolated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -cores 2 -memory 4096 >"$tmp/device.log" 2>&1 &
 export EMULATOR_PID=$!
 export ANDROID_SERIAL=emulator-5554
 timeout 150 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d "\r")" = 1 ]; do kill -0 "$EMULATOR_PID" || exit 1; sleep 2; done' || { tail -25 "$tmp/device.log";exit 1; }
@@ -53,4 +53,4 @@ adb shell pm list packages | grep -iE 'talkback|marvin|webview|accessibility' ||
 adb shell dumpsys webviewupdate | grep -i 'Current WebView package' || true
 adb install "$tmp/test.apk"
 if test -f "$RUNNER_TEMP/reader.apk"; then adb install "$RUNNER_TEMP/reader.apk"; fi
-node "a11y/android/${TRIAL:-table}.cjs"
+node "a11y/android/${TRIAL:-table}.cjs" || { tail -80 "$tmp/device.log"; exit 1; }
