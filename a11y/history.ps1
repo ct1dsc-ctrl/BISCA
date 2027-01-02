@@ -106,6 +106,6 @@ if(!(Matches-Game $spoken) -and (Test-Path $log)){
   }
  }catch{Write-Host 'Speech file in use'}
 }
-$lines=@($spoken -split '[\r\n]+'|Where-Object {$_ -match 'ouros|copas|Confirma|Corrigir jogada|As tuas cartas|tua vez|advers.rio|Ganhaste|novo jogo|Jogaste|na tua m.o|espadas|de paus|jogada cancelada'})
+$lines=@($spoken -split '[\r\n]+'|Where-Object {$_ -match 'ouros|copas|Confirma|Corrigir jogada|As tuas cartas|tua vez|advers.rio|Ganhaste|novo jogo|Jogaste|na tua m.o|espadas|de paus|jogada cancelada|organizar|naipe|adiantar|atrasar|ordem livre|aplicar|cancelar'})
 foreach($line in $lines){Write-Host "JAWS> $($line.Substring(0,[Math]::Min(300,$line.Length)))"}
 if(!$lines.Count){throw 'No game utterance in JAWS viewer'}

@@ -74,8 +74,16 @@ async function test(){
   console.log('First Tab on next hand:',card);
   const firstCard=page.locator('#hand button').first();
   const firstName=(await firstCard.getAttribute('aria-label')).split(',')[0];
-  const last=await history('sequence: escape, correct, play, result, new hand');
-  assert.equal(card,await page.locator('#hand button').first().getAttribute('data-card'));
+  assert.equal(card,await firstCard.getAttribute('data-card'));
+  const reordered=await require('./order-reader.cjs')(page,async (name,action,ms)=>{
+   await action();await wait(ms);
+  });
+  const last=await history('sequence: escape, correct, play, result, new hand, organize');
+  assert.match(last,/JAWS> .*Organizar a m.o/i);
+  assert.match(last,/JAWS> .*Atrasar carta/i);
+  const review=last.slice(last.lastIndexOf('JAWS> Aplicar'));
+  assert.ok(review.toLowerCase().includes(reordered.toLowerCase()),'New first card after applying');
+  console.log('ORDER verified: JAWS named the editor, move button, Apply and the new first card');
   require('./check-history.cjs')(last,firstName,true);
   console.log('JAWS verified: three single prompts, Escape, correction, result and first card');
  }finally{server.kill();await browser?.close()}

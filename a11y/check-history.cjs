@@ -36,6 +36,6 @@ function checkHistory(log,firstCard,withEscape=false){
   assert.equal(count(/^Confirmar jogada/i,from,to),1,'Button named once per choice');
   assert.equal(count(/^Confirmas jogar ás de ouros/i,from,to),1,'One question per choice');
  }
- assert.ok(!lines.some(l=>/três de espadas/i.test(l)),'Unexpected card of the other player');
+ assert.ok(!lines.slice(0,next).some(l=>/três de espadas/i.test(l)),'Unexpected card of the other player');
 }
 module.exports=checkHistory;
