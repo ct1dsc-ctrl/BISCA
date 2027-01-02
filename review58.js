@@ -190,7 +190,7 @@
  function alignTable(){
   if(!document.body.classList.contains('playingTable')||bar.hidden||numbers.hidden||
      !$('settingsMenu').hidden||!$('leavePanel').hidden||$('error').textContent||
-     document.querySelector('dialog[open], #incomingCall:not([hidden])'))return;
+     document.querySelector('dialog[open], #keyboardPlay, #incomingCall:not([hidden])'))return;
   const view=window.visualViewport;
   if(view&&view.scale>1.01)return;
   const height=Math.min(innerHeight,view?.height||innerHeight);
@@ -348,11 +348,11 @@
  });
  // Keep a selected card raised while its confirmation is pending, including voice.
  const highlight=()=>{
-  const selected=$('confirm').open||!autoConfirmation.hidden?pendingCard:null;
+  const selected=$('confirm').open||$('keyboardPlay')||!autoConfirmation.hidden?pendingCard:null;
   for(const el of $('hand').children)el.classList.toggle('picked',!!selected&&el.dataset.card===selected);
  };
  const observer=new MutationObserver(highlight);
- observer.observe($('confirm'),{attributes:true,attributeFilter:['open']});
+ observer.observe($('confirm'),{attributes:true,attributeFilter:['open'],childList:true});
  observer.observe(autoConfirmation,{attributes:true,attributeFilter:['hidden']});
  caption();
 })();
@@ -386,7 +386,7 @@
  const homeClose=$('closeMenu').onclick;
  $('closeMenu').onclick=()=>entry.hidden?homeClose():close();
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!entry.hidden&&!menu.hidden&&!document.querySelector('dialog[open]')){
+  if(e.key==='Escape'&&!entry.hidden&&!menu.hidden&&!document.querySelector('dialog[open], #keyboardPlay')){
    e.preventDefault();close();
   }
  });
