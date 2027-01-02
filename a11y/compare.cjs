@@ -11,11 +11,12 @@ const mac=native==='voiceOver';
 const profile=process.env.PROFILE||'desktop',edge=profile==='edge';
 const touch=profile==='phone';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-// A prototype installed solely on this fixture. A keyboard-activated next
-// hand may use the first plain Tab. Never move focus over the turn message.
+// Only a physical keyboard start may anchor the new hand. Tab is native.
 function keyboardTrial(){
  let pending=null;
- const clear=()=>{pending=null};
+ window.trace=[];
+ const out=(...values)=>window.trace.push(values);
+ const clear=ev=>{if(pending)out('cancel',ev?.type||ev,ev?.target?.id);pending=null};
  const blocked=()=>document.hidden||!$('settingsMenu').hidden||!$('leavePanel').hidden||
    !$('incomingCall').hidden||document.querySelector('dialog[open]')||$('game').hidden;
  const same=(p,s)=>s&&p.version===sessionVersion&&s.id===p.table&&s.match_id===p.match&&s.seat===p.seat;
@@ -23,31 +24,33 @@ function keyboardTrial(){
   document.addEventListener(name,clear,true);
  window.addEventListener('blur',clear);
  document.addEventListener('keydown',e=>{
-  const p=pending;clear();
+  if(['Control','Alt','Shift','Meta'].includes(e.key))return;
+  clear(e);
+  if(e.target!==$('startNextHand'))return;
+  out('start',e.key,!!blocked(),e.defaultPrevented);
   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.defaultPrevented||e.repeat||blocked())return;
-  if(e.target===$('startNextHand')&&(e.key==='Enter'||e.key===' ')&&
-     state?.phase==='hand_end'&&!state.paused&&!e.target.disabled){
+  if((e.key==='Enter'||e.key===' ')&&state?.phase==='hand_end'&&!state.paused&&!e.target.disabled)
    pending={version:sessionVersion,table:state.id,match:state.match_id,seat:state.seat,
-     hand:state.hand_no+1,expires:performance.now()+12000};
-  }else if(p?.ready&&e.key==='Tab'&&e.target===document.body&&same(p,state)&&
-    state.hand_no===p.hand&&state.event===p.event&&state.phase==='play'&&!state.paused&&
-    !$('autoFocusHand').checked&&performance.now()<p.expires){
-   const first=$('hand').querySelector('button[data-card]');
-   if(first?.getClientRects().length){
-    first.focus();
-    if(document.activeElement===first)e.preventDefault();
-   }
-  }
- });
+            hand:state.hand_no+1,expires:performance.now()+12000};
+ },true);
  document.addEventListener('bisca:state',ev=>{
   const p=pending;if(!p)return;
   const {current:s,previous}=ev.detail;
-  if(!same(p,s)||s.paused||blocked()||performance.now()>=p.expires)return clear();
-  if(s.hand_no===p.hand-1&&s.phase==='hand_end'&&!p.ready)return;
-  if(s.hand_no!==p.hand||s.phase!=='play'||$('autoFocusHand').checked)return clear();
-  if(p.ready){if(s.event!==p.event)clear();return}
-  if(!same(p,previous)||previous.hand_no!==p.hand-1||!['shuffling','hand_end'].includes(previous.phase))return clear();
-  p.ready=true;p.event=s.event;
+  if(!same(p,s)||s.paused||blocked()||performance.now()>=p.expires)return clear('state');
+  if(s.hand_no===p.hand-1&&s.phase==='hand_end')return;
+  if(s.hand_no!==p.hand||s.phase!=='play'||$('autoFocusHand').checked)return clear('auto');
+  if(!same(p,previous)||previous.hand_no!==p.hand-1||!['shuffling','hand_end'].includes(previous.phase))return clear('other');
+  queueMicrotask(()=>{
+   if(p!==pending)return;
+   pending=null;
+   if(!same(p,state)||state.paused||blocked()||state.event!==s.event||state.phase!=='play'||
+      state.hand_no!==p.hand||$('autoFocusHand').checked||!$('hand').children.length)return;
+   const focused=document.activeElement;
+   if(focused!==document.body&&focused!==$('startNextHand'))return;
+   const title=$(window.trialAnchor||'handTitle');
+   title.tabIndex=-1;title.focus({preventScroll:true});
+   out('anchor',document.activeElement?.id);
+  });
  });
 }
 async function checkWindows(page,dialog=false){
@@ -74,7 +77,7 @@ async function checkWindows(page,dialog=false){
 }
 // Replay only local copies of the previous and current deal. No second
 // request is sent. Check cancellation, opt-in and mouse behaviour separately.
-async function guardTrials(page,previous,focus){
+async function guardTrials(page,previous,focus,hear){
  await page.evaluate(previous=>{
   const fresh=structuredClone(state);
   sessionVersion++;session=null;busy=false;
@@ -96,6 +99,15 @@ async function guardTrials(page,previous,focus){
   else await page.keyboard.press(key);
  };
  const first=await page.locator('#hand button').first().getAttribute('data-card');
+ if(native){
+  await page.evaluate(()=>{window.trialAnchor='handTurn';window.trace=[];window.prepare()});
+  await page.waitForTimeout(1200);
+  await hear('turn-anchor',async()=>{await page.keyboard.press('Enter');await ready()},1500);
+  console.log('TRACE turn',JSON.stringify(await page.evaluate(()=>window.trace)));
+  await hear('turn-tab',()=>page.keyboard.press('Tab'));
+  assert.equal(await focus(),first);
+  return;
+ }
  await next();
  await page.waitForFunction(()=>state.phase==='shuffling');
  await page.locator('#gameMenu').focus();
@@ -182,21 +194,27 @@ async function run(){
   assert.doesNotMatch(a,/três de espadas/i);
   await checkWindows(page);
   await page.evaluate(()=>{
+   window.origHeading=$('confirmHeading');window.origText=$('confirmText');
    window.confirmFocus=[];
    $('confirm').addEventListener('focusin',e=>confirmFocus.push(e.target.id));
   });
-  for(const mode of (touch?['published-again']:['published','brief','alert','named','published-again'])){
+  for(const mode of (touch?['published-again']:['published','compact','compact-alert','compact-name','published-again'])){
    // Variants exist only in this page, and are reset before the actual move.
    await page.evaluate(mode=>{
     const d=$('confirm'),b=$('yes');
     window.confirmFocus=[];
     for(const attr of ['aria-labelledby','aria-label','aria-describedby','role','aria-modal'])d.removeAttribute(attr);
     b.removeAttribute('aria-describedby');b.removeAttribute('autofocus');
+    if($('confirmText')!==window.origText)$('confirmText').replaceWith(window.origHeading,window.origText);
     if(mode.startsWith('published')){
      d.setAttribute('aria-labelledby','confirmHeading');d.setAttribute('aria-describedby','confirmText');
     }else{
-     if(mode!=='brief'){d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true')}
-     if(mode==='named')d.setAttribute('aria-labelledby','confirmText');
+     // Use just one visible question instead of a heading and a paragraph.
+     const q=document.createElement('h2');q.id='confirmText';
+     window.origHeading.remove();window.origText.replaceWith(q);
+     b.setAttribute('autofocus','');
+     if(mode!=='compact'){d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true')}
+     if(mode==='compact-name')d.setAttribute('aria-labelledby','confirmText');
      else{
       d.setAttribute('aria-label','Jogada');
       b.setAttribute('aria-describedby','confirmText');
@@ -213,7 +231,7 @@ async function run(){
    assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
    assert.equal(await page.getByRole('button',{name:'Confirmar jogada',exact:true}).count(),1);
    if(mode==='published-again'){await checkWindows(page,true);break}
-   if(mode==='brief'||mode==='alert'){
+   if(mode==='compact'||mode==='compact-alert'){
     await page.keyboard.press('Tab');
     if(await focus()!=='no')await page.locator('#no').focus();
     await hear('correct-'+mode,()=>page.keyboard.press('Enter'));
@@ -226,12 +244,13 @@ async function run(){
   await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
   assert.equal(await focus(),'startNextHand');
   assert.match(await page.locator('#result').innerText(),/Tu 66, adversário 54/);
-  const previous=await page.evaluate(()=>structuredClone(state));
+  const previous=await page.evaluate(()=>{window.trace=[];return structuredClone(state)});
   await hear('new-hand',async()=>{
    if(touch)await page.locator('#startNextHand').tap();
    else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
    await page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
-  },1100);
+  },1900);
+  console.log('TRACE',JSON.stringify(await page.evaluate(()=>window.trace)));
   assert.equal(await page.locator('#hand button').count(),9);
   const first=await page.locator('#hand button').first().getAttribute('data-card');
   assert.equal(await page.evaluate(()=>$('hand').contains(document.activeElement)),false);
@@ -249,7 +268,7 @@ async function run(){
    await hear('second-tab',()=>page.keyboard.press('Tab'));
    assert.equal(await focus(),await page.locator('#hand button').nth(1).getAttribute('data-card'));
    console.log('KEYBOARD: first and second cards in order OK');
-   if(!native)await guardTrials(page,previous,focus);
+   await guardTrials(page,previous,focus,hear);
   }
   assert.deepEqual(errors,[]);
   console.log('COMPLETE: isolated copy, actual result and next deal');
