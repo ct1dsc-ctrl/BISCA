@@ -8,7 +8,7 @@ const {join}=require('node:path');
 const pw=require('playwright');
 const engine=process.env.BROWSER||'chromium',native=process.env.READER;
 const mac=native==='voiceOver';
-const voMode=mac&&process.env.VERIFY_VO;
+const voMode=process.env.VERIFY_VO;
 const profile=process.env.PROFILE||'desktop',edge=profile==='edge';
 const touch=profile==='phone';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -148,6 +148,14 @@ async function run(){
   const fail=(label,reading)=>failures.push(label+': '+reading);
   await page.evaluate(()=>{
    window.entered=[];
+   window.activity=[];
+   for (const type of ['pointerdown','pointerup','mousedown','keydown','click']){
+    document.addEventListener(type,e=>{
+     const node=e.target.closest('button');
+     if(node?.dataset.card||node?.id==='startNextHand')
+      activity.push([type,node.dataset.card||node.id,e.pointerType,e.detail,e.buttons,e.isTrusted,node.matches(':focus-visible')]);
+    },true);
+   }
    document.addEventListener('focusin',e=>{if(e.target.id==='yes')window.entered.push(e.target.id)});
   });
   if(!native&&!touch){
@@ -175,10 +183,12 @@ async function run(){
    assert.equal(await focus(),'ouros:A');
    let spoken;
    if(voMode==='command'&&action==='correct'){
-    await reader.act({capture:'initial'});
+    if(mac)await reader.act({capture:'initial'});
+    else await reader.press('Enter',{capture:true});
     await pause(800);
     spoken=await reader.lastSpokenPhrase();
-    console.log('HEARD VoiceOver default action',JSON.stringify(spoken),'FOCUS',await focus());
+    console.log('HEARD reader activation',JSON.stringify(spoken),'FOCUS',await focus());
+    console.log('INTERACTION',JSON.stringify(await page.evaluate(()=>window.activity)));
    }else spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
    assert.equal(await focus(),'yes');
    assert.equal(await allowed.getAttribute('aria-describedby'),null);
@@ -224,7 +234,11 @@ async function run(){
   const previous=await page.evaluate(()=>structuredClone(state));
   await hear('new-hand',async()=>{
    if(touch)await page.locator('#startNextHand').tap();
-   else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
+   else if(voMode==='command'){
+    if(mac)await reader.act({capture:false});
+    else await reader.press('Enter',{capture:false});
+    console.log('NEW HAND ACTIVATION',JSON.stringify(await page.evaluate(()=>window.activity.slice(-5))));
+   }else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
    await page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
   },1900);
   assert.equal(await page.locator('#hand button').count(),9);
