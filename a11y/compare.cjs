@@ -1,5 +1,5 @@
 'use strict';
-// Local fixture only, no code changes to either served application.
+// Exercise the real interface against one disposable local game.
 // Exercise the same live buttons, confirmation and end of hand in every run.
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
@@ -11,48 +11,6 @@ const mac=native==='voiceOver';
 const profile=process.env.PROFILE||'desktop',edge=profile==='edge';
 const touch=profile==='phone';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-// Only a physical keyboard start may anchor the new hand. Tab is native.
-function keyboardTrial(){
- let pending=null;
- window.trace=[];
- const out=(...values)=>window.trace.push(values);
- const clear=ev=>{if(pending)out('cancel',ev?.type||ev,ev?.target?.id);pending=null};
- const blocked=()=>document.hidden||!$('settingsMenu').hidden||!$('leavePanel').hidden||
-   !$('incomingCall').hidden||document.querySelector('dialog[open]')||$('game').hidden;
- const same=(p,s)=>s&&p.version===sessionVersion&&s.id===p.table&&s.match_id===p.match&&s.seat===p.seat;
- for(const name of ['pointerdown','touchstart','focusin','visibilitychange','bisca:return-home'])
-  document.addEventListener(name,clear,true);
- window.addEventListener('blur',clear);
- document.addEventListener('keydown',e=>{
-  if(['Control','Alt','Shift','Meta'].includes(e.key))return;
-  clear(e);
-  if(e.target!==$('startNextHand'))return;
-  out('start',e.key,!!blocked(),e.defaultPrevented);
-  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.defaultPrevented||e.repeat||blocked())return;
-  if((e.key==='Enter'||e.key===' ')&&state?.phase==='hand_end'&&!state.paused&&!e.target.disabled)
-   pending={version:sessionVersion,table:state.id,match:state.match_id,seat:state.seat,
-            hand:state.hand_no+1,expires:performance.now()+12000};
- },true);
- document.addEventListener('bisca:state',ev=>{
-  const p=pending;if(!p)return;
-  const {current:s,previous}=ev.detail;
-  if(!same(p,s)||s.paused||blocked()||performance.now()>=p.expires)return clear('state');
-  if(s.hand_no===p.hand-1&&s.phase==='hand_end')return;
-  if(s.hand_no!==p.hand||s.phase!=='play'||$('autoFocusHand').checked)return clear('auto');
-  if(!same(p,previous)||previous.hand_no!==p.hand-1||!['shuffling','hand_end'].includes(previous.phase))return clear('other');
-  queueMicrotask(()=>{
-   if(p!==pending)return;
-   pending=null;
-   if(!same(p,state)||state.paused||blocked()||state.event!==s.event||state.phase!=='play'||
-      state.hand_no!==p.hand||$('autoFocusHand').checked||!$('hand').children.length)return;
-   const focused=document.activeElement;
-   if(focused!==document.body&&focused!==$('startNextHand'))return;
-   const title=$(window.trialAnchor||'handTitle');
-   title.tabIndex=-1;title.focus({preventScroll:true});
-   out('anchor',document.activeElement?.id);
-  });
- });
-}
 async function checkWindows(page,dialog=false){
  if(process.platform!=='win32'||engine!=='chromium')return;
  const ax=await page.context().newCDPSession(page);
@@ -64,7 +22,8 @@ async function checkWindows(page,dialog=false){
   if(dialog){
    const yes=buttons.find(b=>b.name.value==='Confirmar jogada');
    assert.ok(yes&&active(yes));
-   assert.ok(visible.some(b=>/dialog$/.test(b.role.value)));
+   assert.ok(visible.some(b=>b.role.value==='group'&&b.name.value==='Jogada'));
+   assert.match(yes.description?.value||'',/Confirmas jogar ás de ouros/);
    assert.ok(buttons.some(b=>b.name.value==='Corrigir jogada'));
    console.log('WINDOWS AX: focused Confirmar jogada and Corrigir jogada OK');
   }else{
@@ -99,15 +58,7 @@ async function guardTrials(page,previous,focus,hear){
   else await page.keyboard.press(key);
  };
  const first=await page.locator('#hand button').first().getAttribute('data-card');
- if(native){
-  await page.evaluate(()=>{window.trialAnchor='handTurn';window.trace=[];window.prepare()});
-  await page.waitForTimeout(1200);
-  await hear('turn-anchor',async()=>{await page.keyboard.press('Enter');await ready()},1500);
-  console.log('TRACE turn',JSON.stringify(await page.evaluate(()=>window.trace)));
-  await hear('turn-tab',()=>page.keyboard.press('Tab'));
-  assert.equal(await focus(),first);
-  return;
- }
+ if(native)return;
  await next();
  await page.waitForFunction(()=>state.phase==='shuffling');
  await page.locator('#gameMenu').focus();
@@ -167,7 +118,6 @@ async function run(){
    return said;
   };
   await page.goto(origin);
-  await page.evaluate(keyboardTrial);
   if(native){
    reader=require('@guidepup/guidepup')[native];
    await reader.start();
@@ -193,90 +143,76 @@ async function run(){
   assert.match(a,/Trunfo: paus[\s\S]*Última carta do adversário: dois de ouros[\s\S]*tua vez[\s\S]*dois de copas[\s\S]*ás de ouros/i);
   assert.doesNotMatch(a,/três de espadas/i);
   await checkWindows(page);
-  const modes=touch?['original']:!native?['original','final']:['original','compact','modal','form','group','question','question-box','inline','pop','pop-dialog','plain','final'];
-  for(const mode of modes){
-   await page.evaluate(mode=>{
-    const d=$('confirm'),b=$('yes'),q=$('confirmText'),h=$('confirmHeading');
-    window.confirmFocus=[];
-    if(!window.originalShow){
-     d.addEventListener('focusin',e=>confirmFocus.push(e.target.id));
-     window.originalShow=d.showModal.bind(d);
-    }
-    const original=mode==='original';
-    const direct=mode.startsWith('question');
-    const inline=['inline','pop','pop-dialog'].includes(mode);
-    const plain=mode==='plain';
-    h.hidden=!original;
-    q.tabIndex=-1;
-    q.toggleAttribute('autofocus',direct);
-    b.toggleAttribute('autofocus',!direct&&!original);
-    for(const attr of ['aria-labelledby','aria-label','aria-describedby','role','aria-modal'])d.removeAttribute(attr);
-    if(original){
-     d.setAttribute('aria-labelledby','confirmHeading');
-     d.setAttribute('aria-describedby','confirmText');
-    }else if(!inline)d.setAttribute('aria-label','Jogada');
-    if(mode==='modal')d.setAttribute('aria-modal','true');
-    if(!direct&&!original)b.setAttribute('aria-describedby','confirmText');
-    else b.removeAttribute('aria-describedby');
-    if(mode==='question-box')q.setAttribute('role','heading');
-    else q.removeAttribute('role');
-    if(window.box){d.append(...window.box.childNodes);window.box.remove();window.box=null}
-    if(mode==='form'||mode==='group'){
-     const box=document.createElement(mode==='form'?'form':'div');
-     if(mode==='group')box.setAttribute('role','group');
-     box.append(b,$('no'),$('voiceConfirm'));d.append(box);window.box=box;
-    }
-    if(inline){
-     const panel=document.createElement('div');panel.id='trial';
-     panel.setAttribute('role',mode==='pop-dialog'?'dialog':'group');
-     panel.setAttribute('aria-label','Jogada');
-     if(mode!=='inline')panel.popover='manual';
-     panel.hidden=true;d.before(panel);
-     const origin=document.activeElement,close=()=>{
-      if(panel.matches(':popover-open'))panel.hidePopover();
-      d.append(...panel.childNodes);panel.remove();origin.focus();
-     };
-     d.showModal=()=>{
-      panel.append(q,b,$('no'),$('voiceConfirm'));
-      panel.hidden=false;if(panel.popover)panel.showPopover();b.focus();
-     };
-     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();clearVoiceConfirmation();close()}});
-    }else if(plain)d.showModal=()=>d.show();
-    else if(direct)d.showModal=()=>{
-     window.originalShow();
-     // Skip the production's immediate second focus call for this test only.
-     b.focus=()=>{delete b.focus};
-    };
-    else d.showModal=window.originalShow;
-   },mode);
+  const failures=[];
+  const fail=(label,reading)=>failures.push(label+': '+reading);
+  await page.evaluate(()=>{
+   window.entered=[];
+   document.addEventListener('focusin',e=>{if(e.target.id==='yes')window.entered.push(e.target.id)});
+  });
+  if(!native&&!touch){
+   await allowed.click();
+   assert.ok(await page.locator('#confirm').isVisible());
+   assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
+   await page.locator('#no').click();
+   await allowed.focus();
+   await page.keyboard.press('Enter');
+   await page.locator('#gameMenu').focus();
+   assert.equal(await focus(),'gameMenu');
+   assert.equal(await page.evaluate(()=>!pendingCard&&!$('keyboardPlay')),true);
+   await allowed.focus();
+   await page.keyboard.press('Enter');
+   await page.keyboard.press('Tab');await page.keyboard.press('Tab');
+   assert.equal(await focus(),'voiceConfirm');
+   await page.keyboard.press('Shift+Tab');
+   assert.equal(await focus(),'no');
+   await page.keyboard.press('Escape');
    assert.equal(await focus(),'ouros:A');
-   const heard=await hear('confirm-'+mode,()=>page.keyboard.press('Enter'),1300);
-   const f=await page.evaluate(()=>window.confirmFocus);
-   console.log('CONFIRM',mode,'questions',(heard.match(/Confirmas jogar ás de ouros/gi)||[]).length,
-    'confirm-labels',(heard.match(/Confirmar jogada/gi)||[]).length,'focus events',JSON.stringify(f));
-   assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
+   console.log('GUARD: pointer dialog, outside focus, voice button and Shift+Tab OK');
+  }
+  for(const action of (touch?['play']:['escape','correct','play'])){
+   await page.evaluate(()=>{window.entered=[]});
+   assert.equal(await focus(),'ouros:A');
+   const spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
+   assert.equal(await focus(),'yes');
+   const events=await page.evaluate(()=>window.entered);
+   assert.deepEqual(events,['yes']);
    assert.equal(await page.getByRole('button',{name:'Confirmar jogada',exact:true}).count(),1);
-   if(mode==='final'||touch){await checkWindows(page,true);break}
-   if(mode==='compact'||mode==='plain'){
-    await page.keyboard.press('Tab');
+   assert.match(await page.locator('#confirmText').innerText(),/ás de ouros/i);
+   assert.ok(await allowed.evaluate(e=>e.classList.contains('picked')));
+   if(touch){
+    assert.ok(await page.locator('#confirm').isVisible());
+   }else{
+    assert.ok(await page.locator('#keyboardPlay').isVisible());
+    assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),'confirmText');
+    const questions=(spoken.match(/Confirmas jogar ás de ouros/gi)||[]).length;
+    const labels=(spoken.match(/Confirmar jogada/gi)||[]).length;
+    if(native){
+     console.log('CHECK',action,'questions',questions,'button names',labels,'focus',events.length);
+     if(questions!==1||labels!==1)fail(action,spoken);
+    }
+    await checkWindows(page,true);
+   }
+   if(action==='play')break;
+   if(action==='correct'){
+    await hear('tab-correct',()=>page.keyboard.press('Tab'));
     assert.equal(await focus(),'no');
-    await hear('correct-'+mode,()=>page.keyboard.press('Enter'));
-   }else await hear('escape-'+mode,()=>page.keyboard.press('Escape'));
-   await page.locator('#confirm').waitFor({state:'hidden'});
+   }
+   const back=await hear('back-'+action,()=>page.keyboard.press(action==='escape'?'Escape':'Enter'),1250);
+   if(native&&!/ás de ouros/i.test(back))console.log('CHECK return speech missing:',action);
    assert.equal(await focus(),'ouros:A');
-   assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard),true);
+   assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard&&!$('keyboardPlay')&&!$('confirm').open),true);
+   assert.equal(await allowed.evaluate(e=>e.classList.contains('picked')),false);
   }
   await hear('play',async()=>{await page.keyboard.press('Enter');await page.waitForFunction(()=>state.phase==='trick')});
   await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
   assert.equal(await focus(),'startNextHand');
   assert.match(await page.locator('#result').innerText(),/Tu 66, adversário 54/);
-  const previous=await page.evaluate(()=>{window.trace=[];return structuredClone(state)});
+  const previous=await page.evaluate(()=>structuredClone(state));
   await hear('new-hand',async()=>{
    if(touch)await page.locator('#startNextHand').tap();
    else await page.keyboard.press(engine==='firefox'?'Space':'Enter');
    await page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
   },1900);
-  console.log('TRACE',JSON.stringify(await page.evaluate(()=>window.trace)));
   assert.equal(await page.locator('#hand button').count(),9);
   const first=await page.locator('#hand button').first().getAttribute('data-card');
   assert.equal(await page.evaluate(()=>$('hand').contains(document.activeElement)),false);
@@ -297,6 +233,7 @@ async function run(){
    await guardTrials(page,previous,focus,hear);
   }
   assert.deepEqual(errors,[]);
+  assert.deepEqual(failures,[],'Expected exactly one button and question: '+JSON.stringify(failures));
   console.log('COMPLETE: isolated copy, actual result and next deal');
  }finally{
   try{if(reader)await reader.stop()}finally{server.kill();await browser?.close()}

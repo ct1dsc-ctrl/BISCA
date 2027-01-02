@@ -113,12 +113,54 @@ document.addEventListener('bisca:state',event=>{
  if(!newlyMyTurn||!focusEnabled||lastTurnKey===key)return;
  lastTurnKey=key;
  setTimeout(()=>{
-  if(lastTurnKey!==key||!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open]'))return;
+  if(lastTurnKey!==key||!focusEnabled||el('game').hidden||!el('settingsMenu').hidden||document.querySelector('dialog[open], #keyboardPlay'))return;
   const hand=el('hand');
   const target=[...hand.querySelectorAll('[data-card]')].find(node=>node.getAttribute('aria-disabled')!=='true');
   if(target&&!hand.contains(document.activeElement))target.focus({preventScroll:false});
  },prior?.phase==='dice'?6000:300);
 });
+
+// After starting a hand with a physical key, resume just before the cards.
+// Keep Tab native, leave touch / voice / mouse alone, and let a new action win.
+let nextHandFocus=null;
+const cancelNextFocus=()=>{nextHandFocus=null};
+const focusBlocked=()=>document.hidden||!el('settingsMenu').hidden||!el('leavePanel').hidden||
+ el('game').hidden||document.querySelector('dialog[open], #keyboardPlay, #incomingCall:not([hidden])');
+for(const event of ['pointerdown','touchstart','focusin','visibilitychange','bisca:return-home'])
+ document.addEventListener(event,cancelNextFocus,true);
+window.addEventListener('blur',cancelNextFocus);
+document.addEventListener('keydown',e=>{
+ if(['Control','Alt','Shift','Meta'].includes(e.key))return;
+ cancelNextFocus();
+ if(e.target!==el('startNextHand')||!['Enter',' '].includes(e.key)||e.repeat||e.isComposing||
+    e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||!e.isTrusted||
+    e.target.disabled||focusCheck.checked||focusBlocked()||state?.phase!=='hand_end'||state.paused)return;
+ nextHandFocus={version:sessionVersion,table:state.id,match:state.match_id,seat:state.seat,
+                hand:state.hand_no+1,expires:performance.now()+12000};
+},true);
+document.addEventListener('bisca:state',e=>{
+ const goal=nextHandFocus;
+ if(!goal)return;
+ const {previous,current}=e.detail;
+ const same=s=>s&&goal.version===sessionVersion&&s.id===goal.table&&s.match_id===goal.match&&s.seat===goal.seat;
+ const available=s=>same(s)&&!s.paused&&!focusCheck.checked&&!focusBlocked()&&performance.now()<goal.expires;
+ if(!available(current))return cancelNextFocus();
+ if(current.hand_no===goal.hand-1&&current.phase==='hand_end')return;
+ if(!same(previous)||previous.hand_no!==goal.hand-1||!['hand_end','shuffling'].includes(previous.phase)||
+    current.hand_no!==goal.hand||current.phase!=='play')return cancelNextFocus();
+ // bisca:state is sent before the hand is rendered.
+ queueMicrotask(()=>{
+  if(goal!==nextHandFocus)return;
+  cancelNextFocus();
+  if(!available(state)||state.hand_no!==goal.hand||state.phase!=='play'||
+     state.event!==current.event||!el('hand').children.length)return;
+  if(document.activeElement!==document.body&&document.activeElement!==el('startNextHand'))return;
+  const title=el('handTitle');
+  title.tabIndex=-1;
+  title.focus({preventScroll:true});
+ });
+});
+
 const languageNotice=document.createElement('p');languageNotice.id='languageNotice';languageNotice.setAttribute('role','note');el('settingsMenu').append(languageNotice);
 document.addEventListener('bisca:language',()=>{
  const guide=guide58[lang]||guide58['pt-PT'];

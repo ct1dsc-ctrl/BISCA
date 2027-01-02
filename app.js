@@ -166,11 +166,76 @@ const printCard=(()=>{
  };
 })();
 
+// Keyboard confirmation is a short group of actions, not a second document
+// to read from the beginning. Keep the original modal for touch, pointer,
+// spoken moves and browsers without popovers. Reuse its translated controls.
+let keyboardChoice=null;
+function openCardChoice(card,event){
+ const dialog=$('confirm'),yes=$('yes');
+ if(event.detail!==0||event.pointerType||matchMedia('(pointer:coarse)').matches||
+    typeof HTMLElement.prototype.showPopover!=='function'){
+  dialog.showModal();
+  if(document.activeElement!==yes)yes.focus();
+  return;
+ }
+ const group=document.createElement('div'),listen=new AbortController();
+ group.id='keyboardPlay';
+ group.popover='manual';
+ group.setAttribute('role','group');
+ group.setAttribute('aria-label',({en:'Play',es:'Jugada',fr:'Coup',de:'Spielzug',
+  it:'Giocata',pl:'Zagranie',ja:'プレイ','zh-CN':'出牌',ar:'اللعب'})[gameLanguage()]||'Jogada');
+ dialog.before(group);
+ group.append($('confirmText'),yes,$('no'),$('voiceConfirm'));
+ yes.setAttribute('aria-describedby','confirmText');
+ yes.autofocus=true;
+ keyboardChoice={group,card,listen};
+ try{group.showPopover()}catch{
+  closeKeyboardChoice(false);
+  dialog.showModal();
+ }
+ if(document.activeElement!==yes)yes.focus();
+ if(!keyboardChoice)return;
+ const options={signal:listen.signal,capture:true};
+ group.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+   e.preventDefault();e.stopPropagation();
+   clearVoiceConfirmation();stopVoice();
+  }else if(e.repeat&&(e.key==='Enter'||e.key===' '))e.preventDefault();
+ },options);
+ // Moving to e.g. an incoming call cancels the choice, without grabbing
+ // focus back or leaving a stale card available to voice recognition.
+ const outside=e=>{
+  if(group.contains(e.target))return;
+  clearVoiceConfirmation(false);stopVoice();
+ };
+ document.addEventListener('focusin',outside,options);
+ document.addEventListener('pointerdown',outside,options);
+}
+function closeKeyboardChoice(restore){
+ if(!keyboardChoice)return;
+ const {group,card,listen}=keyboardChoice;
+ keyboardChoice=null;
+ listen.abort();
+ if(group.matches(':popover-open'))group.hidePopover();
+ $('yes').removeAttribute('aria-describedby');
+ $('yes').autofocus=false;
+ $('confirm').append(...group.children);
+ group.remove();
+ if(restore&&card.isConnected&&document.activeElement!==card)card.focus({preventScroll:true});
+}
+
 function cardNode(c,action,allowed){const [s,r]=c.split(':');const el=document.createElement(action?'button':'div');el.className='card'+(['copas','ouros'].includes(s)?' red':'');el.setAttribute('aria-label',label(c)+(action&&!allowed?tr(', indisponível para jogar agora'):''));if(!action)el.setAttribute('role','img');
  const rank=document.createElement('span');rank.textContent=r;rank.className='card-rank';rank.setAttribute('aria-hidden','true');const sym=document.createElement('span');sym.textContent=symbols[s];sym.className='card-suit';sym.setAttribute('aria-hidden','true');const suit=document.createElement('small');suit.textContent=extraSuits[gameLanguage()]?.[['copas','ouros','espadas','paus'].indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;suit.setAttribute('aria-hidden','true');const corner=document.createElement('span');corner.className='card-corner';corner.textContent=r+' '+symbols[s];corner.setAttribute('aria-hidden','true');el.append(rank,sym,suit,corner);
  printCard(el,s,r);
  el.classList.toggle('isTrump',s===state?.trump);
- if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=()=>{if(state.legal.includes(c)){clearVoiceConfirmation();stopVoice();pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();}else announce(tr('Não podes jogar essa carta agora.'),true)}}return el;}
+ if(action){el.type='button';el.dataset.card=c;el.setAttribute('aria-disabled',String(!allowed));el.onclick=event=>{
+  if(!state.legal.includes(c)){announce(tr('Não podes jogar essa carta agora.'),true);return}
+  clearVoiceConfirmation();stopVoice();pendingCard=c;
+  $('confirmText').textContent=tr('Confirmas jogar {card}?',{card:label(c)});
+  openCardChoice(el,event);
+ };}
+ return el;
+}
 function scoreText(){
  if(state.match_mode.startsWith('best'))return tr('À melhor de {n}',{n:state.match_mode.slice(-1)})+'. '+tr('Vitórias')+': '+tr('Tu')+' '+state.wins[state.seat]+', '+tr('Adversário')+' '+state.wins[1-state.seat]+'.';
  return (state.match_mode==='five'?tr('Jogo {n} de 5. ',{n:state.hand_no}):'')+phrase('score','Pontuação da partida: tu ')+state.score[state.seat]+phrase('opponent',', adversário ')+state.score[1-state.seat]+'.'}
@@ -644,7 +709,12 @@ function parseVoice(raw,automatic=false){const t=normalizeVoiceCommand(raw);if(!
  if(c&&state.legal.includes(c)){pendingCard=c;const prompt=tr('Confirmas jogar {card}?',{card:label(c)});if(automatic){autoPrompt.textContent=prompt;autoConfirmation.hidden=false;announce(prompt,true);nextAutoAt=Date.now()+Math.max(2200,prompt.length*65);}else{$('confirmText').textContent=prompt;$('confirm').showModal();$('yes').focus();if($('audio').checked)say(prompt);}return;}
  announce(c?tr('Essa carta não pode ser jogada agora.'):tr('Não reconheci uma carta da tua mão. Tenta novamente.'),true);
 }
-function clearVoiceConfirmation(){pendingCard=null;if($('confirm').open)$('confirm').close();autoConfirmation.hidden=true;}
+function clearVoiceConfirmation(restore=true){
+ pendingCard=null;
+ closeKeyboardChoice(restore);
+ if($('confirm').open)$('confirm').close();
+ autoConfirmation.hidden=true;
+}
 let requestedPlay=null;
 function requestCardPlay(card){
  if(requestedPlay||!state?.legal.includes(card))return;
@@ -706,7 +776,7 @@ autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(t
 $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent=tr('O navegador não disponibiliza reconhecimento de voz.');}
 function autoEligible(){
- return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!document.querySelector('dialog[open]')&&$('leavePanel').hidden&&
+ return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!keyboardChoice&&!document.querySelector('dialog[open]')&&$('leavePanel').hidden&&
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='hand_end'&&!state.paused)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
@@ -823,8 +893,7 @@ $('share').onclick=async()=>{const url=new URL(location.origin);url.searchParams
 function returnToLobby(message){
  clearGameAnnouncements();recovering=false;retryAt=0;retryCount=0;sessionVersion++;session=null;state=null;busy=false;pendingCard=null;lastTrickEvent=null;handSignature='';tableSignature='';
  save('bisca-session',null);history.replaceState(null,'',location.pathname);
- if($('confirm').open)$('confirm').close();
- clearVoiceConfirmation();stopVoice();autoBlocked=false;autoErrors=0;nextAutoAt=0;
+ clearVoiceConfirmation(false);stopVoice();autoBlocked=false;autoErrors=0;nextAutoAt=0;
  // Only the room/session ends. A saved voice choice is not a request to keep the microphone open.
  voiceStatus(!SR?tr('O navegador não disponibiliza reconhecimento de voz.'):autoVoice.checked?tr('Escuta automática em espera para o próximo jogo.'):tr('Escuta automática desligada.'));
  window.speechSynthesis?.cancel();$('voice').textContent=tr('Dar comando de voz');
