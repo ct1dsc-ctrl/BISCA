@@ -791,3 +791,45 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
  .playingTable #board #result:not(:empty){margin:.35rem 0;padding:.35rem .5rem;line-height:1.3}
  .playingTable #board #startNextHand{margin-top:.35rem;scroll-margin-block-end:.5rem}
 }
+
+/* Private hand editor. Keep the DOM, keyboard and reading order identical. */
+#gameOptions #organizeHand{flex:1 1 11rem;background:#ffe5a0;color:#282008}
+#gameOptions #tableActions:has(#handOrganizer:not([hidden])){display:grid;grid-template-columns:1fr 1fr}
+#gameOptions #organizeHand[aria-expanded=true]{grid-column:1/-1}
+#handOrganizer{grid-column:1/-1;min-width:0;width:min(34rem,100%);margin:.35rem auto;scroll-margin-block-start:.4rem;
+ color:#102e24;background:#fffdf5;border:2px solid #b99655;
+ border-radius:1rem;padding:clamp(.6rem,2vw,1.15rem);line-height:1.45;box-shadow:0 6px 16px #001c1726}
+#handOrganizer :is(h2,h3,p){margin:0 0 .45rem}
+#handOrganizer h3{margin-top:.7rem;font-size:1.05rem}
+#handOrganizer label{display:block;font-weight:700;margin:.65rem 0 .25rem}
+#handOrganizer select{width:100%;min-width:0;min-height:48px;color:#102e24;background:white;
+ border:1px solid #416251;border-radius:.45rem;padding:.45rem;font:inherit}
+#handOrganizer .orderButtons{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.6rem}
+#handOrganizer button{flex:1 1 8rem;font-size:1rem;min-height:48px;line-height:1.25;overflow-wrap:anywhere}
+#handOrganizer button:not(#applyOrder){background:#e8f3ec;color:#123629;border:1px solid #416251}
+#handOrganizer #applyOrder{background:#15523d;color:#fff}
+#handOrganizer #applyOrder:disabled{background:#efefeb;color:#545c56;border:1px dashed #64736d;opacity:1;cursor:default}
+#handOrganizer #resetOrder{flex-basis:100%}
+#handOrganizer #orderStatus{color:#144f3b;font-weight:650;margin-top:.55rem}
+#handOrganizer button[aria-disabled=true]{border:1px dashed #64736d;color:#46554f;background:#f0f0eb}
+#handOrganizer :is(button,select):focus-visible{outline:3px solid #9c3c00;outline-offset:2px}
+#handOrganizer #orderDragHint{font-size:.92rem;color:#315345}
+#orderDeck{display:grid;gap:.32rem;padding:.3rem;border-radius:.72rem;background:#184535}
+#orderVisual .orderRow{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;
+ gap:.45rem;background:#225640;border-radius:.45rem;min-height:52px;padding:.2rem}
+#orderVisual .orderChosen{box-shadow:inset 0 0 0 2px #f6d582}
+#orderVisual .orderGroup{display:flex;flex-wrap:wrap;gap:.3rem;font-size:.92rem;color:#fff}
+#orderVisual :is(.orderGrip,.orderTile){display:grid;place-items:center;min-height:46px;color:#0c2434;
+ touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;
+ border-radius:.35rem;background:#fffef8;box-shadow:0 2px 3px #001c1780}
+#orderVisual .orderGrip{background:#ffdf92;font:700 1.65rem/1 system-ui}
+#orderVisual .orderTile{min-width:44px;padding:.1rem .25rem;font:700 1.15rem/1.1 Georgia,serif}
+#orderVisual :is([data-suit=copas],[data-suit=ouros]) :is(.orderGrip,.orderTile),
+#orderVisual .orderTile:is([data-suit=copas],[data-suit=ouros]){color:#9e1431}
+#orderVisual .orderGhost{position:fixed;pointer-events:none;z-index:4;opacity:.92;box-shadow:0 6px 12px #001b1770}
+#orderVisual .orderMoving{opacity:.42}
+#orderVisual .orderTo{outline:3px solid #ffdc61;outline-offset:-2px;box-shadow:0 0 0 2px #102e24}
+body[data-contrast=high] #handOrganizer{background:black;color:white;border-color:white}
+body[data-contrast=high] #handOrganizer :is(#orderStatus,#orderDragHint){color:white}
+body[data-contrast=high] #handOrganizer :is(button,select):focus-visible{outline-color:#ffef00}
+body[data-contrast=high] #handOrganizer button[aria-disabled=true]{background:black!important;color:white!important}

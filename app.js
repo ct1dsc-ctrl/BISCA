@@ -474,6 +474,8 @@ function waitForShuffle(previous){
 }
 function render(previous){
  if(waitForShuffle(previous))return;
+ // Project the server's hand once for the card buttons, speech and legal moves.
+ if(window.biscaOrderedHand)state=window.biscaOrderedHand(state);
  const s=state;
  const sameTable=previous&&previous.id===s.id&&previous.match_id===s.match_id&&previous.hand_no===s.hand_no;
  // The server's play order, not the visual order, determines the reply.
@@ -839,7 +841,7 @@ autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(t
 $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent=tr('O navegador não disponibiliza reconhecimento de voz.');}
 function autoEligible(){
- return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!keyboardChoice&&!document.querySelector('dialog[open]')&&$('leavePanel').hidden&&
+ return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!keyboardChoice&&!document.querySelector('dialog[open], #handOrganizer:not([hidden])')&&$('leavePanel').hidden&&
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='hand_end'&&!state.paused)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){
