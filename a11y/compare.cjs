@@ -111,7 +111,7 @@ async function run(){
   const hear=async(label,action,ms=650)=>{
    let said='';
    if(reader){
-    const capture=await reader.capture(async()=>{await action();await pause(ms)},{capture:mac?'initial':true});
+    const capture=await reader.capture(async()=>{await action();await pause(ms)},{capture:mac&&!label.startsWith('back-')&&!label.startsWith('confirm-')?'initial':true});
     said=capture.spokenPhrase||'';
    }else await action();
    console.log('HEARD',label,JSON.stringify(said).slice(0,660),'FOCUS',await focus());
@@ -174,6 +174,7 @@ async function run(){
    assert.equal(await focus(),'ouros:A');
    const spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
    assert.equal(await focus(),'yes');
+   assert.equal(await allowed.getAttribute('aria-describedby'),null);
    const events=await page.evaluate(()=>window.entered);
    assert.deepEqual(events,['yes']);
    assert.equal(await page.getByRole('button',{name:'Confirmar jogada',exact:true}).count(),1);
@@ -198,13 +199,16 @@ async function run(){
     assert.equal(await focus(),'no');
    }
    const back=await hear('back-'+action,()=>page.keyboard.press(action==='escape'?'Escape':'Enter'),1250);
-   if(native&&!/ás de ouros/i.test(back))console.log('CHECK return speech missing:',action);
+   if(native&&!/ás de ouros/i.test(back))fail('return to card '+action,back);
+   assert.equal(await allowed.getAttribute('aria-describedby'),action==='correct'?'correctionReason':null);
+   if(action==='correct'&&native)console.log('CORRECTION: card',/ás de ouros/i.test(back),'notice',/Jogada cancelada/i.test(back));
    assert.equal(await focus(),'ouros:A');
    assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard&&!$('keyboardPlay')&&!$('confirm').open),true);
    assert.equal(await allowed.evaluate(e=>e.classList.contains('picked')),false);
   }
   await hear('play',async()=>{await page.keyboard.press('Enter');await page.waitForFunction(()=>state.phase==='trick')});
-  await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
+  const resultSpeech=await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
+  if(native&&!/Iniciar novo jogo/i.test(resultSpeech))fail('result',resultSpeech);
   assert.equal(await focus(),'startNextHand');
   assert.match(await page.locator('#result').innerText(),/Tu 66, adversário 54/);
   const previous=await page.evaluate(()=>structuredClone(state));
@@ -225,8 +229,10 @@ async function run(){
    assert.equal(await page.evaluate(()=>!pendingCard&&state.hand.length===9),true);
    console.log('TOUCH: no focus jump, original dialog, tap and correct OK');
   }else{
-   await hear('first-tab-after-deal',()=>page.keyboard.press('Tab'));
+   const firstSpeech=await hear('first-tab-after-deal',()=>page.keyboard.press('Tab'));
    assert.equal(await focus(),first);
+   const name=await page.locator('#hand button').first().getAttribute('aria-label');
+   if(native&&!firstSpeech.includes(name.split(',')[0]))fail('first card',firstSpeech);
    await hear('second-tab',()=>page.keyboard.press('Tab'));
    assert.equal(await focus(),await page.locator('#hand button').nth(1).getAttribute('data-card'));
    console.log('KEYBOARD: first and second cards in order OK');
