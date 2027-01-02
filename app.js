@@ -841,7 +841,7 @@ autoConfirmation.append(autoPrompt,autoYes,autoNo);autoYes.onclick=()=>confirm(t
 $('voice').parentElement.before(autoLabel,autoStatus,autoHelp,autoConfirmation);
 if(!SR){autoVoice.disabled=true;autoStatus.textContent=tr('O navegador não disponibiliza reconhecimento de voz.');}
 function autoEligible(){
- return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!keyboardChoice&&!document.querySelector('dialog[open]')&&$('leavePanel').hidden&&
+ return !!(autoVoice.checked&&!autoBlocked&&!window.biscaCallActive&&session&&state&&!document.hidden&&!keyboardChoice&&!document.querySelector('dialog[open], #handOrganizer:not([hidden])')&&$('leavePanel').hidden&&
   ((state.phase==='play'&&state.turn===state.seat&&state.legal.length)||(state.phase==='hand_end'&&!state.paused)||(state.phase==='match_end'&&!state.acknowledged)));
 }
 function autoCommandAllowed(t){

@@ -117,7 +117,8 @@ async function run(){
   const hear=async(label,action,ms=650)=>{
    let said='';
    if(reader){
-    const capture=await reader.capture(async()=>{await action();await pause(ms)},{capture:mac&&(voMode||!label.startsWith('back-')&&!label.startsWith('confirm-'))?'initial':true});
+    const firstTab=mac&&label==='first-tab-after-deal';
+    const capture=await reader.capture(async()=>{await action();await pause(firstTab?1600:ms)},{capture:mac&&!firstTab&&(voMode||!label.startsWith('back-')&&!label.startsWith('confirm-'))?'initial':true});
     said=capture.spokenPhrase||'';
    }else await action();
    console.log('HEARD',label,JSON.stringify(said).slice(0,660),'FOCUS',await focus());
@@ -353,7 +354,10 @@ async function run(){
    await hear('second-tab',()=>page.keyboard.press('Tab'));
    assert.equal(await focus(),await page.locator('#hand button').nth(1).getAttribute('data-card'));
    console.log('KEYBOARD: first and second cards in order OK');
-   if(native)await require('./order-reader.cjs')(page,hear);
+   if(native){
+    const expected=await require('./order-reader.cjs')(page,hear);
+    if(!expected)fail('editor result','missing card name');
+   }
    await guardTrials(page,previous,focus,hear);
   }
   if(!native)await require('./order-web.cjs')(page,engine,touch);

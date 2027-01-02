@@ -48,7 +48,8 @@ module.exports=async function testOrder(page,engine,touch){
  await select('orderMode','asc');
  await available(false,'Undo descending rule');
  await select('orderSuit','copas');
- assert.equal(await page.getByRole('dialog',{name:'Organizar a mão'}).count(),1);
+ assert.equal(await page.getByRole('group',{name:'Organizar a mão'}).count(),1);
+ assert.equal(await q('organizeHand').getAttribute('aria-expanded'),'true');
  assert.equal(await page.getByRole('combobox',{name:'Naipe',exact:true}).count(),1);
  assert.match(await snapshot(),/Adiantar naipe/);
  assert.equal(await q('orderSuit').locator('option').count(),4);
@@ -72,7 +73,7 @@ module.exports=async function testOrder(page,engine,touch){
  await check(initial);
  await open();
  const drag=async (from,to)=>{
-  await q('handOrganizer').evaluate(e=>{e.scrollTop=0});
+  await q('handOrganizer').evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
   const mid=async loc=>{const b=await page.locator('#orderDeck '+loc).boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2}};
   const a=await mid(from),b=await mid(to);
   if(touch&&engine==='chromium'){
