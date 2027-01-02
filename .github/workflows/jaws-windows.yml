@@ -32,7 +32,37 @@ jobs:
               Write-Host "Setup window: $($window.Current.Name)"
               $labels = @($window.FindAll($scope::Descendants,$all) | ForEach-Object {$_.Current.Name} | Where-Object { $_ -match 'licen|agree|accept|instal|restart|system|error|reboot|demonstration' } | Select-Object -First 12)
               foreach ($line in $labels) {Write-Host "Setup step: $($line.Substring(0,[Math]::Min(130,$line.Length)))"}
-              if ($labels -match 'agree|accept|license terms') { Write-Host 'Manual license decision required. Stopping before acceptance.'; exit 0 }
+              if ($labels -match 'license agreement') {
+                $items = $window.FindAll($scope::Descendants,$all)
+                foreach ($item in $items) {
+                  $pattern=$null
+                  if ($item.Current.Name -eq 'License agreement' -and $item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                    $pattern.Invoke()
+                    Start-Sleep -Seconds 2
+                    break
+                  }
+                }
+                $seen = @{}
+                foreach ($item in $root.FindAll($scope::Children,$all)) {
+                  if ($item.Current.Name -notmatch 'JAWS|Freedom Scientific|licen') {continue}
+                  foreach ($child in $item.FindAll($scope::Descendants,$all)) {
+                    $value=$child.Current.Name
+                    $pattern=$null
+                    if($child.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+                      $value=$pattern.DocumentRange.GetText(-1)
+                    }
+                    if ($value -and $value.Length -gt 40) {
+                      foreach ($line in ($value -split '(?<=[.?])\s+|[\r\n]+')) {
+                        if ($line -match 'test(ing)? of|automated test|demonstration|evaluation|40.minute|forty.minute|web.based|automation|virtual machine|commercial use' -and !$seen.ContainsKey($line)) {
+                          $seen[$line]=$true
+                          Write-Host "Terms: $($line.Substring(0,[Math]::Min(510,$line.Length)))"
+                        }
+                      }
+                    }
+                  }
+                }
+                Write-Host 'Manual license decision required. Stopping before acceptance.'; exit 0
+              }
             }
           }
           Write-Host "Installer exited: $($setup.HasExited)"
