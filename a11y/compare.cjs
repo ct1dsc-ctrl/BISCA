@@ -260,6 +260,7 @@ async function run(){
    }else spoken=await hear('confirm-'+action,()=>page.keyboard.press(action==='correct'?'Space':'Enter'),1350);
    assert.equal(await focus(),'yes');
    assert.equal(await allowed.getAttribute('aria-describedby'),null);
+   assert.equal(await allowed.getAttribute('aria-label'),'ás de ouros');
    const events=await page.evaluate(()=>window.entered);
    assert.deepEqual(events,['yes']);
    assert.equal(await page.getByRole('button',{name:'Confirmar jogada',exact:true}).count(),1);
@@ -285,10 +286,11 @@ async function run(){
    }
    const back=await hear('back-'+action,()=>page.keyboard.press(action==='escape'?'Escape':'Enter'),1250);
    if(native&&!/ás de ouros/i.test(back))fail('return to card '+action,back);
-   assert.equal(await allowed.getAttribute('aria-describedby'),action==='correct'?'correctionReason':null);
+   assert.equal(await allowed.getAttribute('aria-describedby'),null);
+   assert.equal(await allowed.getAttribute('aria-label'),action==='correct'?'ás de ouros. Jogada cancelada.':'ás de ouros');
    if(action==='correct'&&native){
     console.log('CORRECTION: card',/ás de ouros/i.test(back),'notice',/Jogada cancelada/i.test(back));
-    if(!/ás de ouros.*jogada cancelada/is.test(back))fail('card then notice',back);
+    if(!/ás de ouros.*jogada cancelada/is.test(back)||(back.match(/jogada cancelada/gi)||[]).length!==1)fail('card then notice',back);
    }
    assert.equal(await focus(),'ouros:A');
    assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard&&!$('keyboardPlay')&&!$('confirm').open),true);
