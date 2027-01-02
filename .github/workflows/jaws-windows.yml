@@ -1,0 +1,39 @@
+name: Teste local do instalador oficial do JAWS
+on:
+  push:
+    branches: [ensaio-jaws-windows-58-2027-01-02]
+permissions: {}
+jobs:
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Abrir o instalador verificado na máquina temporária sem ativação nem aceitação de contratos
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $exe = Join-Path $env:RUNNER_TEMP 'jaws2027.exe'
+          $url = 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe -TimeoutSec 90
+          $sig = Get-AuthenticodeSignature $exe
+          Write-Host "Verification $($sig.Status) $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Freedom Scientific|Vispero|VFO Group') {throw 'Cannot validate publisher'}
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $setup = Start-Process $exe -PassThru
+          for ($i=0; $i -lt 12; $i++) {
+            Start-Sleep -Seconds 4
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $scope = [System.Windows.Automation.TreeScope]
+            $all = [System.Windows.Automation.Condition]::TrueCondition
+            $windows = @($root.FindAll($scope::Children,$all) | Where-Object { $_.Current.Name -match 'JAWS|Freedom Scientific' })
+            foreach ($window in $windows) {
+              Write-Host "Setup window: $($window.Current.Name)"
+              $labels = @($window.FindAll($scope::Descendants,$all) | ForEach-Object {$_.Current.Name} | Where-Object { $_ -match 'licen|agree|accept|instal|restart|system|error|reboot|demonstration' } | Select-Object -First 12)
+              foreach ($line in $labels) {Write-Host "Setup step: $($line.Substring(0,[Math]::Min(130,$line.Length)))"}
+              if ($labels -match 'agree|accept|license terms') { Write-Host 'Manual license decision required. Stopping before acceptance.'; exit 0 }
+            }
+          }
+          Write-Host "Installer exited: $($setup.HasExited)"
+          Write-Host "Installed JAWS check: $(Test-Path -Path "$env:ProgramFiles\Freedom Scientific\JAWS\*\jfw.exe")"
