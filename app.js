@@ -166,34 +166,33 @@ const printCard=(()=>{
  };
 })();
 
-// An accessibility action can include pointerdown and a click with detail 1.
-// The reader's mousedown has no click count in Chromium and no button
-// held in Firefox. Keep the usual dialog for a physical mouse press.
-let pressedControl=null,mouseTarget=null;
+// Some accessibility actions generate an entire mouse sequence. Only use
+// the pointer dialog for a press at the actual cursor position. Fall back
+// to the same accessible controls as the keyboard when the origin is unclear.
+let pressedControl=null,mousePoint=null;
 const playControl=e=>e.target.closest?.('#hand button, #startNextHand')||null;
-// VoiceOver can activate the focused button without moving the mouse
-// even while it is hovered. Only remember a new move to a game control.
 document.addEventListener('pointermove',e=>{
- mouseTarget=e.pointerType==='mouse'&&e.isTrusted?playControl(e):null;
+ const control=e.isTrusted&&e.pointerType==='mouse'&&playControl(e);
+ mousePoint=control?{control,x:e.clientX,y:e.clientY}:null;
 },{capture:true,passive:true});
-function trackPress(e,physical){
- pressedControl=physical?playControl(e):null;
-}
 document.addEventListener('pointerdown',e=>{
- trackPress(e,e.pointerType==='touch'||e.pointerType==='pen');
+ const target=playControl(e);
+ const direct=mousePoint&&target===mousePoint.control&&e.clientX===mousePoint.x&&e.clientY===mousePoint.y;
+ pressedControl=e.pointerType==='touch'||e.pointerType==='pen'||direct?target:null;
+ mousePoint=null;
 },true);
 document.addEventListener('mousedown',e=>{
- trackPress(e,e.detail>0&&(e.buttons&1)===1&&playControl(e)===mouseTarget);
+ if(!e.detail||!(e.buttons&1)||playControl(e)!==pressedControl)pressedControl=null;
 },true);
-for(const event of ['pointercancel','keydown','bisca:return-home'])
- document.addEventListener(event,()=>{pressedControl=mouseTarget=null},true);
+for(const event of ['pointercancel','keydown','visibilitychange','bisca:return-home'])
+ document.addEventListener(event,()=>{pressedControl=mousePoint=null},true);
 document.addEventListener('mouseup',()=>{
  const pressed=pressedControl;
  if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
 },true);
 function keyboardOrReader(e,button){
  const pointer=pressedControl===button;
- pressedControl=mouseTarget=null;
+ pressedControl=mousePoint=null;
  return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
   !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(pointer:coarse)').matches;
 }
