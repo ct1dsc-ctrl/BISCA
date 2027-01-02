@@ -182,11 +182,40 @@ async function run(){
    assert.ok(await page.locator('#keyboardPlay').isVisible());
    await page.keyboard.press('Escape');
    assert.equal(await focus(),'ouros:A');
+   // Firefox also synthesises mousedown, with detail 1 but buttons 0.
+   await allowed.evaluate(button=>{
+    for(const type of ['mousedown','mouseup','click']){
+     button.dispatchEvent(new MouseEvent(type,{bubbles:true,detail:1,buttons:0}));
+    }
+   });
+   assert.equal(await focus(),'yes');
+   assert.ok(await page.locator('#keyboardPlay').isVisible());
+   await page.keyboard.press('Escape');
+   assert.equal(await focus(),'ouros:A');
    console.log('GUARD: reader-generated pointer events use accessible confirmation');
    await page.keyboard.press('Enter');
    await page.locator('#gameMenu').focus();
    assert.equal(await focus(),'gameMenu');
    assert.equal(await page.evaluate(()=>!pendingCard&&!$('keyboardPlay')),true);
+   // Move to the incoming call controls without making a real call.
+   await allowed.focus();
+   await page.keyboard.press('Enter');
+   const incoming=await page.evaluate(()=>{
+    const panel=$('incomingCall'),answer=panel.querySelector('button');
+    panel.hidden=false;
+    answer.focus();
+    const ok=document.activeElement===answer&&!pendingCard&&!$('keyboardPlay')&&state.hand.length===2;
+    panel.hidden=true;
+    return ok;
+   });
+   assert.ok(incoming,'An incoming call can interrupt a pending choice safely');
+   await allowed.focus();
+   await page.evaluate(()=>parseVoice('jogar ás de ouros'));
+   assert.ok(await page.locator('#confirm').isVisible());
+   assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
+   await page.evaluate(()=>parseVoice('não'));
+   assert.ok(await page.evaluate(()=>!pendingCard&&!$('confirm').open&&state.hand.length===2));
+   console.log('GUARD: incoming controls and cancellation of spoken choice OK');
    await allowed.focus();
    await page.keyboard.press('Enter');
    await page.keyboard.press('Tab');await page.keyboard.press('Tab');
