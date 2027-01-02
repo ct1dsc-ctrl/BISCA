@@ -19,7 +19,8 @@ $root=[System.Windows.Automation.AutomationElement]::RootElement
 $all=[System.Windows.Automation.Condition]::TrueCondition
 $scope=[System.Windows.Automation.TreeScope]
 if (!(Get-Process jfw -ErrorAction SilentlyContinue)) {
-  Start-Process $jfw -ArgumentList '/default /nobraille'
+  $speechPath=Join-Path $env:RUNNER_TEMP 'bisca-speech.log'
+  Start-Process $jfw -ArgumentList ('/nobraille /z"'+$speechPath+'"')
 }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
@@ -55,7 +56,7 @@ public class TrialControls {
 '@
 $demo='^((Continue (to )?)?(Run )?(in |as )?(Demo(nstration)?|40[ -]Minute)( Mode)?|Continue without (signing in|an account)|Later|Skip|Remind me later|No thanks|Not now)\.?$'
 $seen=@{}
-for($i=0;$i -lt 12;$i++){
+for($i=0;$i -lt 9;$i++){
   Start-Sleep 2
   $windows=$root.FindAll($scope::Children,$all)
   foreach ($w in $windows) {

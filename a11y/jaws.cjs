@@ -23,7 +23,7 @@ async function test(){
   const history=async label=>{
    await wait(1800);
    console.log('History for',label);
-   let text;try{text=execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1')],{encoding:'utf8',timeout:22000});}catch(e){console.log(e.stdout||'No reader output');return ''}
+   let text;try{text=execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1')],{encoding:'utf8',timeout:42000});}catch(e){console.log(e.stdout||'No reader output');return ''}
    console.log(text);
    await wait(800);
    return text;
@@ -44,7 +44,7 @@ async function test(){
   await key('Tab');await wait(1000);assert.equal(await focused(),'no');
   await key('Enter');await wait(1500);
   assert.equal(await focused(),'ouros:A');
-  const first=await history('card and correction');
+  console.log('Corrected play, focus returned to card');
   await page.bringToFront();await wait(450);
   assert.equal(await focused(),'ouros:A');
   await key('Enter');await wait(2000);await key('Enter');
@@ -58,8 +58,9 @@ async function test(){
   console.log('First Tab on next hand:',card);
   const last=await history('result and new hand');
   assert.equal(card,await page.locator('#hand button').first().getAttribute('data-card'));
-  assert.match(first,/ouros/i);assert.match(first,/Corrigir jogada/i);
-  assert.match(last,/novo jogo/i);
+  assert.match(last,/JAWS> .*ouros/i);assert.match(last,/JAWS> .*Corrigir jogada/i);
+  assert.match(last,/JAWS> .*Confirmas jogar/i);
+  assert.match(last,/JAWS> .*novo jogo/i);
   console.log('JAWS history contains the game, correction and result control');
  }finally{server.kill();await browser?.close()}
 }

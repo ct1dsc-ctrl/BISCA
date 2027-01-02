@@ -729,6 +729,22 @@ function requestCardPlay(card){
  };
  attempt();
 }
+// On a keyboard correction the card itself carries the acknowledgement.
+// A simultaneous live message can replace the card name in VoiceOver.
+function correctCardChoice(){
+ const card=keyboardChoice?.card,reason=$('correctionReason');
+ if(!reason||!card?.isConnected||card.hasAttribute('aria-describedby'))return confirm(false);
+ card.setAttribute('aria-describedby',reason.id);
+ const forget=()=>{
+  if(card.getAttribute('aria-describedby')===reason.id)card.removeAttribute('aria-describedby');
+ };
+ card.addEventListener('blur',forget,{once:true});
+ clearVoiceConfirmation();stopVoice();
+ if(document.activeElement!==card){
+  card.removeEventListener('blur',forget);
+  forget();announce(reason.textContent,true);
+ }else if($('audio').checked)say(reason.textContent);
+}
 function confirm(ok){const c=pendingCard;clearVoiceConfirmation();stopVoice();if(ok&&c)requestCardPlay(c);else announce(tr('Jogada cancelada.'),true)}
 // A persistent fallback remains available after automatic trick collection.
 const lastOpponentLine=document.createElement('p');
@@ -853,7 +869,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()
 window.addEventListener('pagehide',stopVoice);
 setInterval(syncAutoVoice,300);
 $('voice').onclick=()=>startVoice(false);$('voiceConfirm').onclick=()=>startVoice(false);
-$('yes').onclick=()=>confirm(true);$('no').onclick=()=>confirm(false);$('confirm').addEventListener('cancel',()=>{clearVoiceConfirmation();stopVoice();});
+$('yes').onclick=()=>confirm(true);$('no').onclick=correctCardChoice;$('confirm').addEventListener('cancel',()=>{clearVoiceConfirmation();stopVoice();});
 // Keep the difficulty selection in the lobby, with native, individually focusable buttons.
 const botLauncher=$('createBot'), legacyDifficulty=$('difficulty');
 const difficultyNames={learning:'aprendizagem',easy:'fácil',medium:'médio',hard:'difícil',expert:'especialista'};
