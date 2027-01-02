@@ -169,27 +169,31 @@ const printCard=(()=>{
 // An accessibility action can include pointerdown and a click with detail 1.
 // The reader's mousedown has no click count in Chromium and no button
 // held in Firefox. Keep the usual dialog for a physical mouse press.
-let pressedControl=null;
+let pressedControl=null,mouseTarget=null;
+const playControl=e=>e.target.closest?.('#hand button, #startNextHand')||null;
+// VoiceOver can activate the focused button without moving the mouse
+// even while it is hovered. Only remember a new move to a game control.
+document.addEventListener('pointermove',e=>{
+ mouseTarget=e.pointerType==='mouse'&&e.isTrusted?playControl(e):null;
+},{capture:true,passive:true});
 function trackPress(e,physical){
- pressedControl=physical?e.target.closest?.('#hand button, #startNextHand')||null:null;
+ pressedControl=physical?playControl(e):null;
 }
 document.addEventListener('pointerdown',e=>{
  trackPress(e,e.pointerType==='touch'||e.pointerType==='pen');
 },true);
 document.addEventListener('mousedown',e=>{
- trackPress(e,e.detail>0&&(e.buttons&1)===1);
+ trackPress(e,e.detail>0&&(e.buttons&1)===1&&playControl(e)===mouseTarget);
 },true);
 for(const event of ['pointercancel','keydown','bisca:return-home'])
- document.addEventListener(event,()=>{pressedControl=null},true);
+ document.addEventListener(event,()=>{pressedControl=mouseTarget=null},true);
 document.addEventListener('mouseup',()=>{
  const pressed=pressedControl;
  if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
 },true);
 function keyboardOrReader(e,button){
- // WebKit can synthesise the full press for VoiceOver. Check whether
- // the mouse is actually over the button, independently of keyboard focus.
- const pointer=pressedControl===button&&button.matches(':hover');
- pressedControl=null;
+ const pointer=pressedControl===button;
+ pressedControl=mouseTarget=null;
  return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
   !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(pointer:coarse)').matches;
 }
