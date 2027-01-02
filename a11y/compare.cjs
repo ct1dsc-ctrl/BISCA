@@ -154,11 +154,11 @@ async function run(){
   await page.evaluate(()=>{
    window.entered=[];
    window.activity=[];
-   for (const type of ['pointerdown','pointerup','mousedown','keydown','click']){
+   for (const type of ['pointermove','pointerdown','pointerup','mousedown','keydown','click']){
     document.addEventListener(type,e=>{
      const node=e.target.closest('button');
      if(node?.dataset.card||node?.id==='startNextHand')
-      activity.push([type,node.dataset.card||node.id,e.pointerType,e.detail,e.buttons,e.isTrusted,node.matches(':focus-visible'),node.matches(':hover')]);
+      activity.push([type,node.dataset.card||node.id,e.pointerType,e.detail,e.buttons,e.isTrusted,node.matches(':focus-visible'),node.matches(':hover'),e.pointerId,e.movementX,e.movementY,e.clientX,e.clientY,e.timeStamp]);
     },true);
    }
    document.addEventListener('focusin',e=>{if(e.target.id==='yes')window.entered.push(e.target.id)});
@@ -194,6 +194,7 @@ async function run(){
    assert.ok(await page.locator('#keyboardPlay').isVisible());
    await page.keyboard.press('Escape');
    assert.equal(await focus(),'ouros:A');
+   await allowed.hover();
    await page.keyboard.press('Shift+Tab');
    await page.keyboard.press('Tab');
    assert.equal(await focus(),'ouros:A');
@@ -291,7 +292,11 @@ async function run(){
    assert.equal(await page.evaluate(()=>state.phase==='play'&&state.hand.length===2&&!pendingCard&&!$('keyboardPlay')&&!$('confirm').open),true);
    assert.equal(await allowed.evaluate(e=>e.classList.contains('picked')),false);
   }
-  await hear('play',async()=>{await page.keyboard.press('Enter');await page.waitForFunction(()=>state.phase==='trick')});
+  await hear('play',async()=>{
+   if(touch)await page.locator('#yes').tap();
+   else await page.keyboard.press('Enter');
+   await page.waitForFunction(()=>state.phase==='trick');
+  });
   const resultSpeech=await hear('result',()=>page.locator('#startNextHand').waitFor(),950);
   if(native&&!/Iniciar novo jogo/i.test(resultSpeech))fail('result',resultSpeech);
   assert.equal(await focus(),'startNextHand');
