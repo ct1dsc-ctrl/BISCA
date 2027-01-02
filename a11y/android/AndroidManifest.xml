@@ -2,6 +2,10 @@
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:label="Bisca local">
+  <service android:name=".Speech" android:label="Local test output" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.TTS_SERVICE"/></intent-filter>
+   <meta-data android:name="android.speech.tts" android:resource="@xml/engine"/>
+  </service>
   <activity android:name=".Table" android:exported="true"/>
  </application>
 </manifest>

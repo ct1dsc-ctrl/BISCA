@@ -128,17 +128,53 @@ async function test(){
   assert.ok(await page.evaluate(()=>!pendingCard&&state.hand.length===9));
   console.log('ANDROID tested: buttons only, no dragging. Reordered, corrected and preserved nine cards.');
   if(!mobile){
-   const reader='com.google.android.marvin.talkback';
-   const installed=shell('pm path '+reader).includes('package:');
-   console.log('ANDROID bundled TalkBack:',installed);
-   if(installed){
-    shell('settings put secure enabled_accessibility_services '+reader+'/com.google.android.marvin.talkback.TalkBackService');
-    shell('settings put secure accessibility_enabled 1');
-    await wait(6000);
-    console.log('ANDROID enabled',shell('settings get secure enabled_accessibility_services'));
-    console.log('ANDROID foreground',shell('dumpsys window | grep mCurrentFocus').slice(0,240));
-    console.log('ANDROID accessibility',shell('dumpsys accessibility | grep -iE "touchExplorationEnabled|Bound services|TalkBackService"').slice(0,600));
+   const google='com.google.android.marvin.talkback',source='com.android.talkback';
+   const has=p=>shell('pm list packages '+p).split('\n').includes('package:'+p);
+   const reader=has(google)?google:has(source)?source:null;
+   console.log('ANDROID TalkBack package:',reader);
+   if(!reader)throw Error('No bundled TalkBack in this image');
+   shell('settings put secure tts_default_synth pt.bisca.trial');
+   shell('settings put secure tts_default_locale pt.bisca.trial:pt-PT');
+   const component=reader+'/com.google.android.marvin.talkback.TalkBackService';
+   shell('settings put secure enabled_accessibility_services '+component);
+   shell('settings put secure accessibility_enabled 1');
+   await wait(8000);
+   console.log('ANDROID enabled',shell('settings get secure enabled_accessibility_services'));
+   const foreground=()=>shell('dumpsys window | grep mCurrentFocus').slice(0,200);
+   console.log('ANDROID foreground',foreground());
+   console.log('ANDROID accessibility',shell('dumpsys accessibility | grep -iE "touchExplorationEnabled|Bound services|TalkBackService"').slice(0,600));
+   console.log('ANDROID engine output',shell('logcat -d -v raw -s BiscaSpoken:I').slice(-650));
+   if(!foreground().includes('pt.bisca.trial')){
+    shell('input keyevent BACK');
+    await wait(1300);
+    shell('am start -W pt.bisca.trial/.Table --activity-single-top --activity-clear-top');
+    await wait(2000);
    }
+   const utterances=()=>shell('logcat -d -v raw -s BiscaSpoken:I').replace(/\n/g,' ').replace(/\s+/g,' ');
+   const at=async (name,fn)=>{
+    const start=utterances().length;await fn();await wait(1800);
+    const speech=utterances().slice(start).trim();
+    console.log('TALKBACK',name,JSON.stringify(speech).slice(0,520));
+    return speech;
+   };
+   const focus=id=>q(id).focus();
+   const activate=async id=>{await focus(id);await wait(900);await q(id).press('Enter')};
+   await page.evaluate(()=>{const old=state;state=structuredClone(prepared);render(old);clearGameAnnouncements()});
+   await at('menu',()=>activate('gameMenu'));
+   const open=await at('organize',()=>activate('organizeHand'));
+   await q('orderSuit').selectOption('ouros');
+   await q('orderMode').selectOption('free');
+   await wait(1100);
+   const move=await at('move',()=>activate('cardLater'));
+   const apply=await at('apply',()=>activate('applyOrder'));
+   await at('second',()=>page.keyboard.press('Tab'));
+   const spoken=utterances();
+   console.log('ANDROID focus events',shell('logcat -d -v raw -s BiscaFocus:I').slice(-750));
+   console.log('ANDROID trial state',await page.evaluate(()=>[state.hand,document.activeElement?.dataset.card]));
+   assert.ok(spoken.includes('Organizar a mão'),'TalkBack did not receive menu label');
+   assert.match(move,/dois de ouros.*2 de 3/i);
+   assert.match(apply,/Aplicar.*sete de copas/i);
+   console.log('TALKBACK validated: menu, moved card, new position, apply and new first card.');
   }
  }finally{server.kill();await device?.close();await browser?.close()}
 }
