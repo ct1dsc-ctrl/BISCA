@@ -53,4 +53,4 @@ adb shell pm list packages | grep -iE 'talkback|marvin|webview|accessibility' ||
 adb shell dumpsys webviewupdate | grep -i 'Current WebView package' || true
 adb install "$tmp/test.apk"
 if test -f "$RUNNER_TEMP/reader.apk"; then adb install "$RUNNER_TEMP/reader.apk"; fi
-node a11y/android/table.cjs
+node "a11y/android/${TRIAL:-table}.cjs"

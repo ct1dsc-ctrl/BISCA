@@ -17,6 +17,8 @@ jobs:
           node-version: '22'
       - run: npm install --no-package-lock --no-save playwright
       - run: bash a11y/android/launch.sh
+        env:
+          TRIAL: swipe
   mobile:
     if: "!startsWith(github.event.head_commit.message, 'Android nativo')"
     runs-on: ubuntu-24.04
