@@ -40,7 +40,14 @@ emulator -avd isolated -port 5554 -no-window -no-audio -no-snapshot -no-boot-ani
 export EMULATOR_PID=$!
 export ANDROID_SERIAL=emulator-5554
 timeout 150 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d "\r")" = 1 ]; do kill -0 "$EMULATOR_PID" || exit 1; sleep 2; done' || { tail -25 "$tmp/device.log";exit 1; }
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 adb shell input keyevent 82
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system screen_off_timeout 600000
 adb shell pm list packages | grep -iE 'talkback|marvin|webview|accessibility' || true
 adb shell dumpsys webviewupdate | grep -i 'Current WebView package' || true

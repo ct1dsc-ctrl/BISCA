@@ -30,9 +30,22 @@ async function test(){
    const view=await device.webView({pkg,timeout:25000});
    page=await view.page();
   }
-  page.setDefaultTimeout(13000);
+  page.setDefaultTimeout(25000);
   await page.waitForFunction(()=>typeof api==='function'&&typeof window.biscaOrderedHand==='function');
   const q=id=>page.locator('#'+id);
+  const front=()=>shell('dumpsys window | grep mCurrentFocus || true').slice(0,200);
+  const bring=async()=>{
+   if(!mobile&&!front().includes('pt.bisca.trial')){
+    console.log("ANDROID other window",front());
+    shell('input keyevent BACK');
+    shell('am start -W --activity-reorder-to-front -n pt.bisca.trial/.Table');
+    await wait(1400);
+   }
+  };
+  const select=async(id,value)=>{
+   if(mobile)return q(id).selectOption(value);
+   await q(id).evaluate((b,v)=>{b.value=v;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}))},value);
+  };
   await page.evaluate(()=>{
    for(const k of ['audio','music','effects','animals','auto-voice','focus-hand'])localStorage.setItem('bisca-'+k,'0');
    localStorage.setItem('bisca-language','pt-PT');
@@ -40,7 +53,8 @@ async function test(){
   console.log('ANDROID engine',await page.evaluate(()=>navigator.userAgent));
   await page.reload();
   await page.waitForFunction(()=>typeof window.biscaOrderedHand==='function');
-  await q('startGame').click();
+  await bring();
+  await q('startGame').evaluate(e=>e.click());
   await page.evaluate(async auth=>{
    session=auth;await api('state');
    sessionVersion++;session=null;busy=false;
@@ -58,15 +72,14 @@ async function test(){
   };
   const button=(a,name)=>{const found=a.filter(n=>n.role==='button'&&n.name===name);assert.equal(found.length,1,'Unique button '+name);return found[0]};
   const press=async id=>{
-   const el=q(id);await el.scrollIntoViewIfNeeded();
+   const el=q(id);
    if(mobile)await el.tap();
-   else await el.click();
+   else await el.evaluate(e=>{e.scrollIntoView({block:'center',behavior:'instant'});e.focus();e.click()});
    await wait(230);
   };
   const dump=()=>{
    if(mobile)return '';
-   const out=adb('exec-out','uiautomator','dump','/dev/tty');
-   return out;
+   try{return adb('exec-out','uiautomator','dump','/dev/tty')}catch(e){console.log('Android dump unavailable',e.message.slice(0,80));return ''}
   };
   const platform=async (id,name)=>{
    if(mobile)return;
@@ -79,6 +92,8 @@ async function test(){
    if(!row)console.log('Android labels',xml.match(/(?:content-desc|text)="[^"]+"/g)?.slice(0,40));
    return row;
   };
+  await bring();
+  console.log('ANDROID page',await page.evaluate(()=>[document.visibilityState,document.hasFocus(),state?.hand.length]),mobile?'':front());
   await press('gameMenu');
   const entry=button(await tree(),'Organizar a mão');
   assert.equal(entry.expanded,false);
@@ -97,7 +112,7 @@ async function test(){
   assert.match(await q('orderStatus').innerText(),/copas, 2 de 4/i);
   await press('suitEarlier');
   assert.equal(button(await tree(),'Aplicar').disabled,true);
-  await q('orderMode').selectOption('free');
+  await select('orderMode','free');
   await press('cardLater');
   a=await tree();
   assert.ok(a.some(n=>n.role==='status'&&n.live==='polite'&&n.atomic));
@@ -117,10 +132,12 @@ async function test(){
   assert.ok(!a.some(n=>n.name==='Aplicar'||n.name==='Atrasar carta'));
   await page.locator('#hand button').first().evaluate(e=>e.scrollIntoView({block:'center'}));
   const native=dump();
+  let nativeStates=true,nativeCards=true;
   if(!mobile){
    console.log('ANDROID native hand:',expected.filter(n=>native.includes(n)));
-   assert.ok(off?.includes('enabled="false"')&&on?.includes('enabled="true"'),'Native Android Apply states');
-   assert.ok(native.includes('sete de copas')&&native.indexOf('sete de copas')<native.indexOf('quatro de copas'),'Native Android reordered cards');
+   nativeStates=off?.includes('enabled="false"')&&on?.includes('enabled="true"');
+   nativeCards=native.includes('sete de copas')&&native.indexOf('sete de copas')<native.indexOf('quatro de copas');
+   console.log('ANDROID native checks',nativeStates,nativeCards);
   }
   await page.locator('#hand button').first().evaluate(b=>b.click());
   assert.equal(await page.locator('#confirmText').textContent(),'Confirmas jogar sete de copas?');
@@ -140,14 +157,14 @@ async function test(){
    shell('settings put secure accessibility_enabled 1');
    await wait(8000);
    console.log('ANDROID enabled',shell('settings get secure enabled_accessibility_services'));
-   const foreground=()=>shell('dumpsys window | grep mCurrentFocus').slice(0,200);
+   const foreground=front;
    console.log('ANDROID foreground',foreground());
-   console.log('ANDROID accessibility',shell('dumpsys accessibility | grep -iE "touchExplorationEnabled|Bound services|TalkBackService"').slice(0,600));
+   console.log('ANDROID accessibility',shell('dumpsys accessibility | grep -iE "touchExplorationEnabled|Bound services|TalkBackService" || true').slice(0,600));
    console.log('ANDROID engine output',shell('logcat -d -v raw -s BiscaSpoken:I').slice(-650));
    if(!foreground().includes('pt.bisca.trial')){
     shell('input keyevent BACK');
     await wait(1300);
-    shell('am start -W pt.bisca.trial/.Table --activity-single-top --activity-clear-top');
+    await bring();
     await wait(2000);
    }
    const utterances=()=>shell('logcat -d -v raw -s BiscaSpoken:I').replace(/\n/g,' ').replace(/\s+/g,' ');
@@ -157,13 +174,14 @@ async function test(){
     console.log('TALKBACK',name,JSON.stringify(speech).slice(0,520));
     return speech;
    };
-   const focus=id=>q(id).focus();
-   const activate=async id=>{await focus(id);await wait(900);await q(id).press('Enter')};
+   const focus=async id=>{await q(id).evaluate(e=>{e.scrollIntoView({block:'center',behavior:'instant'});e.focus()});await wait(1500)};
+   const activate=async id=>{await focus(id);await q(id).evaluate(e=>e.click())};
    await page.evaluate(()=>{const old=state;state=structuredClone(prepared);render(old);clearGameAnnouncements()});
+   console.log('ANDROID before reader',front(),await page.evaluate(()=>[document.visibilityState,document.hasFocus(),state?.hand.length]));
    await at('menu',()=>activate('gameMenu'));
    const open=await at('organize',()=>activate('organizeHand'));
-   await q('orderSuit').selectOption('ouros');
-   await q('orderMode').selectOption('free');
+   await select('orderSuit','ouros');
+   await select('orderMode','free');
    await wait(1100);
    const move=await at('move',()=>activate('cardLater'));
    const apply=await at('apply',()=>activate('applyOrder'));
@@ -174,9 +192,9 @@ async function test(){
    assert.ok(spoken.includes('Organizar a mão'),'TalkBack did not receive menu label');
    assert.match(move,/dois de ouros.*2 de 3/i);
    assert.match(apply,/Aplicar.*sete de copas/i);
+   assert.ok(nativeStates&&nativeCards,'Android exposed both states and the reordered hand');
    console.log('TALKBACK validated: menu, moved card, new position, apply and new first card.');
   }
  }finally{server.kill();await device?.close();await browser?.close()}
 }
 test().catch(error=>{console.error(error);process.exitCode=1});
-

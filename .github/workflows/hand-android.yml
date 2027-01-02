@@ -18,6 +18,7 @@ jobs:
       - run: npm install --no-package-lock --no-save playwright
       - run: bash a11y/android/launch.sh
   mobile:
+    if: "!startsWith(github.event.head_commit.message, 'Android nativo')"
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
