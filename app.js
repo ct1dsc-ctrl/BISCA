@@ -186,10 +186,9 @@ document.addEventListener('mouseup',()=>{
  if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
 },true);
 function keyboardOrReader(e,button){
- // WebKit can also emit a full mouse press for VoiceOver. The control
- // keeps keyboard focus, even when the pointer is elsewhere.
- const pointer=pressedControl===button&&button.matches(':hover')&&
-  !(CSS.supports('selector(:focus-visible)')&&button.matches(':focus-visible'));
+ // WebKit can synthesise the full press for VoiceOver. Check whether
+ // the mouse is actually over the button, independently of keyboard focus.
+ const pointer=pressedControl===button&&button.matches(':hover');
  pressedControl=null;
  return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
   !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(pointer:coarse)').matches;

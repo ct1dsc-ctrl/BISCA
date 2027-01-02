@@ -169,6 +169,7 @@ async function run(){
    assert.ok(await page.locator('#confirm').isVisible());
    assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
    await page.locator('#no').click();
+   await page.mouse.move(2,2);
    await allowed.focus();
    // Regression from a real NVDA/Chromium trace. No native keydown.
    await allowed.evaluate(button=>{
