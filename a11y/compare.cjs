@@ -158,13 +158,14 @@ async function run(){
     document.addEventListener(type,e=>{
      const node=e.target.closest('button');
      if(node?.dataset.card||node?.id==='startNextHand')
-      activity.push([type,node.dataset.card||node.id,e.pointerType,e.detail,e.buttons,e.isTrusted,node.matches(':focus-visible')]);
+      activity.push([type,node.dataset.card||node.id,e.pointerType,e.detail,e.buttons,e.isTrusted,node.matches(':focus-visible'),node.matches(':hover')]);
     },true);
    }
    document.addEventListener('focusin',e=>{if(e.target.id==='yes')window.entered.push(e.target.id)});
   });
   if(!native&&!touch){
    await allowed.click();
+   console.log('MOUSE',JSON.stringify(await page.evaluate(()=>window.activity.slice(-5))));
    assert.ok(await page.locator('#confirm').isVisible());
    assert.equal(await page.locator('#yes').getAttribute('aria-describedby'),null);
    await page.locator('#no').click();
@@ -187,6 +188,21 @@ async function run(){
     for(const type of ['mousedown','mouseup','click']){
      button.dispatchEvent(new MouseEvent(type,{bubbles:true,detail:1,buttons:0}));
     }
+   });
+   assert.equal(await focus(),'yes');
+   assert.ok(await page.locator('#keyboardPlay').isVisible());
+   await page.keyboard.press('Escape');
+   assert.equal(await focus(),'ouros:A');
+   await page.keyboard.press('Shift+Tab');
+   await page.keyboard.press('Tab');
+   assert.equal(await focus(),'ouros:A');
+   await allowed.evaluate(button=>{
+    const params={bubbles:true,button:0,buttons:1,detail:1,pointerType:'mouse'};
+    button.dispatchEvent(new PointerEvent('pointerdown',params));
+    button.dispatchEvent(new MouseEvent('mousedown',params));
+    button.dispatchEvent(new PointerEvent('pointerup',{...params,buttons:0}));
+    button.dispatchEvent(new MouseEvent('mouseup',{...params,buttons:0}));
+    button.dispatchEvent(new PointerEvent('click',{...params,buttons:0}));
    });
    assert.equal(await focus(),'yes');
    assert.ok(await page.locator('#keyboardPlay').isVisible());
