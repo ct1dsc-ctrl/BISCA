@@ -15,6 +15,7 @@ jobs:
       matrix:
         include:
           - {os: windows-2025, reader: nvda, browser: chromium}
+          - {os: windows-2025, reader: nvda, browser: firefox}
           - {os: macos-15-intel, reader: voiceOver, browser: webkit}
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +49,7 @@ jobs:
           PYTHONUTF8: '1'
   web:
     name: Teclado / ${{ matrix.browser }} / ${{ matrix.profile }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 5
     strategy:
       fail-fast: false
@@ -57,6 +58,9 @@ jobs:
           - {browser: chromium, profile: desktop}
           - {browser: firefox, profile: desktop}
           - {browser: webkit, profile: desktop}
+          - {browser: chromium, profile: edge, os: windows-2025}
+          - {browser: chromium, profile: phone}
+          - {browser: webkit, profile: phone}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,8 +69,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-package-lock --no-save playwright
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - if: matrix.profile != 'edge'
+        run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node a11y/compare.cjs
         env:
           BROWSER: ${{ matrix.browser }}
           PROFILE: ${{ matrix.profile }}
+          PYTHONUTF8: '1'
