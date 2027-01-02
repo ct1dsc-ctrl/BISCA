@@ -794,10 +794,11 @@ body.playingTable:not([data-deck=large]):not([data-contrast=high]) #casinoSurfac
 
 /* Private hand editor. Keep the DOM, keyboard and reading order identical. */
 #gameOptions #organizeHand{flex:1 1 11rem;background:#ffe5a0;color:#282008}
-#handOrganizer{width:min(32rem,calc(100vw - 1rem));max-width:none;max-height:92vh;max-height:92dvh;
- overflow:auto;overscroll-behavior:contain;color:#102e24;background:#fffdf5;border:2px solid #b99655;
- border-radius:1rem;padding:clamp(.85rem,3vw,1.35rem);line-height:1.45;box-shadow:0 12px 48px #001c1780}
-#handOrganizer::backdrop{background:#031a16b8}
+#gameOptions #tableActions:has(#handOrganizer:not([hidden])){display:grid;grid-template-columns:1fr 1fr}
+#gameOptions #organizeHand[aria-expanded=true]{grid-column:1/-1}
+#handOrganizer{grid-column:1/-1;min-width:0;width:min(34rem,100%);margin:.35rem auto;scroll-margin-block-start:.4rem;
+ color:#102e24;background:#fffdf5;border:2px solid #b99655;
+ border-radius:1rem;padding:clamp(.6rem,2vw,1.15rem);line-height:1.45;box-shadow:0 6px 16px #001c1726}
 #handOrganizer :is(h2,h3,p){margin:0 0 .45rem}
 #handOrganizer h3{margin-top:.7rem;font-size:1.05rem}
 #handOrganizer label{display:block;font-weight:700;margin:.65rem 0 .25rem}

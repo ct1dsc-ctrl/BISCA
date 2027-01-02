@@ -22,7 +22,7 @@ module.exports=async function orderReader(page,hear){
  for(let i=0;i<moves;i++)await say('suit','suitEarlier');
  await page.locator('#orderMode').selectOption('free');
  await page.waitForTimeout(500);
- await say('move','cardLater');
+ const moveSpeech=await say('move','cardLater');
  assert.ok(await page.locator('#applyOrder').isEnabled());
  assert.equal(await page.locator('#orderCard').inputValue(),group[0]);
  assert.match(await page.locator('#orderStatus').innerText(),/2 de [3-9]/);
@@ -33,6 +33,12 @@ module.exports=async function orderReader(page,hear){
  assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),first);
  const name=await page.evaluate(c=>label(c),first);
  console.log('ORDER expected',JSON.stringify({name,first,suit,dialogSpeech,speech}));
+ // JAWS is checked separately against its own Windows speech history.
+ if(process.env.READER){
+  assert.ok((dialogSpeech.match(/Escolhe a posição/gi)||[]).length<=1,'Repeated instructions');
+  assert.match(moveSpeech,/2 de [3-9].*Ordem livre/i,'Missing spoken position');
+  assert.ok(speech.toLowerCase().includes(name.toLowerCase()),'New first card was not spoken');
+ }
  return name;
 };
 

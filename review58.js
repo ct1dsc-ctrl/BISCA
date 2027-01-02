@@ -375,6 +375,7 @@
  const caption=()=>{opener.textContent=$('openMenu').textContent;};
  caption();document.addEventListener('bisca:language',caption);
  function close(restore=true){
+  if(!$('handOrganizer').hidden)menu.dispatchEvent(new Event('bisca:close-order'));
   menu.hidden=true;opener.setAttribute('aria-expanded','false');
   $('privateFeedback').open=false;
   if(restore)opener.focus();
@@ -387,7 +388,9 @@
  $('closeMenu').onclick=()=>entry.hidden?homeClose():close();
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!entry.hidden&&!menu.hidden&&!document.querySelector('dialog[open], #keyboardPlay')){
-   e.preventDefault();close();
+   e.preventDefault();
+   if(!$('handOrganizer').hidden)$('cancelOrder').click();
+   else close();
   }
  });
  for(const el of [$('callAudio'),$('callVideo'),$('expandTable'),$('leave'),$('voice'),$('offerBreak')]){
@@ -445,6 +448,9 @@ const handOrder58=(()=>{
 })();
 const model=handOrder58;
 const open=$('organizeHand'),editor=$('handOrganizer'),suits=$('orderSuit'),mode=$('orderMode'),cards=$('orderCard');
+// A disclosure keeps navigation in the menu and avoids the two modal
+// announcements heard with a native dialog in NVDA.
+open.after(editor);
 const incoming=$('incomingCall'),status=$('orderStatus'),storage='bisca-hand-order-58';
 const editingAllowed=s=>s?.phase==='play'&&!s.paused&&s.proposal==null&&s.hand?.length===9&&
  !s.last_trick&&!s.table.some(play=>play.seat===s.seat);
@@ -493,19 +499,20 @@ function discard(){
  $('orderPreview').textContent='';status.textContent='';
 }
 function dismiss(){
- if(editor.open)editor.close();
+ editor.hidden=true;
+ open.setAttribute('aria-expanded','false');
  discard();
 }
 function update(s){
  open.hidden=!editingAllowed(s);
- if(editor.open&&(open.hidden||editingKey!==model.key(s)||blocked()))dismiss();
+ if(!editor.hidden&&(open.hidden||editingKey!==model.key(s)||blocked()))dismiss();
 }
 document.addEventListener('bisca:state',e=>update(e.detail.current));
+$('settingsMenu').addEventListener('bisca:close-order',dismiss);
 document.addEventListener('bisca:return-home',()=>{dismiss();forget();open.hidden=true});
 if(incoming)new MutationObserver(()=>{
- if(editor.open&&!incoming.hidden)dismiss();
+ if(!editor.hidden&&!incoming.hidden)dismiss();
 }).observe(incoming,{attributes:true,attributeFilter:['hidden']});
-editor.addEventListener('close',()=>{if(!editor.open)discard()});
 const bounds=(prefix,i,n)=>{
  $(prefix+'Earlier').setAttribute('aria-disabled',String(i<=0));
  $(prefix+'Later').setAttribute('aria-disabled',String(i<0||i>=n-1));
@@ -532,6 +539,7 @@ function showSuits(selected,card){
  showCards(card);
 }
 function begin(){
+ if(!editor.hidden){dismiss();return}
  if(!editingAllowed(state)||blocked()||document.querySelector('dialog[open]'))return;
  stopVoice();
  editingKey=model.key(state);
@@ -540,8 +548,11 @@ function begin(){
  automaticMode.clear();
  status.textContent='';
  showSuits(draft.suits[0]);
- editor.showModal();
+ open.setAttribute('aria-expanded','true');
+ editor.hidden=false;
  editor.scrollTop=0;
+ editor.scrollIntoView({block:'start',behavior:'instant'});
+ suits.focus();
 }
 open.onclick=begin;
 suits.onchange=()=>{
