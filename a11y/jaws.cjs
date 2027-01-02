@@ -45,7 +45,17 @@ async function test(){
   assert.equal(await focused(),'ouros:A');
   assert.equal(await page.evaluate(()=>!pendingCard&&state.hand.length===2),true);
   console.log('Escape restored the card without playing it');
-  await key('Enter');await wait(1900);
+  await page.evaluate(()=>{
+   window.activation=[];
+   for(const name of ['keydown','pointerdown','mousedown','click']){
+    document.addEventListener(name,e=>{
+     if(e.target.closest('#hand button'))activation.push([name,e.detail,e.buttons,e.pointerType]);
+    },true);
+   }
+  });
+  execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1'),'-ActivateCard'],{timeout:15000});
+  await wait(1900);
+  console.log('Windows input with JAWS:',JSON.stringify(await page.evaluate(()=>window.activation)));
   assert.equal(await focused(),'yes');
   await key('Tab');await wait(1000);assert.equal(await focused(),'no');
   await key('Enter');await wait(1500);

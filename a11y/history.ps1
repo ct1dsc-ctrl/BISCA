@@ -1,3 +1,4 @@
+param([switch]$ActivateCard)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {throw 'Temporary Windows host only'}
@@ -44,6 +45,18 @@ function Matches-Game([string]$content) {
 }
 $a=Current-Window
 if ($a.Current.Name -notmatch 'Bisca de Nove') {throw 'Local test game is not in front'}
+if ($ActivateCard) {
+ if ((Get-Process -Id $a.Current.ProcessId).ProcessName -ne 'chrome' -or
+     $a.Current.Name -notmatch 'Bisca de Nove 5\.8 Experimental' -or
+     (Current-Window).Current.NativeWindowHandle -ne $a.Current.NativeWindowHandle){
+  throw 'Expected temporary Chrome table'
+ }
+ # Send Enter at the Windows keyboard level so JAWS can process the key.
+ [TrialKeys]::keybd_event(13,28,0,[UIntPtr]::Zero)
+ Start-Sleep -Milliseconds 80
+ [TrialKeys]::keybd_event(13,28,2,[UIntPtr]::Zero)
+ exit 0
+}
 $folder=Join-Path $env:ProgramData 'Freedom Scientific\JAWS\2027'
 $mapped=@()
 foreach ($file in (Get-ChildItem -Path $folder -Recurse -File -Include 'default.jkm','default.jsd' -ErrorAction SilentlyContinue)) {

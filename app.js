@@ -167,7 +167,8 @@ const printCard=(()=>{
 })();
 
 // An accessibility action can include pointerdown and a click with detail 1.
-// Chromium still sends mousedown with click count 0 for that action.
+// The reader's mousedown has no click count in Chromium and no button
+// held in Firefox. Keep the usual dialog for a physical mouse press.
 let pressedControl=null;
 function trackPress(e,physical){
  pressedControl=physical?e.target.closest?.('#hand button, #startNextHand')||null:null;
@@ -176,7 +177,7 @@ document.addEventListener('pointerdown',e=>{
  trackPress(e,e.pointerType==='touch'||e.pointerType==='pen');
 },true);
 document.addEventListener('mousedown',e=>{
- trackPress(e,e.detail>0);
+ trackPress(e,e.detail>0&&(e.buttons&1)===1);
 },true);
 for(const event of ['pointercancel','keydown','bisca:return-home'])
  document.addEventListener(event,()=>{pressedControl=null},true);
@@ -185,7 +186,9 @@ document.addEventListener('mouseup',()=>{
  if(pressed)setTimeout(()=>{if(pressedControl===pressed)pressedControl=null},0);
 },true);
 function keyboardOrReader(e,button){
- const pointer=pressedControl===button;
+ // WebKit can synthesise the full press for VoiceOver. Check whether
+ // the mouse is actually over the button, independently of keyboard focus.
+ const pointer=pressedControl===button&&button.matches(':hover');
  pressedControl=null;
  return !pointer&&e.pointerType!=='touch'&&e.pointerType!=='pen'&&
   !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(pointer:coarse)').matches;
