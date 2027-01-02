@@ -20,13 +20,21 @@ function Read-TrialHistory {
  $w=Current-Window
  $p=Get-Process -Id $w.Current.ProcessId
  Write-Host "Foreground: $($p.ProcessName) / $($w.Current.Name)"
- if($p.ProcessName -eq 'jfw' -or $w.Current.Name -match 'Speech History|Virtual Viewer'){
-  [System.Windows.Forms.SendKeys]::SendWait('^a')
-  Start-Sleep -Milliseconds 250
-  [System.Windows.Forms.SendKeys]::SendWait('^c')
-  Start-Sleep -Milliseconds 450
-  $content=[System.Windows.Forms.Clipboard]::GetText()
-  if((Current-Window).Current.ProcessId -eq $w.Current.ProcessId){[System.Windows.Forms.SendKeys]::SendWait('{ESC}')}
+ if($w.Current.Name -match 'Speech History|Virtual Viewer'){
+  for($try=0;$try -lt 3;$try++){
+   if((Current-Window).Current.NativeWindowHandle -ne $w.Current.NativeWindowHandle){break}
+   Start-Sleep -Milliseconds 400
+   [System.Windows.Forms.SendKeys]::SendWait('^a')
+   Start-Sleep -Milliseconds 300
+   [System.Windows.Forms.SendKeys]::SendWait('^c')
+   Start-Sleep -Milliseconds 600
+   $content=[System.Windows.Forms.Clipboard]::GetText()
+   if(Matches-Game $content){break}
+  }
+  if((Current-Window).Current.NativeWindowHandle -eq $w.Current.NativeWindowHandle){
+   [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+   Start-Sleep -Milliseconds 800
+  }
  }
  [System.Windows.Forms.Clipboard]::Clear()
  return $content
@@ -46,8 +54,7 @@ foreach ($file in (Get-ChildItem -Path $folder -Recurse -File -Include 'default.
  }
 }
 Write-Host "JAWS history commands: $(($mapped|Select-Object -Unique) -join ', ')"
-$commands=@($mapped|Where-Object {$_ -match '^(Copy|Show|Open|Display|View|SpeechHistory)' -and $_ -notmatch 'Clear|Toggle|Save|Delete|Append|Remove'})
-$commands+=@('CopySpeechHistoryToClipboard','CopySpeechHistory','SpeechHistoryToClipboard','ShowSpeechHistory','SpeechHistory')
+$commands=@('CopySpeechHistoryToClipboard','ShowSpeechHistory','ShowSpeechHistoryInResultsViewer')
 $spoken=''
 [System.Windows.Forms.Clipboard]::Clear()
 try {
@@ -74,7 +81,12 @@ $log=Join-Path $env:RUNNER_TEMP 'bisca-speech.log'
 if(!(Matches-Game $spoken) -and (Test-Path $log)){
  Write-Host "Local speech file bytes: $((Get-Item $log).Length)"
  try{
-  $bytes=[IO.File]::ReadAllBytes($log)
+  $stream=[IO.File]::Open($log,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+  try{
+   $buffer=New-Object IO.MemoryStream
+   $stream.CopyTo($buffer)
+   $bytes=$buffer.ToArray()
+  }finally{$stream.Dispose();if($buffer){$buffer.Dispose()}}
   foreach($enc in @([Text.Encoding]::Unicode,[Text.Encoding]::UTF8,[Text.Encoding]::Default)){
    $s=$enc.GetString($bytes)
    if(Matches-Game $s){$spoken=$s;break}
