@@ -760,21 +760,22 @@ function requestCardPlay(card){
  };
  attempt();
 }
-// On a keyboard correction the card itself carries the acknowledgement.
-// A simultaneous live message can replace the card name in VoiceOver.
+// Put the acknowledgement in the same utterance as the card. Firefox
+// sometimes reports focus before a changed description reaches NVDA.
 function correctCardChoice(){
- const card=keyboardChoice?.card,reason=$('correctionReason');
- if(!reason||!card?.isConnected||card.hasAttribute('aria-describedby'))return confirm(false);
- card.setAttribute('aria-describedby',reason.id);
+ const card=keyboardChoice?.card,original=card?.getAttribute('aria-label');
+ if(!card?.isConnected||!original)return confirm(false);
+ const reason=tr('Jogada cancelada.'),withReason=original+'. '+reason;
+ card.setAttribute('aria-label',withReason);
  const forget=()=>{
-  if(card.getAttribute('aria-describedby')===reason.id)card.removeAttribute('aria-describedby');
+  if(card.getAttribute('aria-label')===withReason)card.setAttribute('aria-label',original);
  };
  card.addEventListener('blur',forget,{once:true});
  clearVoiceConfirmation();stopVoice();
  if(document.activeElement!==card){
   card.removeEventListener('blur',forget);
-  forget();announce(reason.textContent,true);
- }else if($('audio').checked)say(reason.textContent);
+  forget();announce(reason,true);
+ }else if($('audio').checked)say(withReason);
 }
 function confirm(ok){const c=pendingCard;clearVoiceConfirmation();stopVoice();if(ok&&c)requestCardPlay(c);else announce(tr('Jogada cancelada.'),true)}
 // A persistent fallback remains available after automatic trick collection.

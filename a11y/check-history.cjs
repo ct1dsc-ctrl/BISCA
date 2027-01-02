@@ -16,7 +16,9 @@ function checkHistory(log,firstCard,withEscape=false){
  const selected=at(/^ás de ouros/i,disabled+1);
  const correct=at(/^Corrigir jogada/i,selected+1);
  const returned=at(/^ás de ouros/i,correct+1);
- const cancelled=at(/^Jogada cancelada/i,returned+1);
+ const cancelled=at(/Jogada cancelada/i,returned);
+ if(cancelled===returned)assert.match(lines[returned],/^ás de ouros.*Jogada cancelada/i);
+ assert.equal((lines.join(' ').match(/Jogada cancelada/gi)||[]).length,1,'One notice per correction');
  const played=at(/^Jogaste ás de ouros/i,cancelled+1);
  const next=at(/^Iniciar novo jogo/i,played+1);
  const result=at(/Tu 66, adversário 54/i,next+1);
