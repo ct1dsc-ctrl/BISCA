@@ -1,0 +1,65 @@
+'use strict';
+const {chromium}=require('playwright');
+const {execFileSync,spawn}=require('node:child_process');
+const {createInterface}=require('node:readline');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+async function test(){
+ const server=spawn('python',['-u',path.join(__dirname,'fixture.py')],{stdio:['ignore','pipe','inherit']});
+ let browser;
+ try{
+  const {port,session:auth}=await new Promise((ok,fail)=>{
+   createInterface({input:server.stdout}).once('line',l=>ok(JSON.parse(l)));
+   server.on('exit',()=>fail(Error('Table stopped')));server.on('error',fail);
+  });
+  browser=await chromium.launch({channel:'chrome',headless:false,args:['--force-renderer-accessibility']});
+  const page=await browser.newPage({locale:'pt-PT',reducedMotion:'no-preference'});
+  page.setDefaultTimeout(13000);
+  await page.addInitScript(()=>{
+   for(const k of ['audio','music','effects','animals','auto-voice','focus-hand'])localStorage.setItem('bisca-'+k,'0');
+   localStorage.setItem('bisca-language','pt-PT');
+  });
+  const wait=ms=>page.waitForTimeout(ms),key=k=>page.keyboard.press(k);
+  const history=async label=>{
+   await wait(1800);
+   console.log('History for',label);
+   const text=execFileSync('powershell',['-NoProfile','-Sta','-File',path.join(__dirname,'history.ps1')],{encoding:'utf8',timeout:20000});
+   console.log(text);
+   await wait(800);
+   return text;
+  };
+  await page.goto('http://127.0.0.1:'+port);
+  await page.bringToFront();
+  await wait(2200);
+  await page.locator('#startGame').focus();await key('Enter');
+  await page.evaluate(async auth=>{session=auth;await api('state')},auth);
+  await page.waitForFunction(()=>$('notice').textContent.includes('tua vez'));
+  await wait(1400);
+  await page.locator('#hand button').first().focus();await wait(1400);
+  await key('Tab');await wait(1350);
+  const focused=()=>page.evaluate(()=>document.activeElement?.dataset.card||document.activeElement?.id);
+  assert.equal(await focused(),'ouros:A');
+  await key('Enter');await wait(1900);
+  assert.equal(await focused(),'yes');
+  await key('Tab');await wait(1000);assert.equal(await focused(),'no');
+  await key('Enter');await wait(1500);
+  assert.equal(await focused(),'ouros:A');
+  const first=await history('card and correction');
+  await page.bringToFront();await wait(450);
+  assert.equal(await focused(),'ouros:A');
+  await key('Enter');await wait(2000);await key('Enter');
+  await page.locator('#startNextHand').waitFor();
+  await wait(2300);assert.equal(await focused(),'startNextHand');
+  await key('Enter');
+  await page.waitForFunction(()=>state.hand_no===2&&state.phase==='play');
+  await wait(1700);
+  await key('Tab');await wait(1100);
+  const card=await focused();
+  console.log('First Tab on next hand:',card);
+  const last=await history('result and new hand');
+  assert.match(first,/ouros/i);assert.match(first,/Corrigir jogada/i);
+  assert.match(last,/novo jogo/i);
+  console.log('JAWS history contains the game, correction and result control');
+ }finally{server.kill();await browser?.close()}
+}
+test().catch(error=>{console.error(error.message.slice(0,600));process.exitCode=1});

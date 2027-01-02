@@ -1,69 +1,26 @@
-name: Teste local do instalador oficial do JAWS
+name: Bisca 5.8 - demonstração local do JAWS
 on:
   push:
     branches: [ensaio-jaws-windows-58-2027-01-02]
-permissions: {}
+    paths: ['.github/workflows/jaws-windows.yml', 'a11y/**', 'app.js']
+permissions:
+  contents: read
 jobs:
-  setup:
+  bisca:
+    if: startsWith(github.event.head_commit.message, 'Ensaio JAWS 2027 - ')
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
     steps:
-      - name: Abrir o instalador verificado na máquina temporária sem ativação nem aceitação de contratos
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar o navegador para a mesa descartável
+        run: npm install --no-package-lock --no-save playwright@1.58.2
+      - name: Verificar o instalador e abrir a demonstração sem ativação
         shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ProgressPreference = 'SilentlyContinue'
-          $exe = Join-Path $env:RUNNER_TEMP 'jaws2027.exe'
-          $url = 'https://software.vfo.digital/JAWS/2027/2027.2610.428.400/69A563A5-77C2-47CE-A500-3388CFF30F91/J2027.2610.428.400-any.exe'
-          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe -TimeoutSec 90
-          $sig = Get-AuthenticodeSignature $exe
-          Write-Host "Verification $($sig.Status) $($sig.SignerCertificate.Subject)"
-          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Freedom Scientific|Vispero|VFO Group') {throw 'Cannot validate publisher'}
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
-          $setup = Start-Process $exe -PassThru
-          for ($i=0; $i -lt 12; $i++) {
-            Start-Sleep -Seconds 4
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-            $scope = [System.Windows.Automation.TreeScope]
-            $all = [System.Windows.Automation.Condition]::TrueCondition
-            $windows = @($root.FindAll($scope::Children,$all) | Where-Object { $_.Current.Name -match 'JAWS|Freedom Scientific' })
-            foreach ($window in $windows) {
-              Write-Host "Setup window: $($window.Current.Name)"
-              $labels = @($window.FindAll($scope::Descendants,$all) | ForEach-Object {$_.Current.Name} | Where-Object { $_ -match 'licen|agree|accept|instal|restart|system|error|reboot|demonstration' } | Select-Object -First 12)
-              foreach ($line in $labels) {Write-Host "Setup step: $($line.Substring(0,[Math]::Min(130,$line.Length)))"}
-              if ($labels -match 'license agreement') {
-                $items = $window.FindAll($scope::Descendants,$all)
-                foreach ($item in $items) {
-                  $pattern=$null
-                  if ($item.Current.Name -eq 'License agreement' -and $item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-                    $pattern.Invoke()
-                    Start-Sleep -Seconds 2
-                    break
-                  }
-                }
-                $seen = @{}
-                foreach ($item in $root.FindAll($scope::Children,$all)) {
-                  if ($item.Current.Name -notmatch 'JAWS|Freedom Scientific|licen') {continue}
-                  foreach ($child in $item.FindAll($scope::Descendants,$all)) {
-                    $value=$child.Current.Name
-                    $pattern=$null
-                    if($child.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
-                      $value=$pattern.DocumentRange.GetText(-1)
-                    }
-                    if ($value -and $value.Length -gt 40) {
-                      foreach ($line in ($value -split '(?<=[.?])\s+|[\r\n]+')) {
-                        if ($line -match 'test(ing)? of|automated test|demonstration|evaluation|40.minute|forty.minute|web.based|automation|virtual machine|commercial use' -and !$seen.ContainsKey($line)) {
-                          $seen[$line]=$true
-                          Write-Host "Terms: $($line.Substring(0,[Math]::Min(510,$line.Length)))"
-                        }
-                      }
-                    }
-                  }
-                }
-                Write-Host 'Manual license decision required. Stopping before acceptance.'; exit 0
-              }
-            }
-          }
-          Write-Host "Installer exited: $($setup.HasExited)"
-          Write-Host "Installed JAWS check: $(Test-Path -Path "$env:ProgramFiles\Freedom Scientific\JAWS\*\jfw.exe")"
+        run: ./a11y/start-jaws.ps1
+      - name: Verificar a leitura no histórico do JAWS
+        shell: powershell
+        run: node a11y/jaws.cjs
