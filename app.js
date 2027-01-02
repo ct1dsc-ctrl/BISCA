@@ -474,6 +474,8 @@ function waitForShuffle(previous){
 }
 function render(previous){
  if(waitForShuffle(previous))return;
+ // Project the server's hand once for the card buttons, speech and legal moves.
+ if(window.biscaOrderedHand)state=window.biscaOrderedHand(state);
  const s=state;
  const sameTable=previous&&previous.id===s.id&&previous.match_id===s.match_id&&previous.hand_no===s.hand_no;
  // The server's play order, not the visual order, determines the reply.

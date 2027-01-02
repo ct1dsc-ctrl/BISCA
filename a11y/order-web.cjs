@@ -1,0 +1,145 @@
+'use strict';
+const assert=require('node:assert/strict');
+module.exports=async function testOrder(page,engine,touch){
+ const q=id=>page.locator('#'+id);
+ const click=async id=>touch?q(id).tap():q(id).click();
+ const value=id=>q(id).inputValue();
+ const select=(id,v)=>q(id).selectOption(v);
+ const current=()=>page.evaluate(()=>Array.from($('hand').children,n=>n.dataset.card));
+ const initial=['copas:4','copas:7','ouros:2','ouros:6','ouros:R','espadas:2','espadas:5','espadas:V','espadas:A'];
+ await page.evaluate(hand=>{
+  sessionVersion++;session=null;busy=false;
+  clearGameAnnouncements();
+  $('autoFocusHand').checked=false;
+  window.deal={...structuredClone(state),hand,legal:hand.slice(),table:[],turn:state.seat,stock_count:22,
+   phase:'play',hand_no:3,trick_counts:[0,0],drawn_card:null,last_trick:null,proposal:null,paused:false};
+  window.present=change=>{
+   const old=state;
+   state=structuredClone({...deal,...change});
+   render(old);
+  };
+  present({});
+ },initial);
+ const present=change=>page.evaluate(change=>present(change),change);
+ const open=async()=>{
+  if(await q('settingsMenu').isHidden())await click('gameMenu');
+  await click('organizeHand');
+  await q('handOrganizer').waitFor();
+ };
+ const snapshot=()=>q('handOrganizer').ariaSnapshot();
+ const check=async expected=>{
+  assert.deepEqual(await current(),expected);
+  assert.ok(await page.evaluate(wanted=>handText()==='Tens '+wanted.map(label).join(', ')+'.'&&
+   wanted.every((c,i)=>$('hand').children[i].getAttribute('aria-label').startsWith(label(c))),expected));
+ };
+ await check(initial);
+ await open();
+ assert.equal(await page.getByRole('dialog',{name:'Organizar a mão'}).count(),1);
+ assert.equal(await page.getByRole('combobox',{name:'Naipe',exact:true}).count(),1);
+ assert.match(await snapshot(),/Adiantar naipe/);
+ assert.equal(await q('orderSuit').locator('option').count(),4);
+ assert.equal(await value('orderMode'),'asc');
+ assert.ok(await q('handOrganizer').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ await click('suitLater');
+ assert.match(await q('orderStatus').innerText(),/copas, 2 de 4/i);
+ await check(initial);
+ if(touch)await click('cancelOrder');
+ else await page.keyboard.press('Escape');
+ await q('handOrganizer').waitFor({state:'hidden'});
+ await check(initial);
+ await open();
+ await page.evaluate(()=>{$('incomingCall').hidden=false});
+ await q('handOrganizer').waitFor({state:'hidden'});
+ await page.evaluate(()=>{$('incomingCall').hidden=true});
+ await check(initial);
+ await open();
+ const drag=async (from,to)=>{
+  await q('handOrganizer').evaluate(e=>{e.scrollTop=0});
+  const mid=async loc=>{const b=await page.locator('#orderDeck '+loc).boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2}};
+  const a=await mid(from),b=await mid(to);
+  if(touch&&engine==='chromium'){
+   const session=await page.context().newCDPSession(page);
+   const send=(type,point)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:point?[point]:[]});
+   await send('touchStart',a);
+   for(let i=1;i<=8;i++)await send('touchMove',{x:a.x+(b.x-a.x)*i/8,y:a.y+(b.y-a.y)*i/8});
+   await send('touchEnd');
+   await session.detach();
+  }else{
+   await page.mouse.move(a.x,a.y);
+   await page.mouse.down();
+   await page.mouse.move(b.x,b.y,{steps:10});
+   await page.mouse.up();
+  }
+  await page.waitForTimeout(100);
+ };
+ const grip=s=>'[data-suit="'+s+'"] .orderGrip';
+ const tile=c=>'[data-value="'+c+'"]';
+ await drag(grip('paus'),grip('copas'));
+ assert.equal(await value('orderSuit'),'paus','Moved the empty suit');
+ assert.equal(await page.evaluate(()=>$('orderSuit').selectedIndex),0);
+ await drag(tile('ouros:R'),tile('ouros:2'));
+ assert.equal(await value('orderMode'),'free');
+ assert.equal(await value('orderCard'),'ouros:R');
+ assert.equal(await page.evaluate(()=>$('orderCard').selectedIndex),0);
+ assert.equal(await q('orderCard').locator('option').count(),3);
+ await drag(tile('copas:4'),tile('ouros:6'));
+ assert.equal(await value('orderCard'),'ouros:R');
+ assert.equal(await q('orderDeck').locator('.orderMoving,.orderGhost,.orderTo').count(),0);
+ await check(initial);
+ console.log('ORDER drag:',touch&&engine==='chromium'?'touch':'mouse','whole empty suit, card, invalid cross-suit drop OK');
+ await click('resetOrder');
+ assert.equal(await value('orderMode'),'asc');
+ assert.equal(await value('orderSuit'),'copas');
+ await select('orderSuit','paus');
+ await click('suitEarlier');await click('suitEarlier');await click('suitEarlier');
+ assert.equal(await q('suitEarlier').getAttribute('aria-disabled'),'true');
+ await select('orderSuit','espadas');
+ await click('suitEarlier');await click('suitEarlier');
+ await select('orderMode','desc');
+ await select('orderSuit','ouros');
+ await select('orderMode','free');
+ await select('orderCard','ouros:6');
+ await click('cardEarlier');
+ assert.match(await q('orderStatus').innerText(),/seis de ouros, 1 de 3/i);
+ assert.ok((await snapshot()).includes('Atrasar carta'));
+ await present({}); // A poll shouldn't reset the player's draft.
+ assert.equal(await value('orderCard'),'ouros:6');
+ assert.equal(await page.evaluate(()=>$('orderCard').selectedIndex),0);
+ await click('applyOrder');
+ const arranged=['espadas:A','espadas:V','espadas:5','espadas:2','copas:4','copas:7','ouros:6','ouros:2','ouros:R'];
+ await check(arranged);
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.card),'espadas:A');
+ assert.ok(await q('settingsMenu').isHidden());
+ assert.deepEqual(await page.evaluate(()=>state.legal),arranged);
+ if(!touch){
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),'espadas:V');
+ }
+ await present({});
+ await check(arranged);
+ await open();
+ await click('resetOrder');
+ await click('cancelOrder');
+ await check(arranged);
+ await click('gameMenu');
+ await present({table:[{seat:1,card:'paus:3'}],legal:['ouros:2','ouros:6','ouros:R']});
+ assert.ok(await page.evaluate(()=>!$('organizeHand').hidden));
+ assert.deepEqual(await page.evaluate(()=>state.legal),['ouros:6','ouros:2','ouros:R']);
+ await present({hand:initial.slice(1),legal:[],table:[{seat:0,card:initial[0]}],turn:1});
+ assert.ok(await page.evaluate(()=>$('organizeHand').hidden));
+ const drawn=initial.slice(1).concat('paus:5');
+ await present({hand:drawn,legal:drawn,stock_count:20,trick_counts:[1,0],
+  last_trick:{winner:0,event:901,cards:[{seat:0,card:'copas:4'},{seat:1,card:'copas:2'}]}});
+ const after=['paus:5',...arranged.filter(c=>c!=='copas:4')];
+ await check(after);
+ assert.ok(await page.evaluate(()=>$('organizeHand').hidden));
+ const later=drawn.filter(c=>c!=='espadas:2').concat('ouros:3');
+ await present({hand:later,legal:later,stock_count:18,trick_counts:[2,0],
+  last_trick:{winner:0,event:902,cards:[{seat:0,card:'espadas:2'},{seat:1,card:'copas:3'}]}});
+ await check([...after.filter(c=>c!=='espadas:2'),'ouros:3']);
+ await present({hand_no:4});
+ await check(initial);
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('bisca-hand-order-58')),null);
+ console.log('ORDER verified: menu, labels, escape, incoming call, poll, order, legal cards, first suit draw, free insert, reset OK');
+};
+

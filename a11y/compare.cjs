@@ -353,8 +353,10 @@ async function run(){
    await hear('second-tab',()=>page.keyboard.press('Tab'));
    assert.equal(await focus(),await page.locator('#hand button').nth(1).getAttribute('data-card'));
    console.log('KEYBOARD: first and second cards in order OK');
+   if(native)await require('./order-reader.cjs')(page,hear);
    await guardTrials(page,previous,focus,hear);
   }
+  if(!native)await require('./order-web.cjs')(page,engine,touch);
   assert.deepEqual(errors,[]);
   assert.deepEqual(failures,[],'Expected exactly one button and question: '+JSON.stringify(failures));
   console.log('COMPLETE: isolated copy, actual result and next deal');

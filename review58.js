@@ -408,3 +408,302 @@
   close(false);entry.hidden=true;options.hidden=true;
  });
 })();
+
+// Private hand order. The server still owns the deal, turn and legal moves.
+(()=>{
+'use strict';
+const handOrder58=(()=>{
+ const suits=['copas','ouros','espadas','paus'];
+ const ranks=['2','3','4','5','6','D','V','R','7','A'];
+ const key=s=>JSON.stringify([s.id,s.match_id,s.hand_no,s.seat]);
+ const group=(cards,suit)=>cards.filter(c=>c.startsWith(suit+':'));
+ const value=c=>ranks.indexOf(c.split(':')[1]);
+ const natural=(cards,mode)=>[...cards].sort((a,b)=>(mode==='desc'?-1:1)*(value(a)-value(b)));
+ const init=()=>({suits:suits.slice(),bySuit:Object.fromEntries(suits.map(s=>[s,{mode:'asc',cards:[]}]))});
+ const valid=p=>Array.isArray(p?.suits)&&p.suits.length===4&&suits.every(s=>{
+  const a=p.bySuit?.[s];return p.suits.includes(s)&&['asc','desc','free'].includes(a?.mode)&&Array.isArray(a.cards)&&a.cards.length<=10&&new Set(a.cards).size===a.cards.length&&a.cards.every(c=>typeof c==='string'&&ranks.some(r=>c===s+':'+r));
+ });
+ function apply(s,p){
+  if(!Array.isArray(s.hand)||!Array.isArray(s.legal)||!valid(p))return s;
+  const hand=p.suits.flatMap(suit=>{
+   const part=p.bySuit[suit],arr=group(s.hand,suit);
+   if(part.mode!=='free')return natural(arr,part.mode);
+   const still=part.cards.filter(c=>arr.includes(c));
+   return still.concat(arr.filter(c=>!still.includes(c)));
+  });
+  if(hand.length!==s.hand.length)return s;
+  const legal=hand.filter(c=>s.legal.includes(c));
+  return {...s,hand,legal};
+ }
+ function remember(p,hand){
+  for(const suit of p.suits){
+   const part=p.bySuit[suit];if(part.mode==='free')part.cards=group(hand,suit);
+  }
+  return p;
+ }
+ return {suits,ranks,key,group,init,valid,apply,remember};
+})();
+const model=handOrder58;
+const open=$('organizeHand'),editor=$('handOrganizer'),suits=$('orderSuit'),mode=$('orderMode'),cards=$('orderCard');
+const incoming=$('incomingCall'),status=$('orderStatus'),storage='bisca-hand-order-58';
+const editingAllowed=s=>s?.phase==='play'&&!s.paused&&s.proposal==null&&s.hand?.length===9&&
+ !s.last_trick&&!s.table.some(play=>play.seat===s.seat);
+const blocked=()=>pendingCard||requestedPlay||incoming&&!incoming.hidden||!$('leavePanel').hidden;
+const suitName=s=>extraSuits[gameLanguage()]?.[model.suits.indexOf(s)]||cardTranslations[gameLanguage().slice(0,2)]?.suits[s]||s;
+let active=null,draft=null,editingKey=null;
+try{
+ const saved=JSON.parse(sessionStorage.getItem(storage));
+ if(typeof saved?.key==='string'&&model.valid(saved.plan))active=saved;
+}catch{}
+function persist(){
+ try{
+  if(active)sessionStorage.setItem(storage,JSON.stringify(active));
+  else sessionStorage.removeItem(storage);
+ }catch{} // The same hand still works in memory when storage is disabled.
+}
+function forget(){if(active){active=null;persist()}}
+window.biscaOrderedHand=s=>{
+ if(!active)return s;
+ if(active.key!==model.key(s)||!['play','trick'].includes(s.phase)){
+  forget();return s;
+ }
+ const result=model.apply(s,active.plan);
+ // Save only when the free sequence has changed. A subsequent poll comes
+ // back in server order and must not undo the order in which cards arrived.
+ const before=JSON.stringify(active.plan);
+ model.remember(active.plan,result.hand);
+ if(before!==JSON.stringify(active.plan))persist();
+ return result;
+};
+function discard(){
+ cancelDrag();
+ deck.replaceChildren();
+ draft=null;editingKey=null;
+ cards.replaceChildren();suits.replaceChildren();
+ $('orderPreview').textContent='';status.textContent='';
+}
+function dismiss(){
+ if(editor.open)editor.close();
+ discard();
+}
+function update(s){
+ open.hidden=!editingAllowed(s);
+ if(editor.open&&(open.hidden||editingKey!==model.key(s)||blocked()))dismiss();
+}
+document.addEventListener('bisca:state',e=>update(e.detail.current));
+document.addEventListener('bisca:return-home',()=>{dismiss();forget();open.hidden=true});
+if(incoming)new MutationObserver(()=>{
+ if(editor.open&&!incoming.hidden)dismiss();
+}).observe(incoming,{attributes:true,attributeFilter:['hidden']});
+editor.addEventListener('close',()=>{if(!editor.open)discard()});
+const bounds=(prefix,i,n)=>{
+ $(prefix+'Earlier').setAttribute('aria-disabled',String(i<=0));
+ $(prefix+'Later').setAttribute('aria-disabled',String(i<0||i>=n-1));
+};
+function showCards(selected){
+ const suit=suits.value,part=draft.bySuit[suit];
+ mode.value=part.mode;
+ const ordered=model.apply(state,draft).hand;
+ $('orderPreview').textContent=ordered.map(label).join(', ')+'.';
+ paintDeck(ordered,suit);
+ const free=part.mode==='free',list=free?part.cards:[];
+ $('freeCards').hidden=!free;
+ cards.replaceChildren(...list.map((c,i)=>new Option((i+1)+'. '+label(c),c)));
+ if(list.includes(selected))cards.value=selected;
+ cards.disabled=!list.length;
+ bounds('card',cards.selectedIndex,list.length);
+ bounds('suit',suits.selectedIndex,draft.suits.length);
+}
+function showSuits(selected,card){
+ suits.replaceChildren(...draft.suits.map((s,i)=>new Option(
+  (i+1)+'. '+suitName(s)+' ('+model.group(state.hand,s).length+')',s)));
+ suits.value=selected;
+ showCards(card);
+}
+function begin(){
+ if(!editingAllowed(state)||blocked()||document.querySelector('dialog[open]'))return;
+ stopVoice();
+ editingKey=model.key(state);
+ draft=active?.key===editingKey?JSON.parse(JSON.stringify(active.plan)):model.init();
+ status.textContent='';
+ showSuits(draft.suits[0]);
+ editor.showModal();
+ editor.scrollTop=0;
+}
+open.onclick=begin;
+suits.onchange=()=>{
+ showCards();
+ status.textContent=mode.selectedOptions[0].textContent;
+};
+mode.onchange=()=>{
+ const suit=suits.value,part=draft.bySuit[suit];
+ if(part.mode===mode.value)return;
+ // Start manual editing from the order the player has just reviewed.
+ part.cards=mode.value==='free'?model.group(model.apply(state,draft).hand,suit):[];
+ part.mode=mode.value;
+ showCards();
+ status.textContent=model.group(model.apply(state,draft).hand,suit).map(label).join(', ')||tr('Nenhuma carta.');
+};
+cards.onchange=()=>{bounds('card',cards.selectedIndex,cards.length);status.textContent=''};
+function place(kind,suit,card,to){
+ if(!draft)return;
+ const isSuit=kind==='suit',part=draft.bySuit[suit];
+ const list=isSuit?draft.suits:model.group(model.apply(state,draft).hand,suit);
+ const from=list.indexOf(isSuit?suit:card);
+ if(from<0||to<0||to>=list.length||to===from)return;
+ list.splice(to,0,list.splice(from,1)[0]);
+ if(!isSuit){part.mode='free';part.cards=list}
+ showSuits(suit,card);
+ status.textContent=(isSuit?suitName(suit):label(card))+', '+(to+1)+positionWord+list.length+'.'+
+  (isSuit?'':' '+$('orderFree').textContent+'.');
+}
+for(const kind of ['suit','card']){
+ const move=delta=>place(kind,suits.value,cards.value,(kind==='suit'?suits:cards).selectedIndex+delta);
+ $(kind+'Earlier').onclick=()=>move(-1);
+ $(kind+'Later').onclick=()=>move(1);
+}
+$('resetOrder').onclick=()=>{
+ draft=model.init();showSuits(draft.suits[0]);
+ status.textContent=draft.suits.map(suitName).join(', ')+'. '+$('orderLow').textContent+'.';
+};
+$('cancelOrder').onclick=()=>{dismiss();if(!open.hidden)open.focus()};
+$('applyOrder').onclick=()=>{
+ if(!draft||!editingAllowed(state)||editingKey!==model.key(state)||blocked())return dismiss();
+ active={key:editingKey,plan:draft};persist();
+ dismiss();
+ if(!$('settingsMenu').hidden)$('gameMenu').click();
+ render(state);
+ $('hand').firstElementChild?.focus();
+};
+
+const fields=['orderTitle','orderHelp','orderSuitLabel','suitEarlier','suitLater','orderModeLabel',
+ 'orderLow','orderHigh','orderFree','freeHelp','orderCardLabel','cardEarlier','cardLater',
+ 'orderPreviewTitle','applyOrder','cancelOrder','resetOrder'];
+const pt=fields.map(id=>$(id).textContent);
+const translations={
+ en:'Organize hand|Choose the position of each suit and the order of its cards for this deal only.|Suit|Move suit earlier|Move suit later|Order in this suit|Low to high|High to low|Custom order|New cards go at the end of this suit.|Card|Move card earlier|Move card later|Your hand|Apply|Cancel|Restore initial order',
+ es:'Organizar la mano|Elige la posición de cada palo y el orden de sus cartas solo para este reparto.|Palo|Adelantar palo|Retrasar palo|Orden de este palo|De menor a mayor|De mayor a menor|Orden libre|Las cartas nuevas van al final de este palo.|Carta|Adelantar carta|Retrasar carta|Tu mano|Aplicar|Cancelar|Restablecer orden inicial',
+ fr:'Organiser la main|Choisis la position de chaque couleur et l’ordre de ses cartes pour cette donne.|Couleur|Avancer la couleur|Reculer la couleur|Ordre de cette couleur|Ordre croissant|Ordre décroissant|Ordre libre|Les nouvelles cartes vont à la fin de cette couleur.|Carte|Avancer la carte|Reculer la carte|Ta main|Appliquer|Annuler|Rétablir l’ordre initial',
+ de:'Hand ordnen|Wähle die Reihenfolge der Farben und ihrer Karten für diese Runde.|Farbe|Farbe nach vorne|Farbe nach hinten|Reihenfolge dieser Farbe|Aufsteigend|Absteigend|Eigene Reihenfolge|Neue Karten werden am Ende dieser Farbe eingefügt.|Karte|Karte nach vorne|Karte nach hinten|Deine Hand|Anwenden|Abbrechen|Reihenfolge zurücksetzen',
+ it:'Organizza la mano|Scegli la posizione di ogni seme e l’ordine delle carte per questa mano.|Seme|Anticipa seme|Posticipa seme|Ordine di questo seme|Crescente|Decrescente|Ordine libero|Le nuove carte vanno alla fine di questo seme.|Carta|Anticipa carta|Posticipa carta|La tua mano|Applica|Annulla|Ripristina ordine iniziale',
+ pl:'Ułóż karty|Wybierz pozycję każdego koloru i kolejność jego kart w tym rozdaniu.|Kolor|Przesuń kolor wcześniej|Przesuń kolor później|Kolejność w tym kolorze|Rosnąco|Malejąco|Dowolna kolejność|Nowe karty trafiają na koniec tego koloru.|Karta|Przesuń kartę wcześniej|Przesuń kartę później|Twoje karty|Zastosuj|Anuluj|Przywróć początkową kolejność',
+ ja:'手札を並べ替える|今回の手札に限り、各スートの位置とカードの順序を選べます。|スート|スートを前へ|スートを後ろへ|このスートの順序|弱い順|強い順|自由な順序|新しいカードはこのスートの最後に追加されます。|カード|カードを前へ|カードを後ろへ|手札|適用|キャンセル|初期の順序に戻す',
+ 'zh-CN':'整理手牌|选择各花色的位置和牌的顺序，仅对本局有效。|花色|前移花色|后移花色|此花色的顺序|从小到大|从大到小|自由排序|新牌放在同花色的末尾。|牌|前移这张牌|后移这张牌|你的手牌|应用|取消|恢复初始顺序',
+ ar:'ترتيب اليد|اختر موضع كل نوع وترتيب أوراقه لهذه الجولة فقط.|النوع|تقديم النوع|تأخير النوع|ترتيب هذا النوع|من الأصغر إلى الأكبر|من الأكبر إلى الأصغر|ترتيب حر|تضاف الأوراق الجديدة في نهاية هذا النوع.|الورقة|تقديم الورقة|تأخير الورقة|أوراقك|تطبيق|إلغاء|استعادة الترتيب الأصلي'
+};
+// The board is a visual shortcut to the same draft as the labelled controls.
+// Pointer capture is confined to the editor. A cancelled drag cannot play a card.
+const deck=$('orderDeck');
+let drag=null;
+function paintDeck(ordered,chosen){
+ cancelDrag();
+ const rows=draft.suits.map((s,i)=>{
+  const row=document.createElement('div'),grip=document.createElement('span');
+  row.className='orderRow'+(s===chosen?' orderChosen':'');
+  row.dataset.suit=s;
+  grip.className='orderGrip';
+  grip.textContent=symbols[s];
+  grip.title=suitName(s);
+  row.append(grip);
+  const group=document.createElement('div');
+  group.className='orderGroup';
+  for(const c of model.group(ordered,s)){
+   const tile=document.createElement('span');
+   tile.className='orderTile';
+   tile.dataset.value=c;
+   tile.title=label(c);
+   tile.textContent=c.split(':')[1]+symbols[s];
+   group.append(tile);
+  }
+  if(!group.childElementCount)group.textContent=tr('Nenhuma carta.');
+  row.append(group);
+  return row;
+ });
+ deck.replaceChildren(...rows);
+}
+function cancelDrag(){
+ if(!drag)return;
+ const {id,ghost,source,target}=drag;
+ drag=null;
+ source.classList.remove('orderMoving');
+ target?.classList.remove('orderTo');
+ ghost?.remove();
+ if(deck.hasPointerCapture(id))deck.releasePointerCapture(id);
+}
+deck.addEventListener('pointerdown',e=>{
+ const item=e.target.closest('.orderGrip,.orderTile');
+ if(drag||!draft||!item||!e.isPrimary||e.button!==0)return;
+ const row=item.closest('.orderRow'),card=item.dataset.value;
+ deck.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,source:card?item:row,card,suit:row.dataset.suit};
+ e.preventDefault();
+});
+function dragOver(e){
+ if(!drag||drag.id!==e.pointerId)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(!drag.ghost){
+  if(Math.hypot(dx,dy)<6)return;
+  const r=drag.source.getBoundingClientRect();
+  const ghost=drag.ghost=drag.source.cloneNode(true);
+  ghost.classList.add('orderGhost');
+  ghost.dataset.suit=drag.suit;
+  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+  $('orderVisual').append(ghost);
+  drag.source.classList.add('orderMoving');
+ }
+ drag.ghost.style.transform='translate('+dx+'px,'+dy+'px)';
+ const hit=document.elementFromPoint(e.clientX,e.clientY);
+ let next=hit?.closest(drag.card?'.orderTile':'.orderRow');
+ if(!next||!deck.contains(next)||next===drag.source||
+    (drag.card&&next.closest('.orderRow').dataset.suit!==drag.suit))next=null;
+ drag.target?.classList.remove('orderTo');
+ drag.target=next;
+ next?.classList.add('orderTo');
+}
+deck.addEventListener('pointermove',dragOver);
+deck.addEventListener('pointerup',e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ dragOver(e);
+ const {target,card,suit,ghost}=drag;
+ cancelDrag();
+ if(!ghost){
+  if(suits.value!==suit)showSuits(suit,card);
+  else if(card&&mode.value==='free')showCards(card);
+  status.textContent='';
+ }else if(target){
+  const to=Array.from(target.parentElement.children).indexOf(target);
+  place(card?'card':'suit',suit,card,to);
+ }
+});
+for(const event of ['pointercancel','lostpointercapture']){
+ deck.addEventListener(event,e=>{if(drag?.id===e.pointerId)cancelDrag()});
+}
+window.addEventListener('blur',cancelDrag);
+const dragHint={
+ 'pt-PT':'Arrasta o símbolo para mover o naipe ou arrasta uma carta dentro do naipe para passar à ordem livre.',
+ en:'Drag a suit symbol to move the suit. Drag a card within its suit for custom order.',
+ es:'Arrastra el símbolo para mover el palo o una carta dentro de su palo para usar el orden libre.',
+ fr:'Déplace le symbole pour changer la couleur de place, ou une carte dans sa couleur pour un ordre libre.',
+ de:'Ziehe ein Symbol, um die Farbe zu verschieben. Ziehe Karten innerhalb der Farbe für eine eigene Reihenfolge.',
+ it:'Trascina il simbolo per spostare il seme o una carta nello stesso seme per un ordine libero.',
+ pl:'Przeciągnij symbol, aby przesunąć kolor. Przeciągnij kartę w swoim kolorze, aby zmienić jej pozycję.',
+ ja:'スートの記号をドラッグして移動します。同じスート内でカードを動かすと自由な順序になります。',
+ 'zh-CN':'拖动花色符号可移动整组牌。在同花色内拖动牌可自由排序。',
+ ar:'اسحب الرمز لتحريك النوع أو اسحب ورقة ضمن نوعها لاختيار ترتيب حر.'
+};
+let positionWord=' de ';
+function translateOrder(){
+ const lang=gameLanguage(),words=translations[lang]?.split('|')||pt;
+ fields.forEach((id,i)=>{$(id).textContent=words[i]});
+ open.textContent=words[0];
+ $('orderDragHint').textContent=dragHint[lang]||dragHint.en;
+ positionWord=({'pt-PT':' de ',es:' de ',en:' of ',fr:' sur ',de:' von ',it:' di ',pl:' z ',ar:' من '})[lang]||' / ';
+ if(draft)showSuits(suits.value);
+}
+document.addEventListener('bisca:language',translateOrder);
+translateOrder();
+if(state?.hand){
+ if(active)render(state);else update(state);
+}
+})();
+
